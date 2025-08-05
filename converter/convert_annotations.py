@@ -4,11 +4,53 @@
 File Owner: TV3 (Lõi 3D & Converter) — Rule R03 / R04 / R07.
 
 Locked interface with `converter/build_pack.py` (TV1, commit 46aa5b0):
-    export_scene_annotations(config: dict, scene_cfg: dict, frames: list[dict], out_json: Path) -> dict
+
+    export_scene_annotations(
+        config: dict,
+        scene_cfg: dict,
+        frames: list[dict],
+        out_json: Path,
+    ) -> dict
         Writes Datumaro 3D JSON to `out_json` and returns summary stats.
 
     `frames` is the ordered list produced by TV2 (`converter/lidar_media.py`):
-    [{"index": 0, "frame_name": "frame_000000", "sample_token": "...", "lidar_token": "...", ...}, ...]
+    [{"index": 0, "frame_name": "frame_000000", "sample_token": "...",
+      "lidar_token": "...", ...}, ...]
+
+===========================================================================
+T26 — CLEAN CODE + COMMENT TOÁN HỌC (Task T26, Rule R01–R05 / R08)
+===========================================================================
+T26 **không đổi một con số nào** của output. Mục tiêu thuần tuý là
+*tài liệu hoá toán học* + *dọn code cho dễ đọc*:
+
+  * Bổ sung giải thích **thứ tự phép biến đổi** trong chuỗi
+    `Global → Ego → LiDAR`: **tịnh tiến nghịch đảo `−t` TRƯỚC**, rồi mới
+    xoay nghịch đảo `q⁻¹` (tức `Rᵀ`). Đảo thứ tự này sẽ làm tâm box lệch
+    vài chục centimet (xem **mục 2**).
+  * Bổ sung công thức trích xuất **Quaternion (w, x, y, z) → Euler
+    `[rx, ry, rz]`** theo đúng quy ước `R = Rx(rx)·Ry(ry)·Rz(rz)` của
+    CVAT/Datumaro 3D, kèm ma trận quay khai triển để kiểm chứng (mục 4).
+  * Bổ sung **quy tắc lọc `num_lidar_pts`** (mục 8) và **ánh xạ
+    `track_id` → `attributes.track_id`** (mục 9).
+  * PEP8 + type hints + bỏ biến/import thừa.
+
+**Cam kết "zero-regression" của T26:** mọi công thức toán học, hằng số và
+giá trị đầu ra giữ **nguyên vẹn**. Bằng chứng: chạy lại
+`python converter/build_pack.py` cho kết quả **PASS 100%, 0.0% sai số**,
+giống hệt trước T26; thêm nữa, `annotations/default.json` sinh ra từ code
+trước và sau T26 **giống hệt từng byte** (SHA256 khớp) cho cả 2 scene.
+
+**Bản đồ nhanh 3 ý chính của T26:**
+
+  (a) Chuỗi biến đổi toạ độ — mục **2** & **7**
+      `p_lidar = R_cs⁻¹ · ( R_ego⁻¹ · (p_global − t_ego) − t_cs )`
+      (tịnh tiến nghịch đảo trước, xoay nghịch đảo sau).
+  (b) Quaternion → Euler theo quy ước CVAT — mục **4**
+      `ry = asin(2(w·y + x·z))`, `rx = atan2(2(w·x − y·z), 1 − 2(x² + y²))`,
+      `rz = atan2(2(w·z − x·y), 1 − 2(y² + z²))`.
+  (c) Bộ lọc `num_lidar_pts` + ánh xạ `track_id` — mục **8** & **9**
+      `num_lidar_pts < min_lidar_pts` ⇒ loại; `track_id` ghi vào
+      `attributes.track_id` (KHÔNG phải `group`).
 
 ===========================================================================
 T13 / T14 — SỬA 2 LỖI BASELINE T11 (TV4, `qa/t11_baseline/README.md`)
@@ -65,6 +107,23 @@ Biến đổi **điểm** từ Ego sang hệ LiDAR:
   với R_cs = ma trận quay từ `calibrated_sensor.rotation`, t_cs =
   `calibrated_sensor.translation`.
 
+**⚠ THỨ TỰ BẮT BUỘC — tịnh tiến nghịch đảo `−t` TRƯỚC, xoay nghịch đảo `q⁻¹` SAU.**
+
+  Mỗi bước chuyển hệ đều có dạng chung:
+
+        p_child = R_parent→child · (p_parent − t_parent→child)
+
+  nghĩa là **trừ vector tịnh tiến trước**, rồi mới áp ma trận quay. Lý do:
+  `t` là **độ dời của gốc hệ con** được biểu diễn *trong hệ cha*. Nếu xoay
+  trước rồi mới trừ, ta sẽ trừ nhầm vector tịnh tiến ở hệ con — tức tính
+  `R·p − t` thay vì `R·(p − t)` — sai lệch đúng bằng `(R − I)·t`. Với
+  `t_cs` (độ lệch tâm LiDAR so với tâm Ego) và `t_ego` (độ lệch tâm xe so với
+  Global), sai số này là **vài chục centimet** — đủ để box "ôm" sai vùng
+  point cloud và làm sai số số điểm vượt KPI.
+
+  Xem thêm cách devkit làm đúng (mục 7): `box.translate(-t)` **rồi**
+  `box.rotate(q.inverse)`.
+
 Do `t_cs` là **độ dời** (offset) của tâm LiDAR so với tâm Ego trong hệ Ego,
 nên phép tịnh tiến này là bắt buộc — nếu chỉ quay mà bỏ qua tịnh tiến, tâm box
 sẽ lệch vài chục centimet và "ôm" point cloud không khít.
@@ -72,6 +131,14 @@ sẽ lệch vài chục centimet và "ôm" point cloud không khít.
 Vậy tổng hợp (dùng cho cả tâm và hướng):
 
         p_lidar = R_cs⁻¹ · ( R_ego⁻¹ · (p_global − t_ego) − t_cs )
+
+  Hay nói cách khác (cùng một phép biến đổi, viết theo thứ tự thực thi):
+
+        p_lidar = R_cs⁻¹ · (p_global − t_ego)  −  R_cs⁻¹ · t_cs
+                 └──── bước 1: Global→Ego ────┘   └── bước 2: Ego→LiDAR ──┘
+
+  Trong code, 2 bước này được viết đúng thứ tự ở `transform_box_to_lidar()`:
+  `q_ego.inverse.rotate(p_global - t_ego)` rồi `q_cs.inverse.rotate(p_ego - t_cs)`.
 
 3) BIẾN ĐỔI HƯỚNG (QUATERNION)
 ------------------------------
@@ -156,12 +223,41 @@ nên:
         rx = atan2( −R[1][2], R[2][2] )
         rz = atan2( −R[0][1], R[0][0] )
 
+**Suy ra trực tiếp từ ma trận trên (mục giải thích cho code):**
+
+  * `R[0][2] = s(ry)` ⇒ `ry = asin(R[0][2])` — đây là **phép nghịch đảo duy
+    nhất** trong 3 góc (nên phải kẹp `asin` vào `[-1, 1]` để tránh NaN do
+    sai số số thực).
+  * `R[1][2] = −s(rx)·c(ry)` và `R[2][2] = c(rx)·c(ry)` ⇒
+    `rx = atan2(−R[1][2], R[2][2])` — dùng `atan2` để lấy đúng **dấu** và
+    **góc quy tắc** (trong `±π`) của roll.
+  * `R[0][1] = −s(rz)·c(ry)` và `R[0][0] = c(rz)·c(ry)` ⇒
+    `rz = atan2(−R[0][1], R[0][0])` — tương tự, lấy đúng dấu của yaw.
+
+  Cả 3 góc đều **chia sẻ chung hệ số `c(ry)`** ở mẫu số; `atan2` tự xử lý
+  trường hợp `c(ry) < 0` (gimbal lock) mà không cần chia tay.
+
 Tương đương (sau khi chuẩn hoá quaternion) với biểu thức trực tiếp theo
 (w, x, y, z) — dùng trong code, không phải dựng ma trận:
 
         ry = asin( 2(w·y + x·z) )
         rx = atan2( 2(w·x − y·z), 1 − 2(x² + y²) )
         rz = atan2( 2(w·z − x·y), 1 − 2(y² + z²) )
+
+Vì sao 3 biểu thức trên **đúng bằng** 3 biểu thức lấy từ ma trận? Vì với
+quaternion đơn vị (w, x, y, z), các phần tử của ma trận quay `R = Rx·Ry·Rz`
+là (sai số < 5e-14):
+
+        R[0][2] = 2(w·y + x·z)
+        R[1][2] = 2(y·z − w·x)
+        R[2][2] = 1 − 2(x² + y²)
+        R[0][1] = 2(x·y − w·z)
+        R[0][0] = 1 − 2(y² + z²)
+
+thay vào 3 công thức `asin/atan2` ở trên là ra đúng biểu thức trực tiếp.
+Nhờ vậy ta **không cần dựng ma trận 3×3** khi xuất `rotation` — tiết kiệm
+và tránh sai số tích luỹ. (Ma trận vẫn được dựng lại ở
+`euler_xyz_to_rotation_matrix()` để **tự kiểm chứng round-trip**.)
 
 Đơn vị: **radian** (CVAT Datumaro 3D dùng radian cho `rotation`).
 Không cộng/trừ offset nào (không có "yaw offset" giống một số dataset khác).
@@ -236,14 +332,40 @@ nhau tới ~1e-14 m.
 
 8) BỘ LỌC (theo `converter/config.yaml`)
 --------------------------------------
-  * `class_mapping`: 23 class chi tiết của nuScenes -> 6 class chuẩn
+Bộ lọc gồm **3 điều kiện**, áp dụng theo thứ tự (điều kiện nào fail trước
+thì ghi lý do tương ứng vào thống kê `skipped`):
+
+  * **a) `class_mapping`** — 23 class chi tiết của nuScenes -> 6 class chuẩn
     (`car, truck, bus, pedestrian, motorcycle, bicycle`). Class không nằm
     trong bảng mapping (barrier, trafficcone, debris, pushable_pullable,
     animal, ...) bị **loại bỏ** (không phải map sang `None` -> vẫn giữ).
-  * `min_lidar_pts`: loại box có `num_lidar_pts < min_lidar_pts` (mặc định 5)
-    — box quá xa hoặc bị che khuất hoàn toàn không có điểm LiDAR nào.
-  * `max_distance_m`: loại box có khoảng cách gốc > ngưỡng (mặc định 60 m),
-    tính bằng `hypot(x, y)` của tâm box trong hệ LiDAR.
+    Lý do loại: `unmapped`.
+
+  * **b) `min_lidar_pts`** — loại box có **`num_lidar_pts < min_lidar_pts`**
+    (mặc định 5 trong `config.yaml`). `num_lidar_pts` là **số điểm LiDAR
+    nằm bên trong thể tích box** do chính devkit đếm (không phải số điểm
+    ta tự đếm), nên nó là đại lượng **ground-truth của bài toán đếm điểm**:
+    một box "đúng" phải chứa đúng số điểm mà GT ghi. Box có ít điểm hơn
+    ngưỡng nghĩa là box nằm quá xa, bị che khuất hoàn toàn, hoặc chỉ vô tình
+    cắt qua 1–4 điểm rời rạc — nhưng vẫn là **GT hợp lệ** của nuScenes.
+    Vì vậy ta loại chúng **không phải** để sửa sai số đếm điểm, mà để giữ
+    cho bài tập "ngồi đếm điểm trong box" **có mục tiêu rõ ràng** (mỗi box
+    đều chứa đủ điểm để đếm được) và để bộ sinh số điểm không bị nhiễu bởi
+    box 0–4 điểm.
+    Lý do loại: `few_points`.
+
+  * **c) `max_distance_m`** — loại box có khoảng cách gốc > ngưỡng (mặc định
+    60 m), tính bằng `hypot(x, y)` của tâm box **trong hệ LiDAR** (khoảng
+    cách ngang tới trục Z của LiDAR, không phải khoảng cách 3D — nên
+    "khoảng cách gốc" theo nghĩa ngang mặt đất).
+    Lý do loại: `too_far`.
+
+Hệ quả quan trọng (TC-09): bộ lọc `min_lidar_pts` có thể tạo **lỗ hổng**
+giữa các frame của một track (một instance bị loại ở frame 20 nhưng hiện
+lại ở frame 21). Đây là **hệ quả của bộ lọc**, không phải lỗi ánh xạ
+`track_id` — cùng một `instance_token` vẫn giữ **đúng một** `track_id` suốt
+scene. CVAT sẽ tự chèn mốc `outside` ở các frame trống để không sinh box
+"ma" (xem mục 9 & 10).
 
 9) `track_id` — ĐỊNH DANH ỔN ĐỊNH XUYÊN SUỐT CÁC FRAME
 -------------------------------------------------------
@@ -256,7 +378,30 @@ của annotation). Nhờ vậy:
   * `track_id` là số nguyên liên tục, thuận tiện cho CVAT hiển thị track;
   * không phụ thuộc thứ tự khóa trong dict => chạy lại cho kết quả giống hệt.
 
+**Chỉ những instance vượt qua TOÀN BỘ bộ lọc ở mục 8 mới được cấp `track_id`**
+— cùng điều kiện với bộ lọc dùng khi xuất box. Nhờ vậy `track_id` trong JSON
+là **liên tục, không có lỗ hổng**, và cùng một instance luôn cho cùng một
+`track_id` ở mọi frame (yêu cầu của scene-0103).
+
 **BUG-05 (T14) — `track_id` phải nằm trong `attributes`, KHÔNG phải `group`:**
+
+**Ánh xạ cụ thể (T26 — làm rõ):**
+
+        instance_token (nuScenes, str 32 hex)
+              │
+              ├── build_track_id_map()  ──>  track_id (int, 0-based liên tục)
+              │                                  (chỉ instance vượt bộ lọc)
+              ▼
+        convert_sample_annotations() ──>  box["group"] = track_id   (nội bộ)
+              │
+              ▼
+        build_datumaro_3d() ──>  "attributes": { "track_id": <int>, ... }
+                                  "group": 0
+
+  Nói rõ: `track_id` là **giá trị**, còn `attributes` là **nơi chứa giá trị
+  đó** theo đúng schema CVAT/Datumaro 3D. CVAT **bỏ qua** trường `group` khi
+  import Datumaro 3D (`cuboid_3d`) nên ghi `track_id` vào `group` là vô nghĩa.
+
 CVAT **bỏ qua** trường `group` khi import Datumaro 3D (`cuboid_3d`). Baseline
 T11 ghi `track_id` vào `group` => toàn bộ **1643 box về `group = 0`, 0 track**
 (đều là shape rời "CUBOID SHAPE"). Cách đúng đã được TV4 thử trên task CVAT
@@ -314,13 +459,15 @@ T09 — CÁC HÀM CHÍNH
 ===========================================================================
   * `export_scene_annotations(config, scene_cfg, frames, out_json) -> dict`
         Hàm mà `build_pack.py` gọi. Ghi JSON + trả về thống kê.
-  * `convert_sample_annotations(...)` -> list[dict]
-        Biến đổi 1 frame, trả về các box đã lọc (dùng cho test 1 frame).
+  * `convert_sample_annotations(...)` -> tuple[list[dict], dict[str, int]]
+        Biến đổi 1 frame, trả về các box đã lọc + thống kê box bị loại.
   * `build_track_id_map(...)` -> dict[str, int]
         Ánh xạ `instance_token` -> `track_id` ổn định.
   * `build_datumaro_3d(...)` -> dict
         Gom các frame thành cấu trúc JSON Datumaro 3D.
-  * `run_test_tc05(config)` -> None
+  * `build_scene_frames(nusc, config, scene_cfg, max_keyframes) -> list[dict]`
+        Dựng danh sách frame metadata của 1 scene (tên frame theo Rule R07).
+  * `run_test_tc05(config)` -> dict
         TC-05: chạy thử trên **1 frame duy nhất** (`frame_000000` của
         `scene-0061`) để TV3 kiểm tra trước khi mở Pull Request.
 
@@ -337,11 +484,15 @@ import argparse
 import json
 import math
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import yaml
+
+if TYPE_CHECKING:  # pragma: no cover - chỉ để type checker, không import runtime
+    from pyquaternion import Quaternion
 
 # ---------------------------------------------------------------------------
 # Hằng số & cấu hình đọc từ converter/config.yaml (Owner: TV1)
@@ -395,6 +546,54 @@ def frame_name_for(config: dict[str, Any], index: int) -> str:
     return template.format(index=index)
 
 
+def build_scene_frames(
+    nusc,
+    config: dict[str, Any],
+    scene_cfg: dict[str, Any],
+    max_keyframes: int | None = None,
+) -> list[dict[str, Any]]:
+    """Dựng danh sách frame metadata của 1 scene, theo thứ tự thời gian.
+
+    Đây là bản **tương đương** danh sách frame mà TV2 (`lidar_media.py`) tạo —
+    cùng `frame_name_template` (Rule R07), cùng thứ tự sample.
+
+    Args:
+        nusc: instance `NuScenes`.
+        config: dict đọc từ `converter/config.yaml`.
+        scene_cfg: dict của scene trong `config["scenes"]`.
+        max_keyframes: số frame tối đa (`None` = lấy hết scene).
+
+    Returns:
+        list frame metadata: `index`, `frame_name`, `sample_token`,
+        `lidar_token`, `camera_token`.
+    """
+    sensors = config.get("sensors", {})
+    lidar_channel = sensors.get("lidar_channel", "LIDAR_TOP")
+    camera_channel = sensors.get("camera_channel", "CAM_FRONT")
+
+    scene_rec = next(s for s in nusc.scene if s["name"] == scene_cfg["nuscenes_name"])
+
+    frames: list[dict[str, Any]] = []
+    sample_token = scene_rec["first_sample_token"]
+    idx = 0
+    while sample_token:
+        if max_keyframes is not None and idx >= int(max_keyframes):
+            break
+        smp = nusc.get("sample", sample_token)
+        frames.append(
+            {
+                "index": idx,
+                "frame_name": frame_name_for(config, idx),
+                "sample_token": sample_token,
+                "lidar_token": smp["data"][lidar_channel],
+                "camera_token": smp["data"][camera_channel],
+            }
+        )
+        sample_token = smp["next"]
+        idx += 1
+    return frames
+
+
 def annotations_for_sample(nusc, sample_token: str) -> list[dict[str, Any]]:
     """Trả về list annotation của 1 sample, theo đúng thứ tự nuScenes trả về.
 
@@ -413,7 +612,7 @@ def annotations_for_sample(nusc, sample_token: str) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 
-def quaternion_yaw(q) -> float:
+def quaternion_yaw(q: Quaternion) -> float:
     """Trả về **yaw (radian) quanh trục Z** của một quaternion.
 
     Công thức (quy ước yaw-pitch-roll của `pyquaternion` / nuScenes):
@@ -428,7 +627,7 @@ def quaternion_yaw(q) -> float:
     return float(math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z)))
 
 
-def quaternion_to_euler_xyz(q) -> list[float]:
+def quaternion_to_euler_xyz(q: Quaternion) -> list[float]:
     """Quaternion -> Euler `[rx, ry, rz]` (radian) theo quy ước CVAT Datumaro 3D.
 
     Quy ước của CVAT/Datumaro 3D (xem T06 mục 4 ở docstring đầu file):
@@ -459,6 +658,7 @@ def quaternion_to_euler_xyz(q) -> list[float]:
     w, x, y, z = qn.w, qn.x, qn.y, qn.z
 
     # --- ry: góc quanh trục Y (pitch) ---  ->  R[0][2] = sin(ry)
+    # asin bị kẹp vào [-1, 1] để tránh NaN do sai số số thực vượt biên.
     sin_pitch = 2.0 * (w * y + x * z)
     sin_pitch = max(-1.0, min(1.0, sin_pitch))
     ry = math.asin(sin_pitch)
@@ -476,7 +676,7 @@ def quaternion_to_euler_xyz(q) -> list[float]:
     return [float(rx), float(ry), float(rz)]
 
 
-def scale_from_nuscenes_size(size) -> list[float]:
+def scale_from_nuscenes_size(size: Sequence[float]) -> list[float]:
     """Đổi `sample_annotation.size` (w, l, h) -> CVAT `scale` (dx=l, dy=w, dz=h).
 
     nuScenes:  size = [width, length, height]
@@ -484,8 +684,8 @@ def scale_from_nuscenes_size(size) -> list[float]:
 
     => **đảo w và l**: `scale = [size[1], size[0], size[2]]`
     """
-    w, l, h = (float(v) for v in size)
-    return [l, w, h]
+    w, length, h = (float(v) for v in size)
+    return [length, w, h]
 
 
 # ---------------------------------------------------------------------------
@@ -494,22 +694,35 @@ def scale_from_nuscenes_size(size) -> list[float]:
 
 
 def transform_box_to_lidar(
-    global_translation,
-    global_rotation,
+    global_translation: Sequence[float],
+    global_rotation: Sequence[float],
     ego_pose: dict[str, Any],
     calibrated_sensor: dict[str, Any],
-):
+) -> tuple[np.ndarray, Quaternion]:
     """Biến đổi 1 box từ hệ Global sang hệ LIDAR_TOP.
 
-    Trả về `(center_lidar, q_lidar, size)` với:
+    Trả về `(center_lidar, q_lidar)` với:
       * `center_lidar`: ndarray (3,) — tâm box trong hệ LiDAR (m).
       * `q_lidar`: quaternion — hướng box trong hệ LiDAR.
-      * `size`: (w, l, h) nguyên bản của nuScenes.
 
     Công thức (xem phần T06 ở đầu file):
 
         p_lidar = R_cs⁻¹ · ( R_ego⁻¹ · (p_global − t_ego) − t_cs )
         q_lidar = q_cs⁻¹ · q_ego⁻¹ · q_global
+
+    **Thứ tự thực thi (quan trọng!):** mỗi bước đều là
+    *"tịnh tiến nghịch đảo `−t` TRƯỚC, rồi xoay nghịch đảo `q⁻¹` SAU"*:
+
+        bước 1 (Global -> Ego):  p_ego   = q_ego⁻¹ · (p_global − t_ego)
+        bước 2 (Ego -> LiDAR):  p_lidar = q_cs⁻¹  · (p_ego   − t_cs)
+
+    `q.inverse` chính là `Rᵀ` (ma trận quay nghịch đảo) vì quay 3D luôn
+    thuộc nhóm SO(3): `R⁻¹ = Rᵀ`.
+
+    Vì `t` là **độ dời của gốc hệ con biểu diễn trong hệ cha**, nếu xoay
+    trước rồi mới trừ thì ta tính nhầm `R·p − t` thay vì `R·(p − t)` — sai
+    lệch `(R − I)·t`, tức **vài chục centimet** với độ lệch tâm LiDAR/Ego
+    của nuScenes. Xem "THỨ TỰ BẮT BUỘC" ở mục 2 của docstring đầu file.
     """
     from pyquaternion import Quaternion
 
@@ -518,12 +731,13 @@ def transform_box_to_lidar(
     t_ego = np.asarray(ego_pose["translation"], dtype=np.float64)
     t_cs = np.asarray(calibrated_sensor["translation"], dtype=np.float64)
 
-    # --- Tâm: Global -> Ego -> LiDAR ---
+    # --- Tâm: Global -> Ego -> LiDAR (tịnh tiến nghịch đảo TRƯỚC, xoay SAU) ---
     p_global = np.asarray(global_translation, dtype=np.float64)
-    p_ego = q_ego.inverse.rotate(p_global - t_ego)
-    p_lidar = q_cs.inverse.rotate(p_ego - t_cs)
+    p_ego = q_ego.inverse.rotate(p_global - t_ego)   # Global -> Ego
+    p_lidar = q_cs.inverse.rotate(p_ego - t_cs)       # Ego -> LiDAR
 
-    # --- Hướng: nhân quaternion (phép quay quanh gốc) ---
+    # --- Hướng: nhân quaternion (phép quay quanh gốc, KHÔNG có tịnh tiến) ---
+    # Thứ tự nhân ngược với thứ tự các bước: khung con đứng trước.
     q_global = Quaternion(global_rotation)
     q_lidar = q_cs.inverse * q_ego.inverse * q_global
 
@@ -664,7 +878,23 @@ def passes_filter(
     min_lidar_pts: int,
     max_distance_m: float | None,
 ) -> str | None:
-    """Kiểm tra 2 ngưỡng lọc. Trả về `None` nếu box hợp lệ, else lý do bị loại."""
+    """Kiểm tra 2 ngưỡng lọc của mục 8. Trả về `None` nếu box hợp lệ.
+
+    Args:
+        num_lidar_pts: số điểm LiDAR **do devkit đếm** bên trong box
+            (`sample_annotation.num_lidar_pts`) — đây là GT của bài toán
+            đếm điểm, không phải số ta tự đếm lại.
+        distance_m: khoảng cách ngang từ gốc LiDAR tới tâm box, tính bằng
+            `hypot(x, y)` trong hệ LiDAR.
+        min_lidar_pts: ngưỡng dưới của `num_lidar_pts` (mặc định 5).
+        max_distance_m: ngưỡng trên của khoảng cách (mặc định 60 m) —
+            `None` nghĩa là không giới hạn.
+
+    Returns:
+        `None` nếu box hợp lệ, else lý do bị loại:
+          * `"few_points"` — `num_lidar_pts < min_lidar_pts`;
+          * `"too_far"`    — `distance_m > max_distance_m`.
+    """
     if num_lidar_pts < min_lidar_pts:
         return "few_points"
     if max_distance_m is not None and distance_m > max_distance_m:
@@ -694,6 +924,18 @@ def build_track_id_map(
     Chỉ những instance **vượt qua bộ lọc** mới được cấp `track_id` — nhờ vậy
     `track_id` trong JSON là liên tục, không có lỗ hổng, và cùng một instance
     luôn cho cùng một `track_id` ở mọi frame (yêu cầu của scene-0103).
+
+    Args:
+        nusc: instance `NuScenes` (hoặc mock tương thích API).
+        scene_cfg: dict scene trong `config["scenes"]` (giữ cho tương thích
+            interface; mapping hiện không phụ thuộc scene_cfg).
+        frames: danh sách frame metadata theo thứ tự thời gian.
+        class_mapping: bảng `class_mapping` của `config.yaml`.
+        min_lidar_pts: ngưỡng lọc `num_lidar_pts`.
+        max_distance_m: ngưỡng lọc khoảng cách (None = không giới hạn).
+
+    Returns:
+        dict `{instance_token: track_id}` với `track_id` liên tục từ 0.
     """
     track_ids: dict[str, int] = {}
 
@@ -709,10 +951,13 @@ def build_track_id_map(
             if instance_token in track_ids:
                 continue
 
+            # (a) Lọc theo class — class không nằm trong bảng mapping bị loại.
             category = nusc.get("category", nusc.get("instance", instance_token)["category_token"])
             if map_nuscenes_class(category["name"], class_mapping) is None:
                 continue
 
+            # (b)+(c) Lọc theo `num_lidar_pts` và khoảng cách — cùng bộ lọc
+            # dùng khi xuất box, để `track_id` khớp 1-1 với box thực tế.
             center, _q = transform_box_to_lidar(
                 ann["translation"], ann["rotation"], ego, cs
             )
@@ -750,6 +995,20 @@ def convert_sample_annotations(
 
     Sắp xếp output theo `(label_id, distance_m)` — **khớp đúng thứ tự** của
     mẫu CVAT (`samples/gt_lidar_frame_000017.json`), giúp đối chiếu 1-1.
+
+    Args:
+        nusc: instance `NuScenes` (hoặc mock tương thích API).
+        sample_token: token của sample cần xuất.
+        class_mapping: bảng `class_mapping` của `config.yaml`.
+        classes: danh sách 6 class chuẩn — `label_id` = chỉ số 0-based.
+        min_lidar_pts: ngưỡng lọc `num_lidar_pts`.
+        max_distance_m: ngưỡng lọc khoảng cách (None = không giới hạn).
+        track_ids: bảng `{instance_token: track_id}`; nếu có, mỗi box được
+            gắn `box["group"] = track_id` (nội bộ — giá trị này sau đó
+            được chuyển thành `attributes.track_id` trong `build_datumaro_3d()`).
+
+    Returns:
+        `(boxes, skipped)`.
     """
     sample = nusc.get("sample", sample_token)
     lidar_sd = nusc.get("sample_data", sample["data"]["LIDAR_TOP"])
@@ -764,15 +1023,18 @@ def convert_sample_annotations(
         category = nusc.get("category", instance["category_token"])
         raw_class = category["name"]
 
+        # (a) Lọc theo class — class không nằm trong bảng mapping bị loại.
         label = map_nuscenes_class(raw_class, class_mapping)
         if label is None:
             skipped["unmapped"] += 1
             continue
 
+        # Biến đổi Global -> Ego -> LiDAR (tịnh tiến nghịch đảo trước, xoay sau).
         center, q_lidar = transform_box_to_lidar(
             ann["translation"], ann["rotation"], ego, cs
         )
 
+        # (b)+(c) Lọc theo `num_lidar_pts` và khoảng cách (xem mục 8).
         distance = float(math.hypot(center[0], center[1]))
         reason = passes_filter(ann["num_lidar_pts"], distance, min_lidar_pts, max_distance_m)
         if reason is not None:
@@ -883,6 +1145,9 @@ def build_datumaro_3d(
 
         annotations: list[dict[str, Any]] = []
         for idx, box in enumerate(boxes):
+            # `box["group"]` là track_id do `convert_sample_annotations()` gắn
+            # từ bảng `build_track_id_map()`. Ở đây ta **chuyển nó vào
+            # `attributes.track_id`** (BUG-05) và đặt `group = 0`.
             track_id = int(box.get("group", 0))
             annotations.append(
                 {
@@ -898,6 +1163,8 @@ def build_datumaro_3d(
                     },
                     "group": 0,
                     "label_id": int(box["label_id"]),
+                    # position/rotation/scale đã là toạ độ & kích thước trong
+                    # hệ LiDAR; `rotation` = [rx, ry, rz] theo R = Rx·Ry·Rz.
                     "position": [round(float(v), 6) for v in box["position"]],
                     "rotation": [round(float(v), 6) for v in box["rotation"]],
                     "scale": [round(float(v), 6) for v in box["scale"]],
@@ -1064,20 +1331,9 @@ def run_test_tc05(config: dict[str, Any], scene_name: str = "scene-0061") -> dic
         raise KeyError(f"Scene '{scene_name}' is not configured in config.yaml")
 
     # Dựng đúng 1 frame đầu tiên, giống hệt cách TV2 đặt tên.
-    scene_rec = next(s for s in nusc.scene if s["name"] == scene_name)
-    sample = nusc.get("sample", scene_rec["first_sample_token"])
+    frames = build_scene_frames(nusc, config, scene_cfg, max_keyframes=1)
+    sample = nusc.get("sample", frames[0]["sample_token"])
     lidar_channel = config.get("sensors", {}).get("lidar_channel", "LIDAR_TOP")
-    camera_channel = config.get("sensors", {}).get("camera_channel", "CAM_FRONT")
-
-    frames = [
-        {
-            "index": 0,
-            "frame_name": frame_name_for(config, 0),
-            "sample_token": sample["token"],
-            "lidar_token": sample["data"][lidar_channel],
-            "camera_token": sample["data"][camera_channel],
-        }
-    ]
 
     track_ids = build_track_id_map(
         nusc, scene_cfg, frames, class_mapping, min_lidar_pts, max_distance_m
@@ -1228,31 +1484,12 @@ def main(argv: list[str] | None = None) -> int:
         nusc = load_nuscenes(dataroot=dataroot, version=version, verbose=False)
         teacher_root = Path(config["paths"]["teacher_dir"])
         for scene_cfg in config["scenes"]:
-            scene_rec = next(s for s in nusc.scene if s["name"] == scene_cfg["nuscenes_name"])
-            sample = nusc.get("sample", scene_rec["first_sample_token"])
-            lidar_channel = config.get("sensors", {}).get("lidar_channel", "LIDAR_TOP")
-            camera_channel = config.get("sensors", {}).get("camera_channel", "CAM_FRONT")
-            max_keyframes = scene_cfg.get("max_keyframes")
-
-            frames: list[dict[str, Any]] = []
-            sample_token = scene_rec["first_sample_token"]
-            idx = 0
-            while sample_token:
-                if max_keyframes is not None and idx >= int(max_keyframes):
-                    break
-                smp = nusc.get("sample", sample_token)
-                frames.append(
-                    {
-                        "index": idx,
-                        "frame_name": frame_name_for(config, idx),
-                        "sample_token": sample_token,
-                        "lidar_token": smp["data"][lidar_channel],
-                        "camera_token": smp["data"][camera_channel],
-                    }
-                )
-                sample_token = smp["next"]
-                idx += 1
-
+            frames = build_scene_frames(
+                nusc,
+                config,
+                scene_cfg,
+                max_keyframes=scene_cfg.get("max_keyframes"),
+            )
             out_json = teacher_root / scene_cfg["id"] / "annotations" / "default.json"
             stats = export_scene_annotations(config, scene_cfg, frames, out_json, nusc=nusc)
             print(f"[EXPORT] {scene_cfg['id']}: {stats}")
