@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""End-to-end pipeline builder for M43 — nuScenes-mini -> 3D Annotation Teaching Pack.
+
+File Owner: TV1 (Lead & Tich hop) — Rule R03 / R04.
+
+Expected module interfaces (frozen after Checkpoint GD1):
+- TV2 (`converter/lidar_media.py`):
+    export_scene_media(config: dict, scene_cfg: dict, out_dir: Path) -> list[dict]
+        Returns ordered frame metadata records:
+        [{"index": 0, "frame_name": "frame_000000", "sample_token": "...", "lidar_token": "..."}, ...]
+- TV3 (`converter/convert_annotations.py`):
+    export_scene_annotations(config: dict, scene_cfg: dict, frames: list[dict], out_json: Path) -> dict
+        Writes Datumaro 3D JSON to `out_json` and returns summary stats.
+- TV4 (`converter/verify_gt.py`):
+    verify_scene_gt(config: dict, scene_cfg: dict, teacher_dir: Path) -> dict
+        Returns {"mean_point_error_pct": float, "passed": bool, ...}.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import shutil
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+REQUIRED_CONFIG_KEYS = ("project", "paths", "scenes", "sensors", "filtering", "classes", "class_mapping")
+STUDENT_ALLOWED_TOP_DIRS = {"point_clouds", "related_images"}
+
+
+def load_and_validate_config(config_path: Path) -> dict[str, Any]:
+    if not config_path.exists():
+        raise FileNotFoundError(f"Config file not found: {config_path}")
+    with config_path.open("r", encoding="utf-8") as fh:
+        config = yaml.safe_load(fh)
+    if not isinstance(config, dict):
+        raise ValueError("config.yaml must parse to a mapping.")
+    missing = [k for k in REQUIRED_CONFIG_KEYS if k not in config]
+    if missing:
+        raise ValueError(f"Missing required config keys: {missing}")
+    if len(config["scenes"]) < 1:
+        raise ValueError("At least 1 scene must be configured.")
+    classes = set(config["classes"])
+    invalid_targets = {v for v in config["class_mapping"].values() if v is not None and v not in classes}
+    if invalid_targets:
+        raise ValueError(f"class_mapping references unknown classes: {sorted(invalid_targets)}")
+    if config["filtering"].get("min_lidar_pts", 0) < 1:
+        raise ValueError("filtering.min_lidar_pts must be >= 1.")
+    return config
+
+
+def package_student_zip(scene_media_dir: Path, zip_path: Path) -> Path:
+    """Create Student ZIP containing ONLY point_clouds/ and related_images/ (strict anti-GT-leak guard)."""
+    zip_path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for allowed_dir in sorted(STUDENT_ALLOWED_TOP_DIRS):
+            src_dir = scene_media_dir / allowed_dir
+            if not src_dir.exists():
+                continue
+            for file_path in sorted(src_dir.rglob("*")):
+                if file_path.is_file():
+                    rel = file_path.relative_to(scene_media_dir)
+                    zf.write(file_path, arcname=rel.as_posix())
+    assert_no_gt_leak(zip_path)
+    return zip_path
+
+
+def package_teacher_zip(scene_teacher_dir: Path, zip_path: Path) -> Path:
+    """Create Teacher ZIP containing point_clouds/, related_images/, and annotations/default.json."""
+    zip_path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for file_path in sorted(scene_teacher_dir.rglob("*")):
+            if file_path.is_file():
+                rel = file_path.relative_to(scene_teacher_dir)
+                zf.write(file_path, arcname=rel.as_posix())
+    return zip_path
+
+
+def assert_no_gt_leak(student_zip: Path) -> None:
+    """Verify TC-12: Student ZIP must never contain annotations/ or *.json GT files."""
+    with zipfile.ZipFile(student_zip, "r") as zf:
+        names = zf.namelist()
+    leaks = [
+        n for n in names
+        if n.startswith("annotations/") or n.endswith("default.json") or "/annotations/" in n
+    ]
+    if leaks:
+        raise AssertionError(f"GT leak detected in student pack {student_zip}: {leaks}")
+
+
+def _load_optional_module(module_name: str):
+    try:
+        return importlib.import_module(module_name)
+    except ModuleNotFoundError:
+        return None
+
+
+def run_packaging_self_test() -> None:
+    """Self-test TC-12 packaging isolation without requiring raw nuScenes-mini data."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        staging = root / "scene_staging"
+        (staging / "point_clouds").mkdir(parents=True)
+        (staging / "related_images" / "frame_000000").mkdir(parents=True)
+        (staging / "annotations").mkdir(parents=True)
+
+        (staging / "point_clouds" / "frame_000000.pcd").write_text("# dummy pcd\n", encoding="utf-8")
+        (staging / "related_images" / "frame_000000" / "CAM_FRONT.jpg").write_bytes(b"dummyjpg")
+        (staging / "annotations" / "default.json").write_text('{"items": []}', encoding="utf-8")
+
+        student_zip = package_student_zip(staging, root / "student_scene_01.zip")
+        teacher_zip = package_teacher_zip(staging, root / "teacher_scene_01.zip")
+
+        with zipfile.ZipFile(student_zip, "r") as zf:
+            s_files = sorted(zf.namelist())
+        with zipfile.ZipFile(teacher_zip, "r") as zf:
+            t_files = sorted(zf.namelist())
+
+        assert "annotations/default.json" not in s_files, "Student pack leaked GT!"
+        assert "annotations/default.json" in t_files, "Teacher pack missing GT!"
+        print(f"[PASS TC-12] Student ZIP files: {s_files}")
+        print(f"[PASS TC-12] Teacher ZIP files: {t_files}")
+
+
+def run_pipeline(config: dict[str, Any], verify: bool = False) -> int:
+    lidar_media = _load_optional_module("converter.lidar_media")
+    convert_ann = _load_optional_module("converter.convert_annotations")
+    verify_gt = _load_optional_module("converter.verify_gt")
+
+    missing_modules = []
+    if lidar_media is None:
+        missing_modules.append("converter/lidar_media.py (Owner: TV2 — T07, T08)")
+    if convert_ann is None:
+        missing_modules.append("converter/convert_annotations.py (Owner: TV3 — T09, T13, T14)")
+    if verify and verify_gt is None:
+        missing_modules.append("converter/verify_gt.py (Owner: TV4 — T15)")
+
+    if missing_modules:
+        print("[BLOCKED] Chua du module tu cac thanh vien khac:")
+        for item in missing_modules:
+            print(f"  - {item}")
+        return 2
+
+    student_root = Path(config["paths"]["student_dir"])
+    teacher_root = Path(config["paths"]["teacher_dir"])
+
+    for scene_cfg in config["scenes"]:
+        scene_id = scene_cfg["id"]
+        print(f"=== Building scene: {scene_id} ({scene_cfg['nuscenes_name']}) ===")
+        staging_dir = teacher_root / scene_id
+        staging_dir.mkdir(parents=True, exist_ok=True)
+
+        frames = lidar_media.export_scene_media(config, scene_cfg, staging_dir)
+        ann_path = staging_dir / "annotations" / "default.json"
+        ann_path.parent.mkdir(parents=True, exist_ok=True)
+        convert_ann.export_scene_annotations(config, scene_cfg, frames, ann_path)
+
+        student_zip = package_student_zip(staging_dir, student_root / f"{scene_id}_student.zip")
+        teacher_zip = package_teacher_zip(staging_dir, teacher_root / f"{scene_id}_teacher.zip")
+        print(f"  -> Student pack: {student_zip}")
+        print(f"  -> Teacher pack: {teacher_zip}")
+
+        if verify and verify_gt is not None:
+            report = verify_gt.verify_scene_gt(config, scene_cfg, staging_dir)
+            print(f"  -> GT fidelity report: {report}")
+
+    return 0
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="M43 nuScenes-mini -> CVAT Datumaro 3D Teaching Pack Builder")
+    parser.add_argument("--config", type=Path, default=Path("converter/config.yaml"), help="Path to config.yaml")
+    parser.add_argument("--check-config", action="store_true", help="Validate config.yaml only (TC-01)")
+    parser.add_argument("--test-packaging", action="store_true", help="Run anti-GT-leak packaging self-test (TC-12)")
+    parser.add_argument("--verify", action="store_true", help="Run converter/verify_gt.py after build")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv or sys.argv[1:])
+    config = load_and_validate_config(args.config)
+    print(
+        f"[PASS TC-01] Loaded {args.config}: "
+        f"{len(config['scenes'])} scenes, "
+        f"{len(config['classes'])} classes, "
+        f"min_lidar_pts={config['filtering']['min_lidar_pts']}"
+    )
+    if args.test_packaging:
+        run_packaging_self_test()
+    if args.check_config or args.test_packaging:
+        return 0
+    return run_pipeline(config, verify=args.verify)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
