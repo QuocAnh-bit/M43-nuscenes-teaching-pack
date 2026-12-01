@@ -1,0 +1,72 @@
+# M43 — nuScenes-mini -> 3D Annotation Teaching Pack
+# File Owner: TV1 (Lead & Tich hop) — Rule R03 / R04
+# Sau Checkpoint GD1, moi thay doi key can thong bao ca nhom truoc khi merge.
+
+project:
+  name: "M43-nuscenes-teaching-pack"
+  target_tool: "CVAT"
+  export_format: "datumaro_3d"
+
+paths:
+  nuscenes_dataroot: "./data/nuScenes-mini"
+  nuscenes_version: "v1.0-mini"
+  output_root: "./data_pack"
+  student_dir: "./data_pack/student"
+  teacher_dir: "./data_pack/teacher"
+  sample_cvat_json: "./samples/cvat_datumaro3d_sample.json"
+
+# 2 scenes tieu bieu tu nuScenes-mini (~40 keyframes/scene)
+# TV2 (T03) xac nhan lai scene_name chinh thuc neu can dieu chinh
+scenes:
+  - id: "scene_01_easy"
+    nuscenes_name: "scene-0061"
+    difficulty: "Easy"
+    description: "Ban ngay, mat do phuong tien vua phai, duong thang — lam quen ve 3D cuboid va xoay yaw"
+    max_keyframes: 40
+  - id: "scene_02_hard"
+    nuscenes_name: "scene-0103"
+    difficulty: "Hard"
+    description: "Giao lo dong duc, co nguoi di bo, xe may va che khuat (occlusion) — ren luyen duy tri track_id"
+    max_keyframes: 40
+
+sensors:
+  lidar_channel: "LIDAR_TOP"
+  camera_channel: "CAM_FRONT"
+  pcd_fields: ["x", "y", "z", "intensity"]   # Luoc bo cot ring_index (cot thu 5)
+  frame_name_template: "frame_{index:06d}"   # Rule R07: dong bo ten file giua TV2 & TV3
+
+filtering:
+  min_lidar_pts: 5       # Loc bo box GT qua xa hoac bi che khuat hoan toan
+  max_distance_m: 60.0   # Gioi han tam nhin hop ly cho bai tap gan nhan 3D
+
+# Gom 23 class chi tiet cua nuScenes ve bo 6 class chuan (0-based label_id cho Datumaro 3D)
+classes:
+  - "car"
+  - "truck"
+  - "bus"
+  - "pedestrian"
+  - "motorcycle"
+  - "bicycle"
+
+class_mapping:
+  vehicle.car: "car"
+  vehicle.emergency.ambulance: "car"
+  vehicle.emergency.police: "car"
+  vehicle.truck: "truck"
+  vehicle.construction: "truck"
+  vehicle.trailer: "truck"
+  vehicle.bus.bendy: "bus"
+  vehicle.bus.rigid: "bus"
+  human.pedestrian.adult: "pedestrian"
+  human.pedestrian.child: "pedestrian"
+  human.pedestrian.construction_worker: "pedestrian"
+  human.pedestrian.police_officer: "pedestrian"
+  human.pedestrian.personal_mobility: "pedestrian"
+  human.pedestrian.stroller: "pedestrian"
+  human.pedestrian.wheelchair: "pedestrian"
+  vehicle.motorcycle: "motorcycle"
+  vehicle.bicycle: "bicycle"
+  # Cac class static/movable_object (barrier, trafficcone, debris, pushable_pullable, animal) duoc bo qua (None)
+
+verification:
+  max_point_error_pct: 1.0   # Muc tieu Pilot: sai so so diem LiDAR trong box < 1%
