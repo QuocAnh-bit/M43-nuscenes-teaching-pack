@@ -1,0 +1,8 @@
+# Core dependencies for M43 — nuScenes-mini -> 3D Annotation Teaching Pack
+nuscenes-devkit>=1.1.11
+numpy>=1.24.0
+pyyaml>=6.0.1
+pyquaternion>=0.9.9
+open3d>=0.18.0
+Pillow>=10.0.0
+tqdm>=4.66.0
