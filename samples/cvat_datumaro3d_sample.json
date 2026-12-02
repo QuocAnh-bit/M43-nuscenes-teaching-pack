@@ -1,0 +1,92 @@
+{
+  "info": {},
+  "categories": {
+    "label": {
+      "labels": [
+        {
+          "name": "car",
+          "parent": "",
+          "attributes": []
+        },
+        {
+          "name": "truck",
+          "parent": "",
+          "attributes": []
+        }
+      ],
+      "label_groups": [],
+      "attributes": [
+        "occluded"
+      ]
+    },
+    "points": {
+      "items": []
+    }
+  },
+  "items": [
+    {
+      "id": "frame_000000",
+      "annotations": [
+        {
+          "id": 0,
+          "type": "cuboid_3d",
+          "attributes": {
+            "occluded": false
+          },
+          "group": 0,
+          "label_id": 1,
+          "position": [
+            -4.5,
+            15.25,
+            0.4
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            1.6
+          ],
+          "scale": [
+            10.2,
+            2.88,
+            3.6
+          ]
+        },
+        {
+          "id": 1,
+          "type": "cuboid_3d",
+          "attributes": {
+            "occluded": false
+          },
+          "group": 0,
+          "label_id": 0,
+          "position": [
+            9.15,
+            -19.54,
+            -1.65
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            -1.7
+          ],
+          "scale": [
+            4.32,
+            1.84,
+            1.63
+          ]
+        }
+      ],
+      "attr": {
+        "frame": 0
+      },
+      "point_cloud": {
+        "path": "frame_000000.pcd"
+      },
+      "related_images": [
+        {
+          "path": "image_0.jpg"
+        }
+      ]
+    }
+  ]
+}
