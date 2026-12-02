@@ -1,0 +1,796 @@
+{
+ "scene": "scene-0061",
+ "frame_index": 17,
+ "frame_name": "frame_000017",
+ "sample_token": "2ff86dc19c4644a1a88ce5ba848f56e5",
+ "classes": [
+  "car",
+  "truck",
+  "bus",
+  "pedestrian",
+  "motorcycle",
+  "bicycle"
+ ],
+ "skipped": {
+  "unmapped": 87,
+  "few_points": 30,
+  "too_far": 0
+ },
+ "boxes": [
+  {
+   "ann_token": "3715bc2122d34f61aa03030f91ec1894",
+   "instance_token": "c1958768d48640948f6053d04cffd35b",
+   "nuscenes_class": "vehicle.car",
+   "label": "car",
+   "label_id": 0,
+   "position": [
+    -5.033481426108322,
+    12.802169413622725,
+    -0.28065717095172543
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    2.2873382002080906
+   ],
+   "scale": [
+    4.727,
+    1.907,
+    1.957
+   ],
+   "num_lidar_pts": 138,
+   "counted_pts": 138,
+   "dist_m": 13.76
+  },
+  {
+   "ann_token": "3397c62d52c948daa973ce8101b4dc89",
+   "instance_token": "56a71c208ac6472f90b6a82529a6ce61",
+   "nuscenes_class": "vehicle.car",
+   "label": "car",
+   "label_id": 0,
+   "position": [
+    8.450397582364086,
+    18.945174216900064,
+    0.03373728158398935
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -0.5915242233309915
+   ],
+   "scale": [
+    4.956,
+    2.135,
+    2.17
+   ],
+   "num_lidar_pts": 39,
+   "counted_pts": 39,
+   "dist_m": 20.74
+  },
+  {
+   "ann_token": "d1473f8810f24eada0400c11c1b41075",
+   "instance_token": "61dd7d03d7ad466d89f901ed64e2c0dd",
+   "nuscenes_class": "vehicle.car",
+   "label": "car",
+   "label_id": 0,
+   "position": [
+    0.05963707503946303,
+    24.297688570603917,
+    0.004102806468511258
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -0.5915242233309915
+   ],
+   "scale": [
+    4.663,
+    1.745,
+    1.482
+   ],
+   "num_lidar_pts": 13,
+   "counted_pts": 13,
+   "dist_m": 24.3
+  },
+  {
+   "ann_token": "aa3a89baa72b43208a214f5e025aa038",
+   "instance_token": "42641eb6adcb4f8f8def8ef129d9e843",
+   "nuscenes_class": "vehicle.car",
+   "label": "car",
+   "label_id": 0,
+   "position": [
+    34.40913425588596,
+    -11.266024179919004,
+    -1.7858516123098622
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    2.5536289019526937
+   ],
+   "scale": [
+    4.819,
+    1.939,
+    1.736
+   ],
+   "num_lidar_pts": 6,
+   "counted_pts": 6,
+   "dist_m": 36.21
+  },
+  {
+   "ann_token": "5d402fe7ea424ae980857487ed970cc7",
+   "instance_token": "e3c5b72c12c34c85aac247734ad83bef",
+   "nuscenes_class": "vehicle.construction",
+   "label": "truck",
+   "label_id": 1,
+   "position": [
+    1.001508260220736,
+    14.354590335780628,
+    0.26769560450240465
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -0.5915242233309915
+   ],
+   "scale": [
+    3.992,
+    3.016,
+    2.916
+   ],
+   "num_lidar_pts": 158,
+   "counted_pts": 158,
+   "dist_m": 14.39
+  },
+  {
+   "ann_token": "911b6f5389c640eebae5c3c69bb2f74c",
+   "instance_token": "4b77b9d062f547a5a3cfe21ac661ea9a",
+   "nuscenes_class": "vehicle.truck",
+   "label": "truck",
+   "label_id": 1,
+   "position": [
+    0.860785397589412,
+    28.036297853013906,
+    1.1150771530463213
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -0.5740709308110479
+   ],
+   "scale": [
+    10.107,
+    2.853,
+    3.608
+   ],
+   "num_lidar_pts": 90,
+   "counted_pts": 90,
+   "dist_m": 28.05
+  },
+  {
+   "ann_token": "8af83c018c7f4f72ab236559577ea3af",
+   "instance_token": "291e6cccbc254f2ab4eadfe98331dfec",
+   "nuscenes_class": "vehicle.truck",
+   "label": "truck",
+   "label_id": 1,
+   "position": [
+    -8.57398792118161,
+    34.3847691550081,
+    1.39036890948169
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -0.5915242233309915
+   ],
+   "scale": [
+    6.452,
+    2.508,
+    3.236
+   ],
+   "num_lidar_pts": 62,
+   "counted_pts": 62,
+   "dist_m": 35.44
+  },
+  {
+   "ann_token": "2da4606002f640d9973cb3e2ea4f762d",
+   "instance_token": "e91afa15647c4c4994f19aeb302c7179",
+   "nuscenes_class": "vehicle.truck",
+   "label": "truck",
+   "label_id": 1,
+   "position": [
+    -20.211690344484417,
+    -36.3340178396846,
+    -0.055230380057285866
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    1.0425228355890457
+   ],
+   "scale": [
+    10.201,
+    2.877,
+    3.595
+   ],
+   "num_lidar_pts": 6,
+   "counted_pts": 6,
+   "dist_m": 41.58
+  },
+  {
+   "ann_token": "aa71342af47f4d16b90e9187e8d17d17",
+   "instance_token": "a0256497c28e47348c45fdd211e8679e",
+   "nuscenes_class": "vehicle.construction",
+   "label": "truck",
+   "label_id": 1,
+   "position": [
+    40.55175837430366,
+    18.6349844883337,
+    -1.0403272593148376
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -1.8171467839841777
+   ],
+   "scale": [
+    3.715,
+    2.333,
+    2.033
+   ],
+   "num_lidar_pts": 5,
+   "counted_pts": 5,
+   "dist_m": 44.63
+  },
+  {
+   "ann_token": "0b26e12edc0e44f5ae1c77fae8687cf4",
+   "instance_token": "22907d343d2940e099a353e3b364b04e",
+   "nuscenes_class": "vehicle.truck",
+   "label": "truck",
+   "label_id": 1,
+   "position": [
+    38.51829984410343,
+    23.55380503455681,
+    -0.741347594437593
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -2.1796342163032287
+   ],
+   "scale": [
+    6.013,
+    2.287,
+    2.598
+   ],
+   "num_lidar_pts": 21,
+   "counted_pts": 21,
+   "dist_m": 45.15
+  },
+  {
+   "ann_token": "3ace1f42632343648c6183366b080702",
+   "instance_token": "a60047adc78a4b6895702e86b6d2fe88",
+   "nuscenes_class": "vehicle.truck",
+   "label": "truck",
+   "label_id": 1,
+   "position": [
+    45.87700680317001,
+    -3.6598144287130303,
+    -1.5420208105043964
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -0.5333873059185817
+   ],
+   "scale": [
+    4.535,
+    1.787,
+    2.059
+   ],
+   "num_lidar_pts": 10,
+   "counted_pts": 10,
+   "dist_m": 46.02
+  },
+  {
+   "ann_token": "33caaebfc9504cd1843e062000d66b39",
+   "instance_token": "270f83c6aa8045cdaf422c3fa18309de",
+   "nuscenes_class": "vehicle.bus.rigid",
+   "label": "bus",
+   "label_id": 2,
+   "position": [
+    44.86059648858226,
+    32.452391384715575,
+    -0.3340194193761763
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -2.163577187220175
+   ],
+   "scale": [
+    11.084,
+    3.523,
+    3.32
+   ],
+   "num_lidar_pts": 5,
+   "counted_pts": 5,
+   "dist_m": 55.37
+  },
+  {
+   "ann_token": "77efaaad914846a29ae49881dca2b25e",
+   "instance_token": "eb3da8843f614a90a48ddb6ee392c0c0",
+   "nuscenes_class": "human.pedestrian.adult",
+   "label": "pedestrian",
+   "label_id": 3,
+   "position": [
+    -4.754938484603153,
+    4.279304071153054,
+    -0.5696176939806794
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -2.039833343188499
+   ],
+   "scale": [
+    0.761,
+    0.69,
+    1.73
+   ],
+   "num_lidar_pts": 78,
+   "counted_pts": 78,
+   "dist_m": 6.4
+  },
+  {
+   "ann_token": "be3a28727f824568b8b421ded852a817",
+   "instance_token": "71603dd1a2ba4e9daf095535e38310ac",
+   "nuscenes_class": "human.pedestrian.construction_worker",
+   "label": "pedestrian",
+   "label_id": 3,
+   "position": [
+    4.156393486339613,
+    5.420840102116724,
+    -0.5518133780770498
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    1.1081646687417426
+   ],
+   "scale": [
+    0.837,
+    0.775,
+    1.746
+   ],
+   "num_lidar_pts": 89,
+   "counted_pts": 89,
+   "dist_m": 6.83
+  },
+  {
+   "ann_token": "e2d66793dae34640a919925295ba8830",
+   "instance_token": "bbd6c47a20e34276bc6f2cfbc6ba6205",
+   "nuscenes_class": "human.pedestrian.adult",
+   "label": "pedestrian",
+   "label_id": 3,
+   "position": [
+    7.359904903517805,
+    0.14949920982795062,
+    -0.9676760925564589
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -0.28879686456237635
+   ],
+   "scale": [
+    0.709,
+    0.648,
+    1.609
+   ],
+   "num_lidar_pts": 70,
+   "counted_pts": 70,
+   "dist_m": 7.36
+  },
+  {
+   "ann_token": "03e85ab5a5ce4ee28f39e39a5c8e858b",
+   "instance_token": "e2f67391cb914b0cbdda3995dbc397f8",
+   "nuscenes_class": "human.pedestrian.adult",
+   "label": "pedestrian",
+   "label_id": 3,
+   "position": [
+    7.78692247027163,
+    -0.8989186061432597,
+    -0.9615866888267398
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -0.5639131145413687
+   ],
+   "scale": [
+    0.958,
+    0.777,
+    1.757
+   ],
+   "num_lidar_pts": 90,
+   "counted_pts": 90,
+   "dist_m": 7.84
+  },
+  {
+   "ann_token": "3b1747567136424389b9fb0a2aa70ad4",
+   "instance_token": "f81722a685cc49eba454efbb3aec0331",
+   "nuscenes_class": "human.pedestrian.adult",
+   "label": "pedestrian",
+   "label_id": 3,
+   "position": [
+    -8.615968721136646,
+    1.3216888020859479,
+    -0.3971548494191981
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -0.22781506048951436
+   ],
+   "scale": [
+    0.994,
+    0.674,
+    1.757
+   ],
+   "num_lidar_pts": 48,
+   "counted_pts": 48,
+   "dist_m": 8.72
+  },
+  {
+   "ann_token": "c0f6c10ead134ca2811272d19bedfa23",
+   "instance_token": "1bc410ff237c4c48b9b7b094a9eaeb4d",
+   "nuscenes_class": "human.pedestrian.construction_worker",
+   "label": "pedestrian",
+   "label_id": 3,
+   "position": [
+    5.864016903761478,
+    10.15190852133022,
+    -0.45505141761561074
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    1.5728934886707089
+   ],
+   "scale": [
+    0.687,
+    0.626,
+    1.766
+   ],
+   "num_lidar_pts": 8,
+   "counted_pts": 8,
+   "dist_m": 11.72
+  },
+  {
+   "ann_token": "7dc5111e54244c74a472dc9c8bf8d543",
+   "instance_token": "e59d97d4403a48b88fbb6a58fc9959e6",
+   "nuscenes_class": "human.pedestrian.adult",
+   "label": "pedestrian",
+   "label_id": 3,
+   "position": [
+    9.397041146574196,
+    9.091685420810753,
+    -0.5662614748152113
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -2.26103637260222
+   ],
+   "scale": [
+    0.936,
+    0.749,
+    1.856
+   ],
+   "num_lidar_pts": 26,
+   "counted_pts": 26,
+   "dist_m": 13.08
+  },
+  {
+   "ann_token": "0aa2271689a147c4b4168026145e8b78",
+   "instance_token": "e1e148c7bcb14072822872a4cfc8e882",
+   "nuscenes_class": "human.pedestrian.adult",
+   "label": "pedestrian",
+   "label_id": 3,
+   "position": [
+    10.0278726529002,
+    9.011409683959373,
+    -0.610707134889874
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -2.208903387844713
+   ],
+   "scale": [
+    0.78,
+    0.72,
+    1.812
+   ],
+   "num_lidar_pts": 15,
+   "counted_pts": 15,
+   "dist_m": 13.48
+  },
+  {
+   "ann_token": "013c2a2155d64bfb80f79dd85ba4def0",
+   "instance_token": "acc1b985c3b746cdbb22fc59bb41b774",
+   "nuscenes_class": "human.pedestrian.construction_worker",
+   "label": "pedestrian",
+   "label_id": 3,
+   "position": [
+    7.465498166039246,
+    11.7276971415117,
+    -0.3766805615531059
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -1.853693978476646
+   ],
+   "scale": [
+    0.718,
+    0.595,
+    1.76
+   ],
+   "num_lidar_pts": 6,
+   "counted_pts": 6,
+   "dist_m": 13.9
+  },
+  {
+   "ann_token": "d44d08ad54e44f90b11643d5b2165c41",
+   "instance_token": "73ee514c205c483da3d1d04282337457",
+   "nuscenes_class": "human.pedestrian.adult",
+   "label": "pedestrian",
+   "label_id": 3,
+   "position": [
+    10.243288357305591,
+    10.464662005411443,
+    -0.5487413016440024
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -2.278716557924486
+   ],
+   "scale": [
+    0.914,
+    0.695,
+    1.905
+   ],
+   "num_lidar_pts": 15,
+   "counted_pts": 15,
+   "dist_m": 14.64
+  },
+  {
+   "ann_token": "7129adad333d4dccada3150e5e06db56",
+   "instance_token": "b4db946778484c2195efa320571f53dc",
+   "nuscenes_class": "human.pedestrian.adult",
+   "label": "pedestrian",
+   "label_id": 3,
+   "position": [
+    13.184884394144163,
+    9.908492260403683,
+    -0.5473374521733105
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.9345044081604474
+   ],
+   "scale": [
+    0.837,
+    0.759,
+    1.916
+   ],
+   "num_lidar_pts": 9,
+   "counted_pts": 9,
+   "dist_m": 16.49
+  },
+  {
+   "ann_token": "53d3728277bb4ac1b12caa15479cb9fe",
+   "instance_token": "95fc384cb4994ffe9a5caf914274ab22",
+   "nuscenes_class": "human.pedestrian.adult",
+   "label": "pedestrian",
+   "label_id": 3,
+   "position": [
+    12.954135273900736,
+    10.895095501239247,
+    -0.4586025172277721
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    1.013044224500192
+   ],
+   "scale": [
+    0.858,
+    0.728,
+    2.0
+   ],
+   "num_lidar_pts": 12,
+   "counted_pts": 12,
+   "dist_m": 16.93
+  },
+  {
+   "ann_token": "5fea3ece40364b9995ea5b246ae00e32",
+   "instance_token": "9e6d680cd81942f5acdfbb07254f8f45",
+   "nuscenes_class": "human.pedestrian.construction_worker",
+   "label": "pedestrian",
+   "label_id": 3,
+   "position": [
+    3.091131801067726,
+    17.026579727167608,
+    -0.24708022035103552
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -0.23940404672673146
+   ],
+   "scale": [
+    0.829,
+    0.759,
+    1.78
+   ],
+   "num_lidar_pts": 6,
+   "counted_pts": 6,
+   "dist_m": 17.3
+  },
+  {
+   "ann_token": "7fa3a688931b4500b7ce29d187d3b975",
+   "instance_token": "6dd2cbf4c24b4caeb625035869bca7b5",
+   "nuscenes_class": "human.pedestrian.adult",
+   "label": "pedestrian",
+   "label_id": 3,
+   "position": [
+    22.23001551468752,
+    -10.242809753041985,
+    -1.489289773195309
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    2.5889194594277525
+   ],
+   "scale": [
+    0.669,
+    0.621,
+    1.642
+   ],
+   "num_lidar_pts": 6,
+   "counted_pts": 6,
+   "dist_m": 24.48
+  },
+  {
+   "ann_token": "c488940344a643da9c4466f39b94852c",
+   "instance_token": "81714918a9f54bda9e2b52dd7ce362e5",
+   "nuscenes_class": "human.pedestrian.adult",
+   "label": "pedestrian",
+   "label_id": 3,
+   "position": [
+    23.774445429062606,
+    -9.312456261290457,
+    -1.4739398556479977
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    2.658732629507526
+   ],
+   "scale": [
+    0.741,
+    0.79,
+    1.725
+   ],
+   "num_lidar_pts": 5,
+   "counted_pts": 5,
+   "dist_m": 25.53
+  },
+  {
+   "ann_token": "93c08ea42e8843d2afe7426aa91f6636",
+   "instance_token": "7ba3f4fee7b44e85986fe47846a67cf5",
+   "nuscenes_class": "human.pedestrian.adult",
+   "label": "pedestrian",
+   "label_id": 3,
+   "position": [
+    25.432168506987267,
+    -9.187416485665267,
+    -1.4734384299870587
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    1.1173101940225207
+   ],
+   "scale": [
+    0.716,
+    0.687,
+    1.73
+   ],
+   "num_lidar_pts": 5,
+   "counted_pts": 5,
+   "dist_m": 27.04
+  },
+  {
+   "ann_token": "f029345f90784a048016ff00fff73f1e",
+   "instance_token": "ba2f459b88dc43d194d98ec3759bcd04",
+   "nuscenes_class": "human.pedestrian.adult",
+   "label": "pedestrian",
+   "label_id": 3,
+   "position": [
+    23.680913883674968,
+    -14.522072087888954,
+    -1.8277403492483777
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    1.5094856769427358
+   ],
+   "scale": [
+    0.813,
+    0.698,
+    1.656
+   ],
+   "num_lidar_pts": 6,
+   "counted_pts": 6,
+   "dist_m": 27.78
+  },
+  {
+   "ann_token": "295f8789c3d94ad19b6a0e5b7b6f7632",
+   "instance_token": "fdd3fe14d1c044b9a9f6c24383c6207c",
+   "nuscenes_class": "vehicle.motorcycle",
+   "label": "motorcycle",
+   "label_id": 4,
+   "position": [
+    -10.843287890776303,
+    9.45582629452251,
+    -0.13258430931301665
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -1.1336409422769387
+   ],
+   "scale": [
+    2.229,
+    0.844,
+    1.336
+   ],
+   "num_lidar_pts": 6,
+   "counted_pts": 6,
+   "dist_m": 14.39
+  },
+  {
+   "ann_token": "1309a1f9a7204b24add49661c6bb5a04",
+   "instance_token": "f4b2632a2f9947da9f7959a3bd0e322c",
+   "nuscenes_class": "vehicle.bicycle",
+   "label": "bicycle",
+   "label_id": 5,
+   "position": [
+    22.813629784846142,
+    -9.482185000911084,
+    -1.4158842549220465
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    2.755162070674364
+   ],
+   "scale": [
+    1.77,
+    0.689,
+    1.709
+   ],
+   "num_lidar_pts": 6,
+   "counted_pts": 6,
+   "dist_m": 24.71
+  }
+ ]
+}
