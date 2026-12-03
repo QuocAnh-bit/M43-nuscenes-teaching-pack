@@ -7,6 +7,7 @@ v1.0-mini/
 *.zip
 *.tar
 *.tar.gz
+*.tgz
 
 # Ignore generated images inside data_pack (keep docs/instruction screenshots)
 data_pack/**/*.jpg

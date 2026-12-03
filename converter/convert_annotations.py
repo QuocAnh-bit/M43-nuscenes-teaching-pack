@@ -848,6 +848,31 @@ def build_datumaro_3d(
     frame này; khi object bị bộ lọc `min_lidar_pts` loại giữa chừng, CVAT tự
     chèn mốc `outside` ở các frame trống => **không sinh box "ma"** (đã kiểm
     ở T11: 98/98 track, 956/956 box hiển thị đúng ở scene_02).
+
+    **Bằng chứng từ source CVAT** (`cvat/apps/dataset_manager/bindings.py`,
+    hàm `import_dm_annotations` — cùng hàm mà `formats/datumaro.py::_import_3d`
+    gọi cho bản "Datumaro 3D"):
+
+        keyframe = cast(ann.attributes.get("keyframe", None), to_bool) is True
+        outside  = cast(ann.attributes.pop("outside", None), to_bool) is True
+        track_id = ann.attributes.pop("track_id", None)
+        ...
+        if (track_id is None
+                or "keyframe" not in ann.attributes
+                or dm_dataset.format not in track_formats):
+            elements = []          # <- KHÔNG phải track, chỉ là labeled shape
+
+    => một cuboid chỉ thành **track** khi đồng thời có
+       (1) `attributes.track_id`, (2) `attributes.keyframe`, và
+       (3) format nằm trong `track_formats` (có `"datumaro"`).
+       Bản baseline thiếu (1) và (2) => **0 track** (đúng như TV4 quan sát).
+       CVAT còn tự gom nhóm lại theo `group` (`group_map`) và dựng track theo
+       khoá `track_id`, nên `group = 0` là hoàn toàn đúng chuẩn.
+
+    Ngoài ra, cùng source cho thấy cuboid 3D được đọc vào CVAT bằng:
+        points = (*ann.position, *ann.rotation, *ann.scale, 0, 0, 0, 0, 0, 0, 0)
+    tức là **`ann.rotation` được lấy nguyên 3 phần** — nên `rotation = [rx, ry, rz]`
+    (BUG-06) được giữ trọn vẹn khi import.
     """
     labels = [{"name": name, "parent": "", "attributes": []} for name in classes]
 
