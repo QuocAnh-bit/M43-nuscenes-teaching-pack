@@ -30,7 +30,37 @@ from typing import Any
 import yaml
 
 REQUIRED_CONFIG_KEYS = ("project", "paths", "scenes", "sensors", "filtering", "classes", "class_mapping")
-STUDENT_ALLOWED_TOP_DIRS = {"point_clouds", "related_images"}
+CVAT_STUDENT_PCD_DIR = "pointcloud"
+CVAT_STUDENT_IMG_NAME = "CAM_FRONT.jpg"
+CVAT_TEACHER_SUBSET = "default"
+CVAT_TEACHER_IMG_NAME = "image_0.jpg"
+
+
+def _collect_scene_media(scene_dir: Path) -> tuple[list[tuple[str, Path]], list[tuple[str, Path]]]:
+    """Collect (frame_name, pcd_path) and (frame_name, img_path) from TV2 staging output.
+
+    Supports both TV2's flat layout (`point_clouds/<frame>.pcd`, `related_images/<frame>/<cam>.jpg`)
+    and Datumaro subset layout (`point_clouds/default/<frame>.pcd`, `related_images/default/<frame>/image_0.jpg`).
+    """
+    pcd_root = scene_dir / "point_clouds" / CVAT_TEACHER_SUBSET
+    if not pcd_root.exists():
+        pcd_root = scene_dir / "point_clouds"
+    pcds = [(p.stem, p) for p in sorted(pcd_root.glob("*.pcd"))] if pcd_root.exists() else []
+
+    img_root = scene_dir / "related_images" / CVAT_TEACHER_SUBSET
+    if not img_root.exists():
+        img_root = scene_dir / "related_images"
+    imgs: list[tuple[str, Path]] = []
+    if img_root.exists():
+        for frame_dir in sorted(d for d in img_root.iterdir() if d.is_dir()):
+            frame_name = frame_dir.name[:-4] if frame_dir.name.endswith("_pcd") else frame_dir.name
+            candidates = sorted(
+                p for p in frame_dir.iterdir()
+                if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png"}
+            )
+            if candidates:
+                imgs.append((frame_name, candidates[0]))
+    return pcds, imgs
 
 
 def load_and_validate_config(config_path: Path) -> dict[str, Any]:
@@ -55,29 +85,37 @@ def load_and_validate_config(config_path: Path) -> dict[str, Any]:
 
 
 def package_student_zip(scene_media_dir: Path, zip_path: Path) -> Path:
-    """Create Student ZIP containing ONLY point_clouds/ and related_images/ (strict anti-GT-leak guard)."""
+    """Create Student ZIP matching CVAT 3D Upload format (T04 samples/README.md §1), strictly excluding GT:
+      - pointcloud/<frame_name>.pcd
+      - related_images/<frame_name>_pcd/CAM_FRONT.jpg
+    """
+    pcds, imgs = _collect_scene_media(scene_media_dir)
     zip_path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for allowed_dir in sorted(STUDENT_ALLOWED_TOP_DIRS):
-            src_dir = scene_media_dir / allowed_dir
-            if not src_dir.exists():
-                continue
-            for file_path in sorted(src_dir.rglob("*")):
-                if file_path.is_file():
-                    rel = file_path.relative_to(scene_media_dir)
-                    zf.write(file_path, arcname=rel.as_posix())
+        for frame_name, pcd_path in pcds:
+            zf.write(pcd_path, arcname=f"{CVAT_STUDENT_PCD_DIR}/{frame_name}.pcd")
+        for frame_name, img_path in imgs:
+            zf.write(img_path, arcname=f"related_images/{frame_name}_pcd/{CVAT_STUDENT_IMG_NAME}")
     assert_no_gt_leak(zip_path)
     return zip_path
 
 
 def package_teacher_zip(scene_teacher_dir: Path, zip_path: Path) -> Path:
-    """Create Teacher ZIP containing point_clouds/, related_images/, and annotations/default.json."""
+    """Create Teacher ZIP matching CVAT Datumaro 3D 1.0 format (T04 samples/README.md §2 & TV3 default.json):
+      - annotations/default.json
+      - point_clouds/default/<frame_name>.pcd
+      - related_images/default/<frame_name>/image_0.jpg
+    """
+    pcds, imgs = _collect_scene_media(scene_teacher_dir)
+    ann_file = scene_teacher_dir / "annotations" / "default.json"
     zip_path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for file_path in sorted(scene_teacher_dir.rglob("*")):
-            if file_path.is_file():
-                rel = file_path.relative_to(scene_teacher_dir)
-                zf.write(file_path, arcname=rel.as_posix())
+        if ann_file.exists():
+            zf.write(ann_file, arcname="annotations/default.json")
+        for frame_name, pcd_path in pcds:
+            zf.write(pcd_path, arcname=f"point_clouds/{CVAT_TEACHER_SUBSET}/{frame_name}.pcd")
+        for frame_name, img_path in imgs:
+            zf.write(img_path, arcname=f"related_images/{CVAT_TEACHER_SUBSET}/{frame_name}/{CVAT_TEACHER_IMG_NAME}")
     return zip_path
 
 
@@ -121,10 +159,17 @@ def run_packaging_self_test() -> None:
         with zipfile.ZipFile(teacher_zip, "r") as zf:
             t_files = sorted(zf.namelist())
 
-        assert "annotations/default.json" not in s_files, "Student pack leaked GT!"
-        assert "annotations/default.json" in t_files, "Teacher pack missing GT!"
-        print(f"[PASS TC-12] Student ZIP files: {s_files}")
-        print(f"[PASS TC-12] Teacher ZIP files: {t_files}")
+        assert s_files == [
+            "pointcloud/frame_000000.pcd",
+            "related_images/frame_000000_pcd/CAM_FRONT.jpg",
+        ], f"Unexpected student ZIP layout: {s_files}"
+        assert t_files == [
+            "annotations/default.json",
+            "point_clouds/default/frame_000000.pcd",
+            "related_images/default/frame_000000/image_0.jpg",
+        ], f"Unexpected teacher ZIP layout: {t_files}"
+        print(f"[PASS TC-12] Student ZIP files (CVAT upload): {s_files}")
+        print(f"[PASS TC-12] Teacher ZIP files (Datumaro 3D): {t_files}")
 
 
 def run_pipeline(config: dict[str, Any], verify: bool = False) -> int:
