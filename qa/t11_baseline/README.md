@@ -65,3 +65,8 @@ Script kiểm tra tĩnh dùng cho báo cáo này: so từng box trong `annotatio
 | ![](BUG_track_id_mat_scene02_f20_cuboid_shape.jpg) | BUG-05: gói teacher gốc, scene_02 frame 20 — mọi object là "CUBOID SHAPE", không có track |
 | ![](FIX_track_id_attr_scene02_98_tracks.jpg) | BUG-05 (thử sửa): dùng `attributes.track_id` → 98 "CUBOID TRACK" |
 | ![](QC_scene02_f20_car418_om_khit.jpg) | Visual QC: scene_02 frame 20, xe #418 ôm khít point cloud ở 3 view, đúng hướng |
+
+## 6. Script kiểm tra
+- `qa_static.py`: kiểm tra tĩnh 2 gói (cấu trúc ZIP, nhãn, số box, lệch tâm/yaw, sai số số điểm, rò rỉ GT). Chạy: `python qa/t11_baseline/qa_static.py` sau khi build.
+- `qa_dig.py`: so sai số số điểm giữa xoay đầy đủ (quaternion) và chỉ yaw để tìm nguyên nhân BUG-06. Chạy: `python qa/t11_baseline/qa_dig.py`.
+- Cả hai chạy từ thư mục gốc repo, cần `nuscenes-devkit` và dữ liệu ở `data/nuScenes-mini`.
