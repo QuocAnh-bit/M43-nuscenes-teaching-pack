@@ -1,0 +1,89 @@
+# M43 — nuScenes-mini 3D Teaching Pack
+
+Bộ tài liệu dạy gán nhãn **3D cuboid** trên CVAT, dùng dữ liệu nuScenes-mini (LiDAR + ảnh CAM_FRONT).
+
+> Trạng thái: **KHUNG (T12)** — các mục có `TODO` sẽ được hoàn thiện ở T20–T22 sau khi test thực tế trên CVAT.
+
+## 1. Gói này gồm gì
+
+| Thành phần | Mô tả |
+|---|---|
+| `<scene_id>_student.zip` (thư mục `data_pack/student/`) | Gói cho học viên: chỉ có point cloud + ảnh CAM_FRONT, **không có đáp án** |
+| `<scene_id>_teacher.zip` (thư mục `data_pack/teacher/`) | Gói cho giảng viên: có `annotations/default.json` (đáp án GT, định dạng Datumaro 3D 1.0) |
+| `instructions/` | Thư mục này: README, `student_guide.md`, `teacher_guide.md`, `ux_test_checklist.md` |
+
+Dữ liệu gồm 2 scene, tổng 79 keyframe:
+
+| Scene | Mức độ | Số frame | Ghi chú |
+|---|---|---|---|
+| `scene-0061` | Easy | 39 | Ban ngày, đường thẳng |
+| `scene-0103` | Hard | 40 | Giao lộ đông, người đi bộ/xe máy, che khuất (98 đối tượng) |
+
+Box có `num_lidar_pts < 5` đã được lọc khỏi đáp án. Nhãn dùng 6 class chuẩn, theo thứ tự trong `converter/config.yaml`: `car`, `truck`, `bus`, `pedestrian`, `motorcycle`, `bicycle`.
+
+## 2. Bắt đầu nhanh
+
+- **Học viên:** đọc [`student_guide.md`](student_guide.md).
+- **Giảng viên:** đọc [`teacher_guide.md`](teacher_guide.md).
+- **Người kiểm thử UX (TV5):** dùng [`ux_test_checklist.md`](ux_test_checklist.md).
+
+## 3. Cấu trúc file ZIP
+
+Student (`*_student.zip`, upload lên CVAT):
+
+```
+pointcloud/frame_000000.pcd
+related_images/frame_000000_pcd/CAM_FRONT.jpg
+...
+```
+
+Teacher (`*_teacher.zip`, Datumaro 3D 1.0):
+
+```
+annotations/default.json
+point_clouds/default/frame_000000.pcd
+related_images/default/frame_000000/image_0.jpg
+...
+```
+
+Mỗi gói student của một scene có số file = 2 × số frame (ví dụ scene-0061: 39 `.pcd` + 39 `.jpg` = 78 file). Tên frame theo mẫu `frame_000000`.
+
+## 4. Tải dữ liệu
+
+`TODO`: gắn link Google Drive chứa ZIP (do TV1 cung cấp). Dữ liệu nặng **không** đẩy lên GitHub.
+
+## 5. Dành cho người dựng lại gói (tùy chọn)
+
+```bash
+pip install -r requirements.txt
+```
+
+Thư viện cần thiết (theo `requirements.txt`): `nuscenes-devkit>=1.1.11`, `numpy>=1.24.0`, `pyyaml>=6.0.1`, `pyquaternion>=0.9.9`, `open3d>=0.18.0`, `Pillow>=10.0.0`, `tqdm>=4.66.0`.
+
+Trước khi chạy, đặt dữ liệu nuScenes-mini gốc (phiên bản `v1.0-mini`) vào `./data/nuScenes-mini` (theo `paths.nuscenes_dataroot` trong `converter/config.yaml`). Dữ liệu này không có trong repo.
+
+Chạy dựng gói (đầu ra nằm trong `./data_pack/`):
+
+```bash
+python converter/build_pack.py
+```
+
+Các cờ của `build_pack.py` (T10):
+
+| Lệnh | Tác dụng |
+|---|---|
+| `python converter/build_pack.py --check-config` | Chỉ kiểm tra `config.yaml` (TC-01) |
+| `python converter/build_pack.py --test-packaging` | Tự kiểm tra gói student không lộ đáp án (TC-12) |
+| `python converter/build_pack.py --verify` | Dựng gói rồi chạy `verify_gt.py` kiểm độ chính xác GT |
+
+Cần có dữ liệu nuScenes-mini gốc ở đường dẫn nêu trên để chạy đầy đủ.
+
+## 6. Nhóm thực hiện
+
+| Mã | Vai trò |
+|---|---|
+| TV1 | Lead & tích hợp |
+| TV2 | Dữ liệu & media |
+| TV3 | Lõi 3D & converter |
+| TV4 | QA & metrics |
+| TV5 | Tài liệu & UX |
