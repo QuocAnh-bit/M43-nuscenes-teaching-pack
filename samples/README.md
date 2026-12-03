@@ -44,15 +44,20 @@ export.zip
 - `items[].id` = tên frame không có đuôi (`frame_000017`). `items[].attr.frame` = số thứ tự frame trong task.
 - `items[].point_cloud.path` = `frame_000017.pcd`. `items[].related_images[].path` = `image_0.jpg`.
 - Mỗi box: `"type": "cuboid_3d"`, kèm `position`, `rotation`, `scale`, `label_id`, `group`, `attributes.occluded`.
+- **Cập nhật T11/T14:** `track_id` phải ghi trong `attributes` (`"track_id": <int>, "keyframe": true, "outside": false`), `group = 0`. Ghi `track_id` vào `group` thì CVAT bỏ qua khi import (BUG-05).
 
-## 4. Quy ước tọa độ (đã kiểm chứng trên 31 box, cả xe lẫn người đi bộ)
+## 4. Quy ước tọa độ (cập nhật 03/12 sau T11 — BUG-06)
 | Trường | Ý nghĩa | Lấy từ nuScenes (sau khi đổi Global → Ego → LiDAR) |
 |---|---|---|
 | `position` | tâm box (m), hệ LiDAR | `box.center` |
-| `rotation` | `[rx, ry, rz]` radian, yaw = `rz` | `[0, 0, yaw]`, yaw = `q.yaw_pitch_roll[0]`, **không cần offset** |
+| `rotation` | `[rx, ry, rz]` radian, **R = Rx(rx)·Ry(ry)·Rz(rz)** (Euler thứ tự XYZ) | Tách **đủ 3 góc** từ ma trận xoay của quaternion: `ry = asin(R[0,2])`, `rx = atan2(-R[1,2], R[2,2])`, `rz = atan2(-R[0,1], R[0,0])`. **Không** dùng `[0, 0, yaw]` |
 | `scale` | `[dài, rộng, cao]` | `[l, w, h]`, tức **đảo w và l** so với `size` (w, l, h) của nuScenes |
 
-Kiểm chứng: đếm điểm LiDAR trong box (trước khi qua CVAT) khớp **31/31** với `num_lidar_pts` gốc.
+> **Sửa so với bản T04 đầu tiên:** bản trước ghi `rotation = [0, 0, yaw]`. Cách này bỏ mất pitch/roll: trong hệ LiDAR box nuScenes nghiêng tới 3–6°,
+> làm sai số số điểm trong box lên 1.64% (scene_01) / 3.24% (scene_02) ở bản Baseline (T11, BUG-06). Dùng đủ 3 góc thì sai số = 0%
+> (kiểm bằng `converter/verify_gt.py`, T15). Riêng file mẫu `cvat_datumaro3d_sample.json` được tạo theo quy ước cũ (`rx = ry = 0`) nên chỉ dùng để xem schema, không dùng làm chuẩn góc.
+
+Kiểm chứng: đếm điểm LiDAR trong box (trước khi qua CVAT) khớp **31/31** với `num_lidar_pts` gốc khi dùng quaternion đầy đủ.
 
 ## 5. Kết quả round-trip qua CVAT (GT gốc → CVAT → export) — quan trọng cho T15
 CVAT **làm tròn 2 chữ số thập phân** khi export. So export với GT gốc trên 31 box:
