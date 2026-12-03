@@ -7,7 +7,7 @@ Implements:
 - T07: Convert nuScenes LIDAR_TOP `.pcd.bin` (5 float32 channels: x, y, z, intensity, ring_index)
        to PCL v0.7 binary `.pcd` (4 float32 channels: x, y, z, intensity), filtering NaN/Inf.
 - T08: Extract and synchronize 2D `CAM_FRONT` keyframe images 1-1 with LiDAR frames into
-       CVAT Datumaro 3D `related_images/<frame_name>/CAM_FRONT.jpg`.
+       CVAT Datumaro 3D `related_images/default/<frame_name>/image_0.jpg`.
 
 Locked interface with `converter/build_pack.py`:
     export_scene_media(config: dict, scene_cfg: dict, out_dir: Path) -> list[dict]
@@ -129,8 +129,8 @@ def export_scene_media(
     """Export all keyframe LiDAR `.pcd` files and synced 2D camera images for one scene.
 
     Output layout inside `out_dir`:
-      - point_clouds/<frame_name>.pcd
-      - related_images/<frame_name>/<camera_channel>.jpg
+      - point_clouds/default/<frame_name>.pcd
+      - related_images/default/<frame_name>/image_0.jpg
 
     Returns ordered frame metadata records for `converter/convert_annotations.py`:
       [{"index": 0, "frame_name": "frame_000000", "sample_token": "...", "lidar_token": "..."}, ...]
@@ -150,8 +150,8 @@ def export_scene_media(
     scene_rec = _find_scene_record(nusc, scene_name)
 
     out_dir = Path(out_dir)
-    pcd_dir = out_dir / "point_clouds"
-    img_root = out_dir / "related_images"
+    pcd_dir = out_dir / "point_clouds" / "default"
+    img_root = out_dir / "related_images" / "default"
     pcd_dir.mkdir(parents=True, exist_ok=True)
     img_root.mkdir(parents=True, exist_ok=True)
 
@@ -183,8 +183,7 @@ def export_scene_media(
             raise FileNotFoundError(f"Camera image not found: {src_cam_path}")
         dst_cam_dir = img_root / frame_name
         dst_cam_dir.mkdir(parents=True, exist_ok=True)
-        cam_ext = src_cam_path.suffix.lower() or ".jpg"
-        dst_cam_path = dst_cam_dir / f"{camera_channel}{cam_ext}"
+        dst_cam_path = dst_cam_dir / "image_0.jpg"
         shutil.copy2(src_cam_path, dst_cam_path)
 
         frames.append(
@@ -289,15 +288,14 @@ def run_test_tc03(config: dict[str, Any]) -> None:
 
 def run_test_tc04(config: dict[str, Any]) -> None:
     """TC-04: Export all configured scenes and verify 1-1 sync between LiDAR `.pcd` and `CAM_FRONT`."""
-    camera_channel = config["sensors"].get("camera_channel", "CAM_FRONT")
     total_frames = 0
     with tempfile.TemporaryDirectory() as tmp:
         tmp_root = Path(tmp)
         for scene_cfg in config["scenes"]:
             scene_out = tmp_root / scene_cfg["id"]
             frames = export_scene_media(config, scene_cfg, scene_out)
-            pcd_files = sorted((scene_out / "point_clouds").glob("*.pcd"))
-            img_files = sorted((scene_out / "related_images").glob(f"*/{camera_channel}.*"))
+            pcd_files = sorted((scene_out / "point_clouds" / "default").glob("*.pcd"))
+            img_files = sorted((scene_out / "related_images" / "default").glob("*/image_0.jpg"))
 
             assert len(frames) > 0, f"No frames exported for {scene_cfg['id']}"
             assert len(pcd_files) == len(frames), f"PCD count mismatch in {scene_cfg['id']}"
