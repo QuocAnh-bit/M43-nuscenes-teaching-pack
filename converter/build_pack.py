@@ -29,6 +29,11 @@ from typing import Any
 
 import yaml
 
+# BUG-04 fix: ensure repo root is on sys.path when invoked as `python converter/build_pack.py`
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
 REQUIRED_CONFIG_KEYS = ("project", "paths", "scenes", "sensors", "filtering", "classes", "class_mapping")
 CVAT_STUDENT_PCD_DIR = "pointcloud"
 CVAT_STUDENT_IMG_NAME = "CAM_FRONT.jpg"
@@ -131,11 +136,16 @@ def assert_no_gt_leak(student_zip: Path) -> None:
         raise AssertionError(f"GT leak detected in student pack {student_zip}: {leaks}")
 
 
-def _load_optional_module(module_name: str):
+def _load_optional_module(module_name: str) -> tuple[Any | None, str | None]:
+    """Import a converter module and return (module, error_message) without masking dependency errors (BUG-04)."""
     try:
-        return importlib.import_module(module_name)
-    except ModuleNotFoundError:
-        return None
+        return importlib.import_module(module_name), None
+    except ModuleNotFoundError as exc:
+        if exc.name == module_name:
+            return None, f"missing module file ({module_name})"
+        return None, f"missing dependency '{exc.name}' while importing {module_name} (run: pip install -r requirements.txt)"
+    except Exception as exc:
+        return None, f"failed to import {module_name}: {type(exc).__name__}: {exc}"
 
 
 def run_packaging_self_test() -> None:
@@ -173,21 +183,21 @@ def run_packaging_self_test() -> None:
 
 
 def run_pipeline(config: dict[str, Any], verify: bool = False) -> int:
-    lidar_media = _load_optional_module("converter.lidar_media")
-    convert_ann = _load_optional_module("converter.convert_annotations")
-    verify_gt = _load_optional_module("converter.verify_gt")
+    lidar_media, lidar_err = _load_optional_module("converter.lidar_media")
+    convert_ann, ann_err = _load_optional_module("converter.convert_annotations")
+    verify_gt, verify_err = _load_optional_module("converter.verify_gt")
 
-    missing_modules = []
+    import_issues = []
     if lidar_media is None:
-        missing_modules.append("converter/lidar_media.py (Owner: TV2 — T07, T08)")
+        import_issues.append(f"converter/lidar_media.py (Owner: TV2) -> {lidar_err}")
     if convert_ann is None:
-        missing_modules.append("converter/convert_annotations.py (Owner: TV3 — T09, T13, T14)")
+        import_issues.append(f"converter/convert_annotations.py (Owner: TV3) -> {ann_err}")
     if verify and verify_gt is None:
-        missing_modules.append("converter/verify_gt.py (Owner: TV4 — T15)")
+        import_issues.append(f"converter/verify_gt.py (Owner: TV4) -> {verify_err}")
 
-    if missing_modules:
-        print("[BLOCKED] Chua du module tu cac thanh vien khac:")
-        for item in missing_modules:
+    if import_issues:
+        print("[ERROR] Khong the chay pipeline do loi import:")
+        for item in import_issues:
             print(f"  - {item}")
         return 2
 
