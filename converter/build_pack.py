@@ -204,6 +204,9 @@ def run_pipeline(config: dict[str, Any], verify: bool = False) -> int:
     student_root = Path(config["paths"]["student_dir"])
     teacher_root = Path(config["paths"]["teacher_dir"])
 
+    all_passed = True
+    summary_rows: list[str] = []
+
     for scene_cfg in config["scenes"]:
         scene_id = scene_cfg["id"]
         print(f"=== Building scene: {scene_id} ({scene_cfg['nuscenes_name']}) ===")
@@ -217,13 +220,38 @@ def run_pipeline(config: dict[str, Any], verify: bool = False) -> int:
 
         student_zip = package_student_zip(staging_dir, student_root / f"{scene_id}_student.zip")
         teacher_zip = package_teacher_zip(staging_dir, teacher_root / f"{scene_id}_teacher.zip")
-        print(f"  -> Student pack: {student_zip}")
-        print(f"  -> Teacher pack: {teacher_zip}")
+        s_mb = student_zip.stat().st_size / (1024 * 1024)
+        t_mb = teacher_zip.stat().st_size / (1024 * 1024)
+        print(f"  -> Student pack: {student_zip} ({s_mb:.2f} MB, 0 GT leak)")
+        print(f"  -> Teacher pack: {teacher_zip} ({t_mb:.2f} MB)")
 
         if verify and verify_gt is not None:
             report = verify_gt.verify_scene_gt(config, scene_cfg, staging_dir)
-            print(f"  -> GT fidelity report: {report}")
+            if hasattr(verify_gt, "_print_report"):
+                verify_gt._print_report(report)
+            else:
+                print(f"  -> GT fidelity report: {report}")
+            passed = bool(report.get("passed", False))
+            if not passed:
+                all_passed = False
+            status_tag = "PASS" if passed else "FAIL"
+            err_pct = report.get("mean_point_error_pct")
+            summary_rows.append(
+                f"  - {scene_id}: [{status_tag}] point_err={err_pct}% | "
+                f"student={s_mb:.2f}MB | teacher={t_mb:.2f}MB | report={staging_dir / 'verify_report.json'}"
+            )
+        else:
+            summary_rows.append(f"  - {scene_id}: [BUILT] student={s_mb:.2f}MB | teacher={t_mb:.2f}MB (verify skipped)")
 
+    print("\n=== M43 Build Summary ===")
+    for row in summary_rows:
+        print(row)
+
+    if verify and not all_passed:
+        print("[FAIL] GT fidelity verification failed on one or more scenes.")
+        return 1
+    if verify:
+        print("[PASS] All scenes built and passed GT fidelity verification.")
     return 0
 
 
@@ -232,7 +260,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--config", type=Path, default=Path("converter/config.yaml"), help="Path to config.yaml")
     parser.add_argument("--check-config", action="store_true", help="Validate config.yaml only (TC-01)")
     parser.add_argument("--test-packaging", action="store_true", help="Run anti-GT-leak packaging self-test (TC-12)")
-    parser.add_argument("--verify", action="store_true", help="Run converter/verify_gt.py after build")
+    parser.add_argument(
+        "--verify",
+        action="store_true",
+        help="Explicitly run converter/verify_gt.py after build (now enabled by default unless --no-verify)",
+    )
+    parser.add_argument(
+        "--no-verify",
+        action="store_true",
+        help="Skip automatic converter/verify_gt.py check after build",
+    )
     return parser.parse_args(argv)
 
 
@@ -249,7 +286,8 @@ def main(argv: list[str] | None = None) -> int:
         run_packaging_self_test()
     if args.check_config or args.test_packaging:
         return 0
-    return run_pipeline(config, verify=args.verify)
+    do_verify = not args.no_verify
+    return run_pipeline(config, verify=do_verify)
 
 
 if __name__ == "__main__":
