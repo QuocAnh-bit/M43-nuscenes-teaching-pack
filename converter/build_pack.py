@@ -20,10 +20,12 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import json
 import shutil
 import sys
 import tempfile
 import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -89,12 +91,25 @@ def load_and_validate_config(config_path: Path) -> dict[str, Any]:
     return config
 
 
+def _assert_media_synced(pcds: list[tuple[str, Path]], imgs: list[tuple[str, Path]], scene_dir: Path) -> None:
+    """Guard T16/T17: guarantee 1-1 frame sync between .pcd and CAM_FRONT before zipping."""
+    pcd_names = [name for name, _ in pcds]
+    img_names = [name for name, _ in imgs]
+    if not pcd_names:
+        raise AssertionError(f"No .pcd files found to package in {scene_dir}")
+    if pcd_names != img_names:
+        raise AssertionError(
+            f"Media sync mismatch in {scene_dir}: {len(pcd_names)} .pcd vs {len(img_names)} images"
+        )
+
+
 def package_student_zip(scene_media_dir: Path, zip_path: Path) -> Path:
     """Create Student ZIP matching CVAT 3D Upload format (T04 samples/README.md §1), strictly excluding GT:
       - pointcloud/<frame_name>.pcd
       - related_images/<frame_name>_pcd/CAM_FRONT.jpg
     """
     pcds, imgs = _collect_scene_media(scene_media_dir)
+    _assert_media_synced(pcds, imgs, scene_media_dir)
     zip_path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for frame_name, pcd_path in pcds:
@@ -112,6 +127,7 @@ def package_teacher_zip(scene_teacher_dir: Path, zip_path: Path) -> Path:
       - related_images/default/<frame_name>/image_0.jpg
     """
     pcds, imgs = _collect_scene_media(scene_teacher_dir)
+    _assert_media_synced(pcds, imgs, scene_teacher_dir)
     ann_file = scene_teacher_dir / "annotations" / "default.json"
     zip_path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -203,9 +219,11 @@ def run_pipeline(config: dict[str, Any], verify: bool = False) -> int:
 
     student_root = Path(config["paths"]["student_dir"])
     teacher_root = Path(config["paths"]["teacher_dir"])
+    output_root = Path(config["paths"].get("output_root", teacher_root.parent))
 
     all_passed = True
     summary_rows: list[str] = []
+    summary_records: list[dict[str, Any]] = []
 
     for scene_cfg in config["scenes"]:
         scene_id = scene_cfg["id"]
@@ -214,16 +232,29 @@ def run_pipeline(config: dict[str, Any], verify: bool = False) -> int:
         staging_dir.mkdir(parents=True, exist_ok=True)
 
         frames = lidar_media.export_scene_media(config, scene_cfg, staging_dir)
+        max_delta_ms = round(max((float(f.get("lidar_cam_delta_ms", 0.0)) for f in frames), default=0.0), 2)
         ann_path = staging_dir / "annotations" / "default.json"
         ann_path.parent.mkdir(parents=True, exist_ok=True)
         convert_ann.export_scene_annotations(config, scene_cfg, frames, ann_path)
 
         student_zip = package_student_zip(staging_dir, student_root / f"{scene_id}_student.zip")
         teacher_zip = package_teacher_zip(staging_dir, teacher_root / f"{scene_id}_teacher.zip")
-        s_mb = student_zip.stat().st_size / (1024 * 1024)
-        t_mb = teacher_zip.stat().st_size / (1024 * 1024)
+        s_mb = round(student_zip.stat().st_size / (1024 * 1024), 2)
+        t_mb = round(teacher_zip.stat().st_size / (1024 * 1024), 2)
+        print(f"  -> Media synced: {len(frames)} frames (max_ts_delta={max_delta_ms} ms)")
         print(f"  -> Student pack: {student_zip} ({s_mb:.2f} MB, 0 GT leak)")
         print(f"  -> Teacher pack: {teacher_zip} ({t_mb:.2f} MB)")
+
+        scene_record: dict[str, Any] = {
+            "scene_id": scene_id,
+            "nuscenes_name": scene_cfg["nuscenes_name"],
+            "frames": len(frames),
+            "max_lidar_cam_delta_ms": max_delta_ms,
+            "student_zip": str(student_zip),
+            "student_zip_mb": s_mb,
+            "teacher_zip": str(teacher_zip),
+            "teacher_zip_mb": t_mb,
+        }
 
         if verify and verify_gt is not None:
             report = verify_gt.verify_scene_gt(config, scene_cfg, staging_dir)
@@ -236,16 +267,40 @@ def run_pipeline(config: dict[str, Any], verify: bool = False) -> int:
                 all_passed = False
             status_tag = "PASS" if passed else "FAIL"
             err_pct = report.get("mean_point_error_pct")
+            report_path = staging_dir / "verify_report.json"
+            scene_record.update(
+                {
+                    "verified": True,
+                    "passed": passed,
+                    "mean_point_error_pct": err_pct,
+                    "verify_report": str(report_path),
+                }
+            )
             summary_rows.append(
-                f"  - {scene_id}: [{status_tag}] point_err={err_pct}% | "
-                f"student={s_mb:.2f}MB | teacher={t_mb:.2f}MB | report={staging_dir / 'verify_report.json'}"
+                f"  - {scene_id}: [{status_tag}] frames={len(frames)} | point_err={err_pct}% | "
+                f"student={s_mb:.2f}MB | teacher={t_mb:.2f}MB | report={report_path}"
             )
         else:
-            summary_rows.append(f"  - {scene_id}: [BUILT] student={s_mb:.2f}MB | teacher={t_mb:.2f}MB (verify skipped)")
+            scene_record["verified"] = False
+            summary_rows.append(
+                f"  - {scene_id}: [BUILT] frames={len(frames)} | student={s_mb:.2f}MB | teacher={t_mb:.2f}MB (verify skipped)"
+            )
+        summary_records.append(scene_record)
+
+    output_root.mkdir(parents=True, exist_ok=True)
+    summary_json_path = output_root / "build_summary.json"
+    summary_payload = {
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "verify_enabled": verify,
+        "all_passed": all_passed if verify else None,
+        "scenes": summary_records,
+    }
+    summary_json_path.write_text(json.dumps(summary_payload, indent=2, ensure_ascii=False), encoding="utf-8")
 
     print("\n=== M43 Build Summary ===")
     for row in summary_rows:
         print(row)
+    print(f"  -> Summary JSON: {summary_json_path}")
 
     if verify and not all_passed:
         print("[FAIL] GT fidelity verification failed on one or more scenes.")

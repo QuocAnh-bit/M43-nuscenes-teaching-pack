@@ -34,6 +34,7 @@ sensors:
   camera_channel: "CAM_FRONT"
   pcd_fields: ["x", "y", "z", "intensity"]   # Luoc bo cot ring_index (cot thu 5)
   frame_name_template: "frame_{index:06d}"   # Rule R07: dong bo ten file giua TV2 & TV3
+  jpeg_quality: 80                           # T16: nen JPEG CAM_FRONT giu nguyen 1600x900 (None/100 = giu goc)
 
 filtering:
   min_lidar_pts: 5       # Loc bo box GT qua xa hoac bi che khuat hoan toan
