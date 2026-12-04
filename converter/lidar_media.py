@@ -8,6 +8,9 @@ Implements:
        to PCL v0.7 binary `.pcd` (4 float32 channels: x, y, z, intensity), filtering NaN/Inf.
 - T08: Extract and synchronize 2D `CAM_FRONT` keyframe images 1-1 with LiDAR frames into
        CVAT Datumaro 3D `related_images/default/<frame_name>/image_0.jpg`.
+- T16: Clean stale staging directories, audit 100% `.pcd` <-> `CAM_FRONT` sync (zero orphan/naming
+       errors), and optimize 2D JPEG payload size via Pillow while preserving 1600x900 resolution
+       and 100% lossless LiDAR `.pcd` geometry.
 
 Locked interface with `converter/build_pack.py`:
     export_scene_media(config: dict, scene_cfg: dict, out_dir: Path) -> list[dict]
@@ -16,6 +19,7 @@ Locked interface with `converter/build_pack.py`:
 from __future__ import annotations
 
 import argparse
+import io
 import shutil
 import sys
 import tempfile
@@ -25,9 +29,15 @@ from typing import Any
 import numpy as np
 import yaml
 from nuscenes.nuscenes import NuScenes
+from PIL import Image
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 NUSCENES_LIDAR_CHANNELS = 5  # x, y, z, intensity, ring_index
 PCL_OUTPUT_FIELDS = ("x", "y", "z", "intensity")
+DEFAULT_JPEG_QUALITY = 80
 
 _NUSC_CACHE: dict[tuple[str, str], NuScenes] = {}
 
@@ -112,6 +122,89 @@ def convert_pcd_bin_to_pcd(bin_path: Path, pcd_path: Path) -> dict[str, int]:
     }
 
 
+def optimize_camera_image(
+    src_cam_path: Path,
+    dst_cam_path: Path,
+    jpeg_quality: int | None = DEFAULT_JPEG_QUALITY,
+) -> dict[str, int]:
+    """Save 2D camera image with JPEG optimization (T16), preserving original resolution.
+
+    Falls back to copying the raw file if optimization is disabled (`jpeg_quality is None`)
+    or does not reduce file size.
+    """
+    if not src_cam_path.exists():
+        raise FileNotFoundError(f"Camera image not found: {src_cam_path}")
+
+    dst_cam_path.parent.mkdir(parents=True, exist_ok=True)
+    raw_bytes = src_cam_path.stat().st_size
+
+    if jpeg_quality is None or int(jpeg_quality) >= 100:
+        shutil.copy2(src_cam_path, dst_cam_path)
+        return {"raw_bytes": raw_bytes, "out_bytes": dst_cam_path.stat().st_size}
+
+    buf = io.BytesIO()
+    with Image.open(src_cam_path) as img:
+        rgb_img = img.convert("RGB") if img.mode != "RGB" else img
+        rgb_img.save(buf, format="JPEG", quality=int(jpeg_quality), optimize=True)
+    opt_data = buf.getvalue()
+
+    if len(opt_data) < raw_bytes:
+        dst_cam_path.write_bytes(opt_data)
+        return {"raw_bytes": raw_bytes, "out_bytes": len(opt_data)}
+
+    shutil.copy2(src_cam_path, dst_cam_path)
+    return {"raw_bytes": raw_bytes, "out_bytes": raw_bytes}
+
+
+def verify_scene_media_sync(out_dir: Path, frames: list[dict[str, Any]]) -> dict[str, Any]:
+    """Verify 100% 1-1 sync between exported `.pcd` and `image_0.jpg` with zero orphan files (T16)."""
+    out_dir = Path(out_dir)
+    pcd_dir = out_dir / "point_clouds" / "default"
+    img_root = out_dir / "related_images" / "default"
+
+    expected_names = [f["frame_name"] for f in frames]
+    pcd_files = sorted(pcd_dir.glob("*.pcd")) if pcd_dir.exists() else []
+    img_files = sorted(img_root.glob("*/image_0.jpg")) if img_root.exists() else []
+
+    pcd_names = [p.stem for p in pcd_files]
+    img_names = [p.parent.name for p in img_files]
+
+    if not expected_names:
+        raise AssertionError(f"No frames exported in {out_dir}")
+    if pcd_names != expected_names:
+        raise AssertionError(f"PCD file list mismatch in {pcd_dir}: {len(pcd_names)} vs {len(expected_names)}")
+    if img_names != expected_names:
+        raise AssertionError(f"Image file list mismatch in {img_root}: {len(img_names)} vs {len(expected_names)}")
+
+    # Ensure zero orphan files inside point_clouds/ or related_images/
+    all_pcd_entries = [p for p in (out_dir / "point_clouds").rglob("*") if p.is_file()]
+    all_img_entries = [p for p in (out_dir / "related_images").rglob("*") if p.is_file()]
+    if len(all_pcd_entries) != len(expected_names):
+        raise AssertionError(f"Orphan files detected in point_clouds/: {len(all_pcd_entries)} != {len(expected_names)}")
+    if len(all_img_entries) != len(expected_names):
+        raise AssertionError(f"Orphan files detected in related_images/: {len(all_img_entries)} != {len(expected_names)}")
+
+    for p in pcd_files + img_files:
+        if p.stat().st_size <= 0:
+            raise AssertionError(f"Empty media file detected: {p}")
+
+    max_delta_ms = max((float(f.get("lidar_cam_delta_ms", 0.0)) for f in frames), default=0.0)
+    raw_img_bytes = sum(int(f.get("raw_image_bytes", 0)) for f in frames)
+    opt_img_bytes = sum(int(f.get("opt_image_bytes", 0)) for f in frames)
+    pcd_bytes = sum(p.stat().st_size for p in pcd_files)
+
+    return {
+        "frames": len(frames),
+        "pcd_count": len(pcd_files),
+        "img_count": len(img_files),
+        "max_lidar_cam_delta_ms": round(max_delta_ms, 2),
+        "pcd_mb": round(pcd_bytes / (1024 * 1024), 2),
+        "raw_img_mb": round(raw_img_bytes / (1024 * 1024), 2),
+        "opt_img_mb": round(opt_img_bytes / (1024 * 1024), 2),
+        "img_saved_pct": round((1.0 - opt_img_bytes / raw_img_bytes) * 100.0, 1) if raw_img_bytes > 0 else 0.0,
+    }
+
+
 def _find_scene_record(nusc: NuScenes, scene_name: str) -> dict[str, Any]:
     for scene in nusc.scene:
         if scene["name"] == scene_name:
@@ -144,12 +237,18 @@ def export_scene_media(
     lidar_channel = sensors_cfg.get("lidar_channel", "LIDAR_TOP")
     camera_channel = sensors_cfg.get("camera_channel", "CAM_FRONT")
     frame_template = sensors_cfg.get("frame_name_template", "frame_{index:06d}")
+    jpeg_quality = sensors_cfg.get("jpeg_quality", DEFAULT_JPEG_QUALITY)
 
     scene_name = scene_cfg["nuscenes_name"]
     max_keyframes = scene_cfg.get("max_keyframes")
     scene_rec = _find_scene_record(nusc, scene_name)
 
     out_dir = Path(out_dir)
+    # T16: Clean stale media folders to guarantee zero orphan/legacy files across rebuilds
+    for stale_dir in (out_dir / "point_clouds", out_dir / "related_images"):
+        if stale_dir.exists():
+            shutil.rmtree(stale_dir)
+
     pcd_dir = out_dir / "point_clouds" / "default"
     img_root = out_dir / "related_images" / "default"
     pcd_dir.mkdir(parents=True, exist_ok=True)
@@ -177,14 +276,13 @@ def export_scene_media(
         dst_pcd_path = pcd_dir / f"{frame_name}.pcd"
         pcd_stats = convert_pcd_bin_to_pcd(src_lidar_path, dst_pcd_path)
 
-        # T08: Copy synced CAM_FRONT image from the exact same keyframe sample
+        # T08 + T16: Extract & optimize synced CAM_FRONT image from the exact same keyframe sample
         src_cam_path = dataroot / camera_sd["filename"]
-        if not src_cam_path.exists():
-            raise FileNotFoundError(f"Camera image not found: {src_cam_path}")
         dst_cam_dir = img_root / frame_name
-        dst_cam_dir.mkdir(parents=True, exist_ok=True)
         dst_cam_path = dst_cam_dir / "image_0.jpg"
-        shutil.copy2(src_cam_path, dst_cam_path)
+        img_stats = optimize_camera_image(src_cam_path, dst_cam_path, jpeg_quality=jpeg_quality)
+
+        delta_ms = abs(int(lidar_sd["timestamp"]) - int(camera_sd["timestamp"])) / 1000.0
 
         frames.append(
             {
@@ -194,15 +292,19 @@ def export_scene_media(
                 "lidar_token": lidar_token,
                 "camera_token": camera_token,
                 "timestamp": int(sample["timestamp"]),
+                "lidar_cam_delta_ms": round(delta_ms, 2),
                 "pcd_relpath": dst_pcd_path.relative_to(out_dir).as_posix(),
                 "image_relpath": dst_cam_path.relative_to(out_dir).as_posix(),
                 "num_points": pcd_stats["valid_points"],
+                "raw_image_bytes": img_stats["raw_bytes"],
+                "opt_image_bytes": img_stats["out_bytes"],
             }
         )
 
         sample_token = sample["next"]
         idx += 1
 
+    verify_scene_media_sync(out_dir, frames)
     return frames
 
 
@@ -325,11 +427,42 @@ def run_test_tc04(config: dict[str, Any]) -> None:
     print(f"[PASS TC-04] Total synced keyframes across all scenes: {total_frames}")
 
 
+def run_audit_t16(config: dict[str, Any]) -> None:
+    """T16: Audit 100% LiDAR/CAM_FRONT sync, timestamp delta, and JPEG size optimization."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_root = Path(tmp)
+        total_frames = 0
+        total_raw_img = 0.0
+        total_opt_img = 0.0
+        total_pcd = 0.0
+        for scene_cfg in config["scenes"]:
+            scene_out = tmp_root / scene_cfg["id"]
+            frames = export_scene_media(config, scene_cfg, scene_out)
+            stats = verify_scene_media_sync(scene_out, frames)
+            total_frames += stats["frames"]
+            total_raw_img += stats["raw_img_mb"]
+            total_opt_img += stats["opt_img_mb"]
+            total_pcd += stats["pcd_mb"]
+            print(
+                f"[PASS T16] {scene_cfg['id']} ({scene_cfg['nuscenes_name']}): "
+                f"{stats['pcd_count']}/{stats['frames']} pcd + {stats['img_count']}/{stats['frames']} img (0 orphans), "
+                f"max_ts_delta={stats['max_lidar_cam_delta_ms']} ms, "
+                f"pcd={stats['pcd_mb']:.2f} MB, "
+                f"img={stats['raw_img_mb']:.2f}->{stats['opt_img_mb']:.2f} MB (-{stats['img_saved_pct']}%)"
+            )
+        saved_pct = round((1.0 - total_opt_img / total_raw_img) * 100.0, 1) if total_raw_img > 0 else 0.0
+        print(
+            f"[PASS T16] Total: {total_frames}/{total_frames} synced keyframes, "
+            f"pcd={total_pcd:.2f} MB, img={total_raw_img:.2f}->{total_opt_img:.2f} MB (-{saved_pct}%)"
+        )
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="M43 TV2 — LiDAR (.pcd) & CAM_FRONT Media Exporter")
     parser.add_argument("--config", type=Path, default=Path("converter/config.yaml"), help="Path to config.yaml")
     parser.add_argument("--test-tc03", action="store_true", help="Run TC-03 single-frame PCD verification")
     parser.add_argument("--test-tc04", action="store_true", help="Run TC-04 full 2-scene LiDAR+CAM_FRONT sync test")
+    parser.add_argument("--audit-t16", action="store_true", help="Run T16 sync & media size optimization audit")
     parser.add_argument("--export", action="store_true", help="Export both scenes into config paths.teacher_dir")
     return parser.parse_args(argv)
 
@@ -346,6 +479,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.test_tc04:
         run_test_tc04(config)
         ran_any = True
+    if args.audit_t16:
+        run_audit_t16(config)
+        ran_any = True
     if args.export:
         teacher_root = Path(config["paths"]["teacher_dir"])
         for scene_cfg in config["scenes"]:
@@ -357,6 +493,7 @@ def main(argv: list[str] | None = None) -> int:
     if not ran_any:
         run_test_tc03(config)
         run_test_tc04(config)
+        run_audit_t16(config)
     return 0
 
 
