@@ -1,0 +1,250 @@
+{
+  "packs": {
+    "zips": {
+      "scene_01_easy_student.zip": {
+        "exists": true,
+        "sha256_ok": true,
+        "size_mib": 20.28,
+        "size_mib_ok": true,
+        "pcd": 39,
+        "jpg": 39,
+        "json": [],
+        "counts_ok": true,
+        "no_gt_leak": true
+      },
+      "scene_01_easy_teacher.zip": {
+        "exists": true,
+        "sha256_ok": true,
+        "size_mib": 20.3,
+        "size_mib_ok": true,
+        "pcd": 39,
+        "jpg": 39,
+        "json": [
+          "annotations/default.json"
+        ],
+        "counts_ok": true
+      },
+      "scene_02_hard_student.zip": {
+        "exists": true,
+        "sha256_ok": true,
+        "size_mib": 19.85,
+        "size_mib_ok": true,
+        "pcd": 40,
+        "jpg": 40,
+        "json": [],
+        "counts_ok": true,
+        "no_gt_leak": true
+      },
+      "scene_02_hard_teacher.zip": {
+        "exists": true,
+        "sha256_ok": true,
+        "size_mib": 19.88,
+        "size_mib_ok": true,
+        "pcd": 40,
+        "jpg": 40,
+        "json": [
+          "annotations/default.json"
+        ],
+        "counts_ok": true
+      }
+    },
+    "scenes": {
+      "scene_01_easy": {
+        "student_teacher_media_identical": true,
+        "label_order_matches_config": true,
+        "label_attributes": [
+          "occluded",
+          "track_id",
+          "keyframe",
+          "outside"
+        ],
+        "frames": 39,
+        "boxes": 687,
+        "boxes_per_class": {
+          "car": 158,
+          "truck": 153,
+          "pedestrian": 333,
+          "bicycle": 12,
+          "motorcycle": 24,
+          "bus": 7
+        },
+        "tracks": 72,
+        "tracks_per_class": {
+          "car": 10,
+          "truck": 7,
+          "pedestrian": 50,
+          "bicycle": 3,
+          "motorcycle": 1,
+          "bus": 1
+        },
+        "classes_present": [
+          "car",
+          "truck",
+          "bus",
+          "pedestrian",
+          "motorcycle",
+          "bicycle"
+        ],
+        "occluded_true": 0,
+        "max_xy_distance_m": 59.94,
+        "distance_ok": true,
+        "min_points_in_box": 5,
+        "boxes_below_min_pts": [],
+        "boxes_below_min_pts_count": 0,
+        "tracks_with_gaps": 44
+      },
+      "scene_02_hard": {
+        "student_teacher_media_identical": true,
+        "label_order_matches_config": true,
+        "label_attributes": [
+          "occluded",
+          "track_id",
+          "keyframe",
+          "outside"
+        ],
+        "frames": 40,
+        "boxes": 956,
+        "boxes_per_class": {
+          "car": 511,
+          "pedestrian": 393,
+          "truck": 24,
+          "motorcycle": 8,
+          "bicycle": 20
+        },
+        "tracks": 98,
+        "tracks_per_class": {
+          "car": 49,
+          "pedestrian": 41,
+          "truck": 1,
+          "motorcycle": 2,
+          "bicycle": 5
+        },
+        "classes_present": [
+          "car",
+          "truck",
+          "pedestrian",
+          "motorcycle",
+          "bicycle"
+        ],
+        "occluded_true": 0,
+        "max_xy_distance_m": 57.88,
+        "distance_ok": true,
+        "min_points_in_box": 5,
+        "boxes_below_min_pts": [],
+        "boxes_below_min_pts_count": 0,
+        "tracks_with_gaps": 44
+      }
+    }
+  },
+  "verify_gt": {
+    "scene_01_easy": {
+      "passed": true,
+      "mean_point_error_pct": 0.0,
+      "max_point_error_pct": 0.0,
+      "frames": 39,
+      "boxes_json": 687,
+      "boxes_gt": 687,
+      "boxes_matched": 687,
+      "tracks": 72,
+      "max_center_err_m": 8.147522198691592e-07,
+      "max_rotation_err_deg": 4.586600441559621e-05
+    },
+    "scene_02_hard": {
+      "passed": true,
+      "mean_point_error_pct": 0.0,
+      "max_point_error_pct": 0.0,
+      "frames": 40,
+      "boxes_json": 956,
+      "boxes_gt": 956,
+      "boxes_matched": 956,
+      "tracks": 98,
+      "max_center_err_m": 8.08100151428733e-07,
+      "max_rotation_err_deg": 4.941572240454637e-05
+    }
+  },
+  "docs": {
+    "README.md": {
+      "todo_lines": [
+        5,
+        53
+      ],
+      "skeleton_status_lines": [
+        5
+      ],
+      "tab_char_lines": [],
+      "broken_images": [],
+      "broken_links": [],
+      "unknown_cli_flags": []
+    },
+    "student_guide.md": {
+      "todo_lines": [
+        3,
+        14,
+        43,
+        70
+      ],
+      "skeleton_status_lines": [
+        3
+      ],
+      "tab_char_lines": [
+        44,
+        46
+      ],
+      "broken_images": [
+        [
+          57,
+          "images/label.png.png"
+        ],
+        [
+          58,
+          "images/box.png.png"
+        ],
+        [
+          59,
+          "images/direction.png.png"
+        ]
+      ],
+      "broken_links": [],
+      "unknown_cli_flags": []
+    },
+    "teacher_guide.md": {
+      "todo_lines": [],
+      "skeleton_status_lines": [
+        3
+      ],
+      "tab_char_lines": [],
+      "broken_images": [
+        [
+          16,
+          "images/upload_button.png.png"
+        ],
+        [
+          16,
+          "images/anno_format.png.png"
+        ]
+      ],
+      "broken_links": [],
+      "unknown_cli_flags": []
+    },
+    "ux_test_checklist.md": {
+      "todo_lines": [],
+      "skeleton_status_lines": [],
+      "tab_char_lines": [],
+      "broken_images": [],
+      "broken_links": [],
+      "unknown_cli_flags": []
+    },
+    "empty_files": [
+      ".gitkeep",
+      "data/label.json"
+    ],
+    "build_pack_flags": [
+      "--audit-packs",
+      "--check-config",
+      "--config",
+      "--no-verify",
+      "--test-packaging",
+      "--verify"
+    ]
+  }
+}
