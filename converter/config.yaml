@@ -32,6 +32,10 @@ scenes:
 sensors:
   lidar_channel: "LIDAR_TOP"
   camera_channel: "CAM_FRONT"
+  # T29/T30 (Multi-Camera): mac dinh ["CAM_FRONT"] (1-cam Pilot).
+  # Doi thanh 6 kenh de bat Multi-Camera:
+  # ["CAM_FRONT", "CAM_FRONT_LEFT", "CAM_FRONT_RIGHT", "CAM_BACK", "CAM_BACK_LEFT", "CAM_BACK_RIGHT"]
+  camera_channels: ["CAM_FRONT"]
   pcd_fields: ["x", "y", "z", "intensity"]   # Luoc bo cot ring_index (cot thu 5)
   frame_name_template: "frame_{index:06d}"   # Rule R07: dong bo ten file giua TV2 & TV3
   jpeg_quality: 80                           # T16: nen JPEG CAM_FRONT giu nguyen 1600x900 (None/100 = giu goc)

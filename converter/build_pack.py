@@ -19,6 +19,7 @@ Expected module interfaces (frozen after Checkpoint GD1):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib
 import json
 import shutil
@@ -43,11 +44,11 @@ CVAT_TEACHER_SUBSET = "default"
 CVAT_TEACHER_IMG_NAME = "image_0.jpg"
 
 
-def _collect_scene_media(scene_dir: Path) -> tuple[list[tuple[str, Path]], list[tuple[str, Path]]]:
-    """Collect (frame_name, pcd_path) and (frame_name, img_path) from TV2 staging output.
+def _collect_scene_media(scene_dir: Path) -> tuple[list[tuple[str, Path]], dict[str, list[Path]]]:
+    """Collect (frame_name, pcd_path) and frame_name -> sorted list of camera image paths.
 
-    Supports both TV2's flat layout (`point_clouds/<frame>.pcd`, `related_images/<frame>/<cam>.jpg`)
-    and Datumaro subset layout (`point_clouds/default/<frame>.pcd`, `related_images/default/<frame>/image_0.jpg`).
+    Supports both 1-camera (`image_0.jpg` / `CAM_FRONT.jpg`) and Multi-Camera (`T29`/`T30`)
+    across flat (`point_clouds/`, `related_images/<frame>/`) and Datumaro subset (`.../default/`) layouts.
     """
     pcd_root = scene_dir / "point_clouds" / CVAT_TEACHER_SUBSET
     if not pcd_root.exists():
@@ -57,7 +58,7 @@ def _collect_scene_media(scene_dir: Path) -> tuple[list[tuple[str, Path]], list[
     img_root = scene_dir / "related_images" / CVAT_TEACHER_SUBSET
     if not img_root.exists():
         img_root = scene_dir / "related_images"
-    imgs: list[tuple[str, Path]] = []
+    imgs_by_frame: dict[str, list[Path]] = {}
     if img_root.exists():
         for frame_dir in sorted(d for d in img_root.iterdir() if d.is_dir()):
             frame_name = frame_dir.name[:-4] if frame_dir.name.endswith("_pcd") else frame_dir.name
@@ -66,8 +67,8 @@ def _collect_scene_media(scene_dir: Path) -> tuple[list[tuple[str, Path]], list[
                 if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png"}
             )
             if candidates:
-                imgs.append((frame_name, candidates[0]))
-    return pcds, imgs
+                imgs_by_frame[frame_name] = candidates
+    return pcds, imgs_by_frame
 
 
 def load_and_validate_config(config_path: Path) -> dict[str, Any]:
@@ -91,43 +92,52 @@ def load_and_validate_config(config_path: Path) -> dict[str, Any]:
     return config
 
 
-def _assert_media_synced(pcds: list[tuple[str, Path]], imgs: list[tuple[str, Path]], scene_dir: Path) -> None:
-    """Guard T16/T17: guarantee 1-1 frame sync between .pcd and CAM_FRONT before zipping."""
+def _assert_media_synced(pcds: list[tuple[str, Path]], imgs_by_frame: dict[str, list[Path]], scene_dir: Path) -> int:
+    """Guard T16/T17/T30: guarantee 1-to-N camera sync per frame before zipping. Returns cams_per_frame."""
     pcd_names = [name for name, _ in pcds]
-    img_names = [name for name, _ in imgs]
+    img_names = sorted(imgs_by_frame.keys())
     if not pcd_names:
         raise AssertionError(f"No .pcd files found to package in {scene_dir}")
     if pcd_names != img_names:
         raise AssertionError(
-            f"Media sync mismatch in {scene_dir}: {len(pcd_names)} .pcd vs {len(img_names)} images"
+            f"Media sync mismatch in {scene_dir}: {len(pcd_names)} .pcd vs {len(img_names)} image frames"
         )
+    cam_counts = {len(paths) for paths in imgs_by_frame.values()}
+    if len(cam_counts) != 1 or 0 in cam_counts:
+        raise AssertionError(f"Inconsistent camera image counts across frames in {scene_dir}: {sorted(cam_counts)}")
+    return next(iter(cam_counts))
 
 
 def package_student_zip(scene_media_dir: Path, zip_path: Path) -> Path:
-    """Create Student ZIP matching CVAT 3D Upload format (T04 samples/README.md §1), strictly excluding GT:
+    """Create Student ZIP matching CVAT 3D Upload format (T04 samples/README.md §1 & T30 Multi-Cam), strictly excluding GT:
       - pointcloud/<frame_name>.pcd
-      - related_images/<frame_name>_pcd/CAM_FRONT.jpg
+      - related_images/<frame_name>_pcd/CAM_FRONT.jpg (1-cam) or <cam_file>.jpg (multi-cam)
     """
-    pcds, imgs = _collect_scene_media(scene_media_dir)
-    _assert_media_synced(pcds, imgs, scene_media_dir)
+    pcds, imgs_by_frame = _collect_scene_media(scene_media_dir)
+    cams_per_frame = _assert_media_synced(pcds, imgs_by_frame, scene_media_dir)
     zip_path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for frame_name, pcd_path in pcds:
             zf.write(pcd_path, arcname=f"{CVAT_STUDENT_PCD_DIR}/{frame_name}.pcd")
-        for frame_name, img_path in imgs:
-            zf.write(img_path, arcname=f"related_images/{frame_name}_pcd/{CVAT_STUDENT_IMG_NAME}")
+        for frame_name, _ in pcds:
+            frame_imgs = imgs_by_frame[frame_name]
+            if cams_per_frame == 1:
+                zf.write(frame_imgs[0], arcname=f"related_images/{frame_name}_pcd/{CVAT_STUDENT_IMG_NAME}")
+            else:
+                for img_path in frame_imgs:
+                    zf.write(img_path, arcname=f"related_images/{frame_name}_pcd/{img_path.name}")
     assert_no_gt_leak(zip_path)
     return zip_path
 
 
 def package_teacher_zip(scene_teacher_dir: Path, zip_path: Path) -> Path:
-    """Create Teacher ZIP matching CVAT Datumaro 3D 1.0 format (T04 samples/README.md §2 & TV3 default.json):
+    """Create Teacher ZIP matching CVAT Datumaro 3D 1.0 format (T04 samples/README.md §2 & T30 Multi-Cam):
       - annotations/default.json
       - point_clouds/default/<frame_name>.pcd
-      - related_images/default/<frame_name>/image_0.jpg
+      - related_images/default/<frame_name>/image_0.jpg (and image_1.jpg..image_k.jpg if multi-cam)
     """
-    pcds, imgs = _collect_scene_media(scene_teacher_dir)
-    _assert_media_synced(pcds, imgs, scene_teacher_dir)
+    pcds, imgs_by_frame = _collect_scene_media(scene_teacher_dir)
+    cams_per_frame = _assert_media_synced(pcds, imgs_by_frame, scene_teacher_dir)
     ann_file = scene_teacher_dir / "annotations" / "default.json"
     zip_path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -135,8 +145,13 @@ def package_teacher_zip(scene_teacher_dir: Path, zip_path: Path) -> Path:
             zf.write(ann_file, arcname="annotations/default.json")
         for frame_name, pcd_path in pcds:
             zf.write(pcd_path, arcname=f"point_clouds/{CVAT_TEACHER_SUBSET}/{frame_name}.pcd")
-        for frame_name, img_path in imgs:
-            zf.write(img_path, arcname=f"related_images/{CVAT_TEACHER_SUBSET}/{frame_name}/{CVAT_TEACHER_IMG_NAME}")
+        for frame_name, _ in pcds:
+            frame_imgs = imgs_by_frame[frame_name]
+            if cams_per_frame == 1:
+                zf.write(frame_imgs[0], arcname=f"related_images/{CVAT_TEACHER_SUBSET}/{frame_name}/{CVAT_TEACHER_IMG_NAME}")
+            else:
+                for idx, img_path in enumerate(frame_imgs):
+                    zf.write(img_path, arcname=f"related_images/{CVAT_TEACHER_SUBSET}/{frame_name}/image_{idx}{img_path.suffix.lower()}")
     return zip_path
 
 
@@ -310,11 +325,107 @@ def run_pipeline(config: dict[str, Any], verify: bool = False) -> int:
     return 0
 
 
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def audit_release_packs(config: dict[str, Any]) -> int:
+    """T19 / TC-12: Verify official student/teacher ZIP packs and write data_pack/MANIFEST.json."""
+    student_root = Path(config["paths"]["student_dir"])
+    teacher_root = Path(config["paths"]["teacher_dir"])
+    output_root = Path(config["paths"].get("output_root", teacher_root.parent))
+
+    manifest_entries: list[dict[str, Any]] = []
+    errors: list[str] = []
+
+    for scene_cfg in config["scenes"]:
+        scene_id = scene_cfg["id"]
+        s_zip = student_root / f"{scene_id}_student.zip"
+        t_zip = teacher_root / f"{scene_id}_teacher.zip"
+
+        if not s_zip.exists():
+            errors.append(f"Missing student pack: {s_zip}")
+        else:
+            assert_no_gt_leak(s_zip)
+            with zipfile.ZipFile(s_zip, "r") as zf:
+                s_names = zf.namelist()
+            s_pcds = [n for n in s_names if n.startswith(f"{CVAT_STUDENT_PCD_DIR}/") and n.endswith(".pcd")]
+            s_imgs = [n for n in s_names if n.startswith("related_images/") and not n.endswith("/")]
+            if not s_pcds or len(s_imgs) < len(s_pcds):
+                errors.append(f"Invalid student pack layout in {s_zip}: {len(s_pcds)} pcds, {len(s_imgs)} imgs")
+            manifest_entries.append(
+                {
+                    "scene_id": scene_id,
+                    "role": "student",
+                    "file": str(s_zip),
+                    "size_mb": round(s_zip.stat().st_size / (1024 * 1024), 2),
+                    "pcd_count": len(s_pcds),
+                    "image_count": len(s_imgs),
+                    "gt_leak_checked": True,
+                    "sha256": _sha256_file(s_zip),
+                }
+            )
+
+        if not t_zip.exists():
+            errors.append(f"Missing teacher pack: {t_zip}")
+        else:
+            with zipfile.ZipFile(t_zip, "r") as zf:
+                t_names = zf.namelist()
+            t_pcds = [n for n in t_names if n.startswith(f"point_clouds/{CVAT_TEACHER_SUBSET}/") and n.endswith(".pcd")]
+            t_imgs = [n for n in t_names if n.startswith(f"related_images/{CVAT_TEACHER_SUBSET}/") and not n.endswith("/")]
+            has_gt = "annotations/default.json" in t_names
+            if not has_gt or not t_pcds or len(t_imgs) < len(t_pcds):
+                errors.append(f"Invalid teacher pack layout in {t_zip}: gt={has_gt}, {len(t_pcds)} pcds, {len(t_imgs)} imgs")
+            manifest_entries.append(
+                {
+                    "scene_id": scene_id,
+                    "role": "teacher",
+                    "file": str(t_zip),
+                    "size_mb": round(t_zip.stat().st_size / (1024 * 1024), 2),
+                    "pcd_count": len(t_pcds),
+                    "image_count": len(t_imgs),
+                    "has_annotations_json": has_gt,
+                    "sha256": _sha256_file(t_zip),
+                }
+            )
+
+    if errors:
+        print("[FAIL T19] Official pack audit failed:")
+        for err in errors:
+            print(f"  - {err}")
+        return 1
+
+    output_root.mkdir(parents=True, exist_ok=True)
+    manifest_path = output_root / "MANIFEST.json"
+    manifest_path.write_text(
+        json.dumps(
+            {
+                "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+                "packs": manifest_entries,
+            },
+            indent=2,
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    print(f"[PASS T19/TC-12] Audited {len(manifest_entries)} official ZIP packs (0 GT leak). Manifest -> {manifest_path}")
+    return 0
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="M43 nuScenes-mini -> CVAT Datumaro 3D Teaching Pack Builder")
     parser.add_argument("--config", type=Path, default=Path("converter/config.yaml"), help="Path to config.yaml")
     parser.add_argument("--check-config", action="store_true", help="Validate config.yaml only (TC-01)")
     parser.add_argument("--test-packaging", action="store_true", help="Run anti-GT-leak packaging self-test (TC-12)")
+    parser.add_argument(
+        "--audit-packs",
+        action="store_true",
+        help="Audit built student/teacher ZIP packs (TC-12) and export data_pack/MANIFEST.json (T19)",
+    )
     parser.add_argument(
         "--verify",
         action="store_true",
@@ -339,6 +450,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     if args.test_packaging:
         run_packaging_self_test()
+    if args.audit_packs:
+        return audit_release_packs(config)
     if args.check_config or args.test_packaging:
         return 0
     do_verify = not args.no_verify
