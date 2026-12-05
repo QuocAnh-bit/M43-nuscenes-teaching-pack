@@ -1,29 +1,36 @@
 # Hướng dẫn cho học viên — Vẽ 3D cuboid trên CVAT
 
-> Trạng thái: **KHUNG (T12)**. Các bước thao tác cụ thể và ảnh chụp sẽ được điền ở T20–T21 sau khi test thực tế. Mục `TODO` = cần xác nhận trên giao diện CVAT thật.
 
 ## 0. Mục tiêu bài thực hành
 
 - **Scene 1 (Easy):** vẽ đúng 3D cuboid cho từng vật thể trên point cloud.
 - **Scene 2 (Hard):** giữ **cùng một track** cho cùng một vật thể xuyên suốt các frame, kể cả khi bị che khuất.
 
-Thời lượng dự kiến: `TODO`.
+Thời lượng dự kiến: 2h
 
 ## 1. Chuẩn bị
 
-- Tài khoản CVAT (https://app.cvat.ai). `TODO`: workspace nào (Personal hay Organization Cohort5A) — chờ Mentor chốt.
-- Gói dữ liệu student: `scene_01_easy_student.zip` và `scene_02_hard_student.zip` (`TODO`: link Drive; xác nhận tên file khi TV1 xuất gói chính thức ở T19).
-- **Không giải nén** ZIP, upload nguyên file.
+- Cvat local
+- Gói dữ liệu student (bản chính thức T19) link Drive: https://drive.google.com/drive/folders/1zRj46c2Pl5nwcj8AVaQFxH-mZNLtD7vB
+
+| Gói | Scene | Số frame | Dung lượng |
+|---|---|---|---|
+| `scene_01_easy_student.zip` | Easy (scene-0061) | 39 | khoảng 20 MB |
+| `scene_02_hard_student.zip` | Hard (scene-0103) | 40 | khoảng 20 MB |
+
+- Gói student chỉ có point cloud và ảnh CAM_FRONT, **không có đáp án**.
+- **Không giải nén** ZIP, upload nguyên file. Mỗi file khoảng 20 MB nên upload có thể mất một lúc, hãy chờ đến khi CVAT báo xử lý xong.
+- Làm Scene 1 xong rồi mới sang Scene 2.
 
 ## 2. Tạo Task và upload dữ liệu
 
-1. Vào **Tasks → Create new task**. `[CHÈN ẢNH]`
+1. Vào **Tasks → Create new task**. ![task_create](images/task_create.png)
 2. Đặt tên task, ví dụ `Scene1_Easy_<tên bạn>`.
-3. Thêm nhãn (label) theo bảng class ở mục 3, **tạo đúng thứ tự** `car, truck, bus, pedestrian, motorcycle, bicycle` (khớp thứ tự trong `config.yaml`). `TODO`: cách thêm nhanh toàn bộ nhãn.
-4. Ở phần chọn file, upload ZIP student. `[CHÈN ẢNH]`
+3. Thêm nhãn (label) theo bảng class ở mục 3, **tạo đúng thứ tự** `car, truck, bus, pedestrian, motorcycle, bicycle` (khớp thứ tự trong `config.yaml`). cách thêm nhanh toàn bộ nhãn: copy file `instructions\data\label.json` vào mục `Raw` trong giao diện tạo task
+4. Ở phần chọn file, upload ZIP student. ![zip_upload](images/zip_upload.png)
 5. Bấm Submit, chờ CVAT xử lý rồi mở Job.
 
-Kiểm tra sau khi mở: thấy point cloud 3D và ảnh CAM_FRONT trong khung ảnh liên quan. Nếu không thấy ảnh, xem mục 8.
+Kiểm tra sau khi mở: thấy point cloud 3D và ảnh CAM_FRONT trong khung ảnh liên quan, và task có đủ số frame (Scene 1: 39, Scene 2: 40). Nếu không thấy ảnh, xem mục 8.
 
 ## 3. Bảng class
 
@@ -31,27 +38,26 @@ Dùng đúng 6 nhãn sau, **đúng chính tả và theo thứ tự**:
 
 | STT | Nhãn | Lưu ý phân biệt |
 |---|---|---|
-| 1 | `car` | `TODO` (bổ sung sau khi test trên dữ liệu thật) |
-| 2 | `truck` | `TODO` |
-| 3 | `bus` | `TODO` |
-| 4 | `pedestrian` | `TODO` |
-| 5 | `motorcycle` | `TODO` (phân biệt với `bicycle`) |
-| 6 | `bicycle` | `TODO` |
+| 1 | `car` | Xe con, SUV, xe 4 bánh cỡ nhỏ (dài khoảng 4–5 m). Nhỏ và thấp hơn rõ rệt so với truck và bus. |
+| 2 | `truck` | Xe tải, xe thùng: dài và cao hơn car, box phải ôm cả thùng xe. Khác bus ở chỗ không có dãy cửa sổ chở khách. TODO: xác nhận các xe công trình, xe đầu kéo có thuộc truck không (theo class_mapping trong config.yaml).|
+| 3 | `bus` | 	Xe buýt: rất dài, cao, thân xe liền khối có dãy cửa sổ, thường dài hơn nhiều so với truck. Nhìn ảnh CAM_FRONT để chắc chắn. |
+| 4 | `pedestrian` | Người đi bộ: box nhỏ, đứng thẳng, ít điểm LiDAR nên dễ bị đặt lệch. Hãy đối chiếu ảnh CAM_FRONT để xác định đúng vị trí và hướng. |
+| 5 | `motorcycle` | 	Xe máy, mô tô: lớn và dày hơn bicycle, nhiều điểm LiDAR hơn. |
+| 6 | `bicycle` |Xe đạp: rất mảnh, ít điểm LiDAR, dễ nhầm với motorcycle |
 
 ## 4. Làm quen giao diện 3D
 
-`TODO` (kèm `[CHÈN ẢNH]` cho từng mục):
-
-- Các khung nhìn: 3D, Top, Side, Front.
-- Cách xoay, zoom, di chuyển trong khung 3D.
-- Đối chiếu với ảnh CAM_FRONT để biết vật thể là gì.
+- Các khung nhìn: 3D, Top, Side, Front.![khung nhìn: ](images/view.png)
+- Cách xoay, zoom, di chuyển trong khung 3D: giữ chuột trái để xoay, giữ chuột phải để di chuyển
+- Đối chiếu với ảnh CAM_FRONT để biết vật thể là gì.![đối chiếu camera trước](images/camera_compare.png)
 
 ## 5. Vẽ một cuboid
 
-1. Chọn công cụ vẽ cuboid, chọn nhãn. `TODO`
-2. Đặt box lên cụm điểm của vật thể. `TODO`
-3. Chỉnh vị trí, kích thước (dài/rộng/cao) cho ôm khít. Kiểm tra ở cả 3 khung nhìn Top, Side, Front.
-4. **Chỉnh hướng (yaw):** xoay box quanh trục Z sao cho đầu box trùng chiều di chuyển của vật thể. Xem khung Top-down và ảnh CAM_FRONT để xác nhận. `[CHÈN ẢNH]`
+1. Chọn công cụ vẽ cuboid, chọn nhãn. ![chọn class để vẽ cuboid](images/label.png)
+2. Đặt box lên cụm điểm của vật thể (double-click) ![đặt box vào vật](images/box.png)
+3. **Chỉnh hướng (yaw):** xoay box quanh trục Z sao cho đầu box trùng chiều di chuyển của vật thể. Xem khung Top-down và ảnh CAM_FRONT để xác nhận. ![chỉnh hướng](images/direction.png)
+4. Chỉnh vị trí, kích thước (dài/rộng/cao) cho ôm khít. Kiểm tra ở cả 3 khung nhìn Top, Side, Front.
+
 
 Tiêu chí box đạt:
 - Ôm sát cụm điểm, không thừa/thiếu nhiều; đáy box chạm mặt đất.
@@ -59,14 +65,13 @@ Tiêu chí box đạt:
 - Đúng hướng (không lệch 90°, không ngược 180°).
 
 ## 6. Vật thể bị che khuất
-
-`TODO` (xác nhận quy ước với nhóm): quy tắc gán nhãn khi vật thể bị che một phần/hoàn toàn, khi nào bỏ qua (gợi ý theo đáp án: box ít hơn 5 điểm LiDAR đã được loại).
+ quy tắc gán nhãn khi vật thể bị che một phần/hoàn toàn, khi nào bỏ qua: gán nhãn như bình thường và chọn occluded cho vật bị che, bỏ qua nếu ít hơn 5 point
 
 ## 7. Giữ track xuyên suốt các frame (Scene 2)
 
 - Mỗi vật thể thật = **một track**. Qua frame sau, tiếp tục dùng track đó, không tạo track mới.
-- Khi vật thể bị che rồi xuất hiện lại, nối lại về đúng track cũ.
-- `TODO`: thao tác nhảy frame, nội suy (interpolation), tạo/nối track trên CVAT. `[CHÈN ẢNH]`
+- khi vật ra khỏi tầm nhìn hoặc còn < 5 điểm thì bật Outside (phím O) thay vì xóa; khi vật quay lại thì tắt Outside trên cùng track. Teacher mục 3: không chấm occluded; track ngắt là đúng với GT.
+- Cần đặt keyframe ở các giai đoạn vật đổi hướng/ vận tốc, rồi quay lại tinh chỉnh các frame được nội suy
 
 ## 8. Lỗi thường gặp
 
@@ -80,4 +85,4 @@ Tiêu chí box đạt:
 
 ## 9. Lưu và nộp bài
 
-`TODO`: cách lưu (Save), export định dạng nào, nộp cho ai/ở đâu.
+Nhấn vào Menu/Export Job Dataset, chọn định dạng Datumaro 3D 1.0, đặt tên theo format 'scene'_'họ tên'.zip rồi mở teacher.zip upload annotation giữ nguyên định dạng Datumaro 3D 1.0

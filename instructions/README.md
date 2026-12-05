@@ -2,8 +2,6 @@
 
 Bộ tài liệu dạy gán nhãn **3D cuboid** trên CVAT, dùng dữ liệu nuScenes-mini (LiDAR + ảnh CAM_FRONT).
 
-> Trạng thái: **KHUNG (T12)** — các mục có `TODO` sẽ được hoàn thiện ở T20–T22 sau khi test thực tế trên CVAT.
-
 ## 1. Gói này gồm gì
 
 | Thành phần | Mô tả |
@@ -17,7 +15,7 @@ Dữ liệu gồm 2 scene, tổng 79 keyframe:
 | Scene | Mức độ | Số frame | Ghi chú |
 |---|---|---|---|
 | `scene-0061` | Easy | 39 | Ban ngày, đường thẳng |
-| `scene-0103` | Hard | 40 | Giao lộ đông, người đi bộ/xe máy, che khuất (98 đối tượng) |
+| `scene-0103` | Hard | 40 | Giao lộ đông, người đi bộ/xe máy, che khuất (98 đối tượng), không có bus |
 
 Box có `num_lidar_pts < 5` đã được lọc khỏi đáp án. Nhãn dùng 6 class chuẩn, theo thứ tự trong `converter/config.yaml`: `car`, `truck`, `bus`, `pedestrian`, `motorcycle`, `bicycle`.
 
@@ -50,7 +48,16 @@ Mỗi gói student của một scene có số file = 2 × số frame (ví dụ s
 
 ## 4. Tải dữ liệu
 
-`TODO`: gắn link Google Drive chứa ZIP (do TV1 cung cấp). Dữ liệu nặng **không** đẩy lên GitHub.
+Gói chính thức (T19, build ngày 05/12/2026) nằm trên Google Drive
+
+| Gói | Số frame (pcd + ảnh) | Dung lượng | SHA-256 |
+|---|---|---|---|
+| `scene_01_easy_student.zip` | 39 + 39 | 20.28 MB | `2e2ff6a8fccd8df6fa633c3ddcd8eaa8e161952fcf4a3a03fefdd60d9a72f555` |
+| `scene_01_easy_teacher.zip` | 39 + 39 | 20.30 MB | `82af6479ae2bf4e2fd433b74bab7ac45e8cd1787cb7516d5e6e4e19905b1bd3a` |
+| `scene_02_hard_student.zip` | 40 + 40 | 19.85 MB | `f88f5e985d07231195d47ec135e7e475bb37b2e56bcfa13c8b7a24c482f9bf34` |
+| `scene_02_hard_teacher.zip` | 40 + 40 | 19.88 MB | `23737d61ed56232b2a0834137d3c612cf6e63a9b789c7b3371a94f2a542fbcfe` |
+
+Số liệu lấy từ `MANIFEST.json`. Gói student đã qua kiểm tra không lộ đáp án (`gt_leak_checked: true`). Kiểm tra tải đủ và không lỗi file bằng PowerShell: `Get-FileHash <tên file> -Algorithm SHA256`.
 
 ## 5. Dành cho người dựng lại gói (tùy chọn)
 
@@ -62,19 +69,22 @@ Thư viện cần thiết (theo `requirements.txt`): `nuscenes-devkit>=1.1.11`, 
 
 Trước khi chạy, đặt dữ liệu nuScenes-mini gốc (phiên bản `v1.0-mini`) vào `./data/nuScenes-mini` (theo `paths.nuscenes_dataroot` trong `converter/config.yaml`). Dữ liệu này không có trong repo.
 
-Chạy dựng gói (đầu ra nằm trong `./data_pack/`):
+Chạy dựng gói (đầu ra nằm trong `./data_pack/`). Mặc định, sau khi dựng xong sẽ tự chạy `converter/verify_gt.py` để kiểm độ chính xác GT:
 
 ```bash
 python converter/build_pack.py
 ```
 
-Các cờ của `build_pack.py` (T10):
+Các cờ của `build_pack.py`:
 
 | Lệnh | Tác dụng |
 |---|---|
+| `python converter/build_pack.py --config <đường dẫn>` | Dùng file config khác (mặc định `converter/config.yaml`) |
 | `python converter/build_pack.py --check-config` | Chỉ kiểm tra `config.yaml` (TC-01) |
 | `python converter/build_pack.py --test-packaging` | Tự kiểm tra gói student không lộ đáp án (TC-12) |
-| `python converter/build_pack.py --verify` | Dựng gói rồi chạy `verify_gt.py` kiểm độ chính xác GT |
+| `python converter/build_pack.py --audit-packs` | Kiểm tra các gói ZIP student/teacher đã dựng (TC-12) và xuất `data_pack/MANIFEST.json` (T19) |
+| `python converter/build_pack.py --verify` | Chạy `verify_gt.py` sau khi dựng (hiện đã bật mặc định) |
+| `python converter/build_pack.py --no-verify` | Bỏ qua bước tự động chạy `verify_gt.py` |
 
 Cần có dữ liệu nuScenes-mini gốc ở đường dẫn nêu trên để chạy đầy đủ.
 
