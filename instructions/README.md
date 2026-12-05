@@ -50,7 +50,16 @@ Mỗi gói student của một scene có số file = 2 × số frame (ví dụ s
 
 ## 4. Tải dữ liệu
 
-`TODO`: gắn link Google Drive chứa ZIP (do TV1 cung cấp). Dữ liệu nặng **không** đẩy lên GitHub.
+Gói chính thức (T19, build ngày 05/12/2026) nằm trên Google Drive, thư mục `M43-T19-Official-Teaching-Pack` (`TODO`: gắn link chia sẻ do TV1 cung cấp). Dữ liệu nặng **không** đẩy lên GitHub.
+
+| Gói | Số frame (pcd + ảnh) | Dung lượng | SHA-256 |
+|---|---|---|---|
+| `scene_01_easy_student.zip` | 39 + 39 | 20.28 MB | `2e2ff6a8fccd8df6fa633c3ddcd8eaa8e161952fcf4a3a03fefdd60d9a72f555` |
+| `scene_01_easy_teacher.zip` | 39 + 39 | 20.30 MB | `82af6479ae2bf4e2fd433b74bab7ac45e8cd1787cb7516d5e6e4e19905b1bd3a` |
+| `scene_02_hard_student.zip` | 40 + 40 | 19.85 MB | `f88f5e985d07231195d47ec135e7e475bb37b2e56bcfa13c8b7a24c482f9bf34` |
+| `scene_02_hard_teacher.zip` | 40 + 40 | 19.88 MB | `23737d61ed56232b2a0834137d3c612cf6e63a9b789c7b3371a94f2a542fbcfe` |
+
+Số liệu lấy từ `MANIFEST.json`. Gói student đã qua kiểm tra không lộ đáp án (`gt_leak_checked: true`). Kiểm tra tải đủ và không lỗi file bằng PowerShell: `Get-FileHash <tên file> -Algorithm SHA256`.
 
 ## 5. Dành cho người dựng lại gói (tùy chọn)
 

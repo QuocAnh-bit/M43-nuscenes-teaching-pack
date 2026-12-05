@@ -12,35 +12,34 @@
 
 ## 2. Import gói teacher lên CVAT
 
-`TODO` (xác nhận trên CVAT thật, kèm `[CHÈN ẢNH]`):
-
 1. Tạo task/upload dữ liệu cho scene cần xem.
-2. Import annotation định dạng **Datumaro 3D**.
+2. Import annotation định dạng **Datumaro 3D**. ![Menu/Upload annotation](images/upload_button.png.png)![chọn định dạng](images/anno_format.png.png)
 3. Mở job, kiểm tra hiển thị đủ frame và ảnh CAM_FRONT.
-4. Bật hiển thị đáp án GT để đối chiếu (`TODO`: thao tác cụ thể trên CVAT, ví dụ mở task teacher cạnh task học viên).
+4. Bật hiển thị đáp án GT để đối chiếu ( mở task teacher cạnh task học viên).
 
 ## 3. Cách chấm bài của học viên
 
-`TODO`: chốt cùng nhóm. Các tiêu chí gợi ý:
 
 | Tiêu chí | Mô tả | Điểm |
 |---|---|---|
-| Vị trí & kích thước | Box ôm khít cụm điểm, so với GT | `TODO` |
-| Hướng (yaw) | Không lệch 90° hoặc ngược 180° | `TODO` |
-| Nhãn class | Đúng 1 trong 6 class chuẩn | `TODO` |
-| Đáy box | Đáy box chạm mặt đất, không lơ lửng/chìm | `TODO` |
-| Tracking (Scene 2) | Giữ ổn định track_id | `TODO` |
-| Độ đầy đủ | Không bỏ sót vật thể hợp lệ | `TODO` |
+| Vị trí & kích thước | Box ôm khít cụm điểm, so với GT | 20%|
+| Hướng (yaw) | Không lệch 90° hoặc ngược 180° | 20% |
+| Nhãn class | Đúng 1 trong 6 class chuẩn | 30% |
+| Đáy box | Đáy box chạm mặt đất, không lơ lửng/chìm | 10% |
+| Tracking (Scene 2) | Giữ ổn định track_id | 15% |
+| Độ đầy đủ | Không bỏ sót vật thể hợp lệ | 5%|
 
 ## 4. Đối chiếu với GT
 
-`TODO`: cách đặt bài học viên cạnh đáp án (hai task song song hoặc export rồi so sánh).
+cách đặt bài học viên cạnh đáp án (hai task song song hoặc export rồi so sánh).
 
 ## 5. Chỉ số chất lượng của GT (tham khảo)
 
 Mục tiêu của nhóm: sai số số điểm LiDAR trong box so với `num_lidar_pts` gốc **< 1%**, đo bằng `converter/verify_gt.py`.
 
-Lưu ý khi đối chiếu bài học viên với GT: CVAT làm tròn 2 chữ số thập phân khi export. Trên mẫu T04 (31 box), sai lệch do làm tròn gồm: tâm trung bình 0.51 cm (tối đa 0.68 cm), yaw trung bình 0.13° (tối đa 0.32°), kích thước tối đa 0.5 cm, số điểm trong box trung bình 0.59% (tối đa 8.3%, nặng nhất ở người đi bộ và box ít điểm). Vì vậy đừng yêu cầu học viên khớp tuyệt đối với GT. `TODO`: điền số liệu Pilot do TV4 đo và ngưỡng chấm (đề xuất của T04: tâm < 1 cm, yaw < 0.5° khi so round-trip).
+Lưu ý khi đối chiếu bài học viên với GT: CVAT làm tròn 2 chữ số thập phân khi export. Trên mẫu T04 (31 box), sai lệch do làm tròn gồm: tâm trung bình 0.51 cm (tối đa 0.68 cm), yaw trung bình 0.13° (tối đa 0.32°), kích thước tối đa 0.5 cm, số điểm trong box trung bình 0.59% (tối đa 8.3%, nặng nhất ở người đi bộ và box ít điểm). Vì vậy đừng yêu cầu học viên khớp tuyệt đối với GT. Kết quả `verify_gt.py` trên gói chính thức (T19, build ngày 05/12/2026): cả 2 scene đạt, `mean_point_error_pct` = 0.0% (scene_01_easy: 39 frame, scene_02_hard: 40 frame). Con số này đo trên GT **trước khi** đưa qua CVAT, nên chưa gồm sai lệch do CVAT làm tròn ở trên. Độ lệch thời gian lớn nhất giữa LiDAR và camera là 40.14 ms (scene_01_easy) và 37.76 ms (scene_02_hard).
+
+ngưỡng chấm cho bài học viên (đề xuất của T04): tâm < 1 cm, yaw < 0.5° khi so round-trip.
 
 ## 6. Lưu ý khi dạy
 
