@@ -1,0 +1,38 @@
+[
+  {
+    "name": "car",
+    "color": "#2a7fff",
+    "type": "any",
+    "attributes": []
+  },
+  {
+    "name": "truck",
+    "color": "#ff3b30",
+    "type": "any",
+    "attributes": []
+  },
+  {
+    "name": "bus",
+    "color": "#34c759",
+    "type": "any",
+    "attributes": []
+  },
+  {
+    "name": "pedestrian",
+    "color": "#ffd60a",
+    "type": "any",
+    "attributes": []
+  },
+  {
+    "name": "motorcycle",
+    "color": "#ff6b35",
+    "type": "any",
+    "attributes": []
+  },
+  {
+    "name": "bicycle",
+    "color": "#7ed957",
+    "type": "any",
+    "attributes": []
+  }
+]
