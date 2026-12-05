@@ -1,0 +1,78 @@
+# T23 — Rà soát chéo tài liệu `instructions/` với gói dữ liệu & số liệu `verify_gt.py`
+
+- Người thực hiện: TV4 (QA & Metrics) — ngày 05/12/2026
+- Tài liệu được rà: nhánh `feat/TV5-T12-docs-skeleton` @ `ded57d0` ("Complete T22 documentation") — **chưa merge vào main**
+- Dữ liệu đối chiếu: gói chính thức T19 trên Drive `M43-T19-Official-Teaching-Pack` (4 ZIP + `MANIFEST.json` + `build_summary.json`)
+- Công cụ: `qa_t23_crosscheck.py` (thư mục này), `converter/verify_gt.py` (main), CVAT 2.81.0 local (task Pilot T18)
+
+## 1. Kết luận
+
+**CHƯA ĐẠT — cần TV5 sửa rồi TV4 retest.**
+
+Phần dữ liệu khớp hoàn toàn với tài liệu: tên file, số frame, cấu trúc ZIP, SHA-256, dung lượng, bộ lọc GT, số liệu `verify_gt.py`. Phần tài liệu còn 6 nhóm lỗi (BUG-09 → BUG-14). Có 2 lỗi mức Cao, làm học viên không làm theo được hướng dẫn:
+
+- 5 ảnh minh họa bị gãy link.
+- File nhãn `label.json` rỗng.
+
+Chạy lại kiểm tra: `python qa/t23_docs_review/qa_t23_crosscheck.py --packs data_pack/t23_official --docs instructions` (kết quả lưu ở `t23_crosscheck.json`).
+
+## 2. Đối chiếu dữ liệu ↔ tài liệu (đều ĐẠT)
+
+| Hạng mục | Tài liệu ghi | Thực tế đo trên gói chính thức | Kết quả |
+|---|---|---|---|
+| SHA-256 4 ZIP (README §4) | theo `MANIFEST.json` | 4/4 khớp | Đạt |
+| Dung lượng | 20.28 / 20.30 / 19.85 / 19.88 MB | 20.28 / 20.30 / 19.85 / 19.88 MiB | Đạt |
+| Số frame | Scene 1: 39, Scene 2: 40 | 39 pcd + 39 jpg; 40 pcd + 40 jpg | Đạt |
+| Số file student (README §3) | 2 × số frame (78) | 78 / 80 file | Đạt |
+| Cấu trúc ZIP (README §3, teacher_guide §1) | `pointcloud/…`, `related_images/<frame>_pcd/CAM_FRONT.jpg`; teacher `annotations/default.json`, `point_clouds/default/`, `related_images/default/<frame>/image_0.jpg` | đúng từng đường dẫn | Đạt |
+| Student không lộ đáp án | không có `annotations/` | 0 file JSON trong 2 ZIP student | Đạt |
+| Student và teacher dùng chung dữ liệu | — | 79/79 `.pcd` và 79/79 ảnh giống hệt từng byte | Đạt |
+| Thứ tự nhãn | `car, truck, bus, pedestrian, motorcycle, bicycle` | đúng thứ tự `config.yaml` (label_id 0–5) | Đạt |
+| Lọc `num_lidar_pts < 5` | đã lọc | số điểm nhỏ nhất trong box = 5 (cả 2 scene) | Đạt |
+| Lọc xa quá 60 m | đã lọc | xa nhất 59.94 m / 57.88 m | Đạt |
+| `track_id` cố định theo `instance_token` | — | `verify_gt`: 0 track tách, 0 instance nhiều track | Đạt |
+| Số track | README: scene-0103 có 98 đối tượng | 72 track (Scene 1) / 98 track (Scene 2) | Đạt |
+| `verify_gt.py` (teacher_guide §5) | 0.0%, cả 2 scene đạt | Chạy lại trên ZIP tải từ Drive: 0.0%; 687/687 và 956/956 box khớp GT | Đạt |
+| Lệch thời gian LiDAR–camera | 40.14 ms / 37.76 ms | khớp `build_summary.json` | Đạt |
+| Đường dẫn dữ liệu gốc, thư viện (README §5) | `./data/nuScenes-mini`, 7 thư viện | khớp `config.yaml` và `requirements.txt` | Đạt |
+| Ảnh chụp minh họa (9 file) | — | đều là ảnh thật từ CVAT, khớp giao diện | Đạt (nhưng 5 link bị gãy, xem BUG-09) |
+
+Thống kê GT để giảng viên tham khảo (nên đưa vào teacher_guide):
+
+| Scene | Box | Track | car | truck | bus | pedestrian | motorcycle | bicycle |
+|---|---|---|---|---|---|---|---|---|
+| scene_01_easy (scene-0061) | 687 | 72 | 158 | 153 | 7 | 333 | 24 | 12 |
+| scene_02_hard (scene-0103) | 956 | 98 | 511 | 24 | **0** | 393 | 8 | 20 |
+
+Kiểm tra thêm trên CVAT (task Pilot T18): GT có các track bị ngắt giữa chừng, khi vật thể tạm dưới 5 điểm hoặc ra xa quá 60 m.
+
+- Số track bị ngắt: 44 track ở mỗi scene.
+- Số track chỉ có 1 frame: 12 track ở mỗi scene.
+- CVAT tự chèn keyframe `outside` vào chỗ ngắt: 135 + 140 keyframe.
+- Số box hiển thị khớp đúng GT: 687 và 956 box, không có box nội suy thừa. Dữ liệu không lỗi, nhưng tài liệu chưa giải thích điểm này (BUG-13).
+
+## 3. Lỗi tài liệu (ghi vào `Log_Loi_QA`)
+
+| Mã | Mức độ | File / dòng | Lỗi | Đề xuất sửa |
+|---|---|---|---|---|
+| BUG-09 | Cao | `student_guide.md` dòng 57–59; `teacher_guide.md` dòng 16; `instructions/data/label.json` | 5 link ảnh bị thừa đuôi `.png.png` (`label`, `box`, `direction`, `upload_button`, `anno_format`), nên không hiện ảnh. File `label.json` rỗng (0 byte), trong khi bước 3 mục 2 bảo học viên copy file này vào mục Raw. | Sửa link thành `images/<tên>.png`. Điền `label.json` theo mẫu `label_raw_suggested.json` trong thư mục này, và ghi rõ là copy *nội dung* file. |
+| BUG-10 | Trung bình | README dòng 5, 53; student dòng 3, 14, 43, 70; teacher dòng 3 | Tài liệu vẫn ghi "KHUNG (T12)" (3 file) và còn 6 dòng chứa `TODO`, dù sheet đã đánh dấu T21/T22 "Hoàn thành". Việc ghi chú scene-0103 không có bus (đã hứa khi đóng BUG-08) chưa có. Dòng 44, 46 chứa ký tự tab. | Bỏ dòng trạng thái. Trả lời các TODO theo `config.yaml`: `vehicle.construction` và `vehicle.trailer` tính là truck; xe cứu thương, xe cảnh sát tính là car; xe lăn, xe đẩy, thiết bị di chuyển cá nhân tính là pedestrian; box dưới 5 điểm thì bỏ qua. Gắn link Drive vào README. Chốt workspace CVAT. Ghi rõ Scene 2 không có bus. |
+| BUG-11 | Trung bình | student §9; teacher §2, §4 | Mục nộp bài không nói định dạng export, trong khi chấm và so GT (kể cả `grade_student.py` ở T32) cần **Datumaro 3D 1.0**. Teacher §2 chưa nói tạo task từ ZIP nào và upload ZIP nào làm annotation. Teacher §4 mới có một câu tạm. | Student §9: Menu → Export job dataset → **Datumaro 3D 1.0**, tên file `<scene>_<họ tên>.zip`. Teacher §2: tạo task bằng `*_student.zip` (nhãn cùng thứ tự) → Menu → Upload annotations → Datumaro 3D 1.0 → chọn nguyên `*_teacher.zip` (đã kiểm ở T18: 0 lỗi). Viết đầy đủ §4. |
+| BUG-12 | Trung bình | teacher §5 dòng 40–42 | Đang dùng số của mẫu T04 (31 box, tối đa 8.3%), chưa có số Pilot T18. Ghi CVAT làm tròn "khi export", nhưng thực tế CVAT làm tròn ngay khi import (BUG-07). Ngưỡng "tâm < 1 cm, yaw < 0.5°" là ngưỡng kiểm tra GT, nếu dùng để chấm học viên thì không ai đạt. Bảng điểm §3 có mục Tracking 15% chỉ áp dụng cho Scene 2, nên Scene 1 chưa rõ cách quy về 100%. | Thay bằng số T18 sau CVAT: sai số số điểm trung bình 0.51%, tâm ≤ 0.83 cm, kích thước ≤ 0.5 cm, góc ≤ 0.48°, box người đi bộ nhỏ lệch tới 33% (6 → 8 điểm). Ghi rõ 1 cm / 0.5° chỉ dùng kiểm GT. Với box dưới 20 điểm, chấm theo chênh lệch ±2 điểm. Ngưỡng chấm học viên (IoU, độ lệch yaw) sẽ chốt ở T32. Chia lại trọng số cho Scene 1. |
+| BUG-13 | Trung bình | student §7; teacher §3 | Chưa hướng dẫn trường hợp vật thể biến mất rồi xuất hiện lại. GT có 44 track bị ngắt và 12 track chỉ 1 frame ở mỗi scene; CVAT thể hiện bằng `outside`. Học viên dễ xóa box hoặc tạo track mới, dẫn đến lệch `track_id`. GT có `occluded = false` cho mọi box, nên ô occluded không dùng để chấm. | Student §7: khi vật ra khỏi tầm nhìn hoặc còn dưới 5 điểm, bật **Outside** (phím `O`) thay vì xóa; khi vật quay lại thì tắt Outside trên cùng track. Teacher §3: ghi rõ không chấm `occluded`, và track ngắt là đúng với GT. |
+| BUG-14 | Thấp | README §5 dòng 80–86; `ux_test_checklist.md` | Bảng cờ `build_pack.py` đã cũ: thiếu `--audit-packs` (T19) và `--no-verify`; `--verify` giờ đã chạy mặc định. Checklist đánh dấu "đã ghi link Drive vào README" và "đã điền ảnh", nhưng README còn TODO và ảnh bị gãy link. Dòng app.cvat.ai để trống, trong khi guide lại hướng học viên dùng app.cvat.ai (ảnh chụp đều từ CVAT local). Dùng `[v]` thay cho `[x]`; viết sai `instruction/images`. Dòng TC-13 trên sheet chưa có kết quả thực tế, ngày và bằng chứng. | Cập nhật bảng cờ theo `build_pack.py --help`. Sửa checklist cho đúng thực tế. Test thử trên app.cvat.ai, hoặc ghi rõ là dùng CVAT local 2.81.0. Bổ sung bằng chứng cho TC-13. |
+
+## 4. Ghi chú khác (không tính lỗi)
+
+- Nhánh của TV5 chậm hơn main 17 commit. Nhánh chỉ sửa `instructions/`, không trùng file với main, nên merge sẽ không conflict. Nên mở PR sau khi sửa BUG-09 → BUG-14. Tên nhánh vẫn là `T12-docs-skeleton` trong khi nội dung là T20–T22.
+- Repo chưa có `README.md` ở thư mục gốc (trang GitHub đang trống). Đề xuất cho T24 (TV1): thêm README gốc trỏ tới `instructions/README.md`.
+- Tài liệu đang dẫn link Drive của TV1. Mọi số liệu ở trên đều đo trên đúng 4 ZIP tải từ link đó (khớp SHA-256).
+
+## 5. File trong thư mục
+
+| File | Nội dung |
+|---|---|
+| `README.md` | Báo cáo này |
+| `qa_t23_crosscheck.py` | Script kiểm tra tự động: ZIP, SHA, cấu trúc, GT, `verify_gt`, link ảnh, TODO, cờ CLI |
+| `t23_crosscheck.json` | Kết quả chạy script trên gói chính thức và nhánh TV5 @ ded57d0 |
+| `label_raw_suggested.json` | Nội dung gợi ý cho `instructions/data/label.json` (dán vào mục Raw khi tạo task CVAT) |
