@@ -1,6 +1,5 @@
 # Hướng dẫn cho học viên — Vẽ 3D cuboid trên CVAT
 
-> Trạng thái: **KHUNG (T12)**. Các bước thao tác cụ thể và ảnh chụp sẽ được điền ở T20–T21 sau khi test thực tế. Mục `TODO` = cần xác nhận trên giao diện CVAT thật.
 
 ## 0. Mục tiêu bài thực hành
 
@@ -11,7 +10,7 @@ Thời lượng dự kiến: 2h
 
 ## 1. Chuẩn bị
 
-- Tài khoản CVAT (https://app.cvat.ai). `TODO`: workspace nào (Personal hay Organization Cohort5A) — chờ chốt.
+- Cvat local
 - Gói dữ liệu student (bản chính thức T19) link Drive: https://drive.google.com/drive/folders/1zRj46c2Pl5nwcj8AVaQFxH-mZNLtD7vB
 
 | Gói | Scene | Số frame | Dung lượng |
@@ -54,9 +53,9 @@ Dùng đúng 6 nhãn sau, **đúng chính tả và theo thứ tự**:
 
 ## 5. Vẽ một cuboid
 
-1. Chọn công cụ vẽ cuboid, chọn nhãn. ![chọn class để vẽ cuboid](images/label.png.png)
-2. Đặt box lên cụm điểm của vật thể (double-click) ![đặt box vào vật](images/box.png.png)
-3. **Chỉnh hướng (yaw):** xoay box quanh trục Z sao cho đầu box trùng chiều di chuyển của vật thể. Xem khung Top-down và ảnh CAM_FRONT để xác nhận. ![chỉnh hướng](images/direction.png.png)
+1. Chọn công cụ vẽ cuboid, chọn nhãn. ![chọn class để vẽ cuboid](images/label.png)
+2. Đặt box lên cụm điểm của vật thể (double-click) ![đặt box vào vật](images/box.png)
+3. **Chỉnh hướng (yaw):** xoay box quanh trục Z sao cho đầu box trùng chiều di chuyển của vật thể. Xem khung Top-down và ảnh CAM_FRONT để xác nhận. ![chỉnh hướng](images/direction.png)
 4. Chỉnh vị trí, kích thước (dài/rộng/cao) cho ôm khít. Kiểm tra ở cả 3 khung nhìn Top, Side, Front.
 
 
@@ -66,8 +65,7 @@ Tiêu chí box đạt:
 - Đúng hướng (không lệch 90°, không ngược 180°).
 
 ## 6. Vật thể bị che khuất
-
-`TODO` (xác nhận quy ước với nhóm): quy tắc gán nhãn khi vật thể bị che một phần/hoàn toàn, khi nào bỏ qua: gán nhãn như bình thường và chọn occluded cho vật bị che, bỏ qua nếu ít hơn 5 point
+ quy tắc gán nhãn khi vật thể bị che một phần/hoàn toàn, khi nào bỏ qua: gán nhãn như bình thường và chọn occluded cho vật bị che, bỏ qua nếu ít hơn 5 point
 
 ## 7. Giữ track xuyên suốt các frame (Scene 2)
 

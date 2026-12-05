@@ -13,7 +13,7 @@
 ## 2. Import gói teacher lên CVAT
 
 1. Tạo task/upload dữ liệu cho scene cần xem.
-2. Import annotation định dạng **Datumaro 3D**. ![Menu/Upload annotation](images/upload_button.png.png)![chọn định dạng](images/anno_format.png.png)
+2. Import annotation định dạng **Datumaro 3D**. ![Menu/Upload annotation](images/upload_button.png)![chọn định dạng](images/anno_format.png)
 3. Mở job, kiểm tra hiển thị đủ frame và ảnh CAM_FRONT.
 4. Bật hiển thị đáp án GT để đối chiếu ( mở task teacher cạnh task học viên).
 

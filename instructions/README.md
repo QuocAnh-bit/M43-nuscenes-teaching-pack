@@ -2,7 +2,7 @@
 
 Bộ tài liệu dạy gán nhãn **3D cuboid** trên CVAT, dùng dữ liệu nuScenes-mini (LiDAR + ảnh CAM_FRONT).
 
-> Trạng thái: **KHUNG (T12)** — các mục có `TODO` sẽ được hoàn thiện ở T20–T22 sau khi test thực tế trên CVAT.
+
 
 ## 1. Gói này gồm gì
 
@@ -50,7 +50,7 @@ Mỗi gói student của một scene có số file = 2 × số frame (ví dụ s
 
 ## 4. Tải dữ liệu
 
-Gói chính thức (T19, build ngày 05/12/2026) nằm trên Google Drive, thư mục `M43-T19-Official-Teaching-Pack` (`TODO`: gắn link chia sẻ do TV1 cung cấp). Dữ liệu nặng **không** đẩy lên GitHub.
+Gói chính thức (T19, build ngày 05/12/2026) nằm trên Google Drive
 
 | Gói | Số frame (pcd + ảnh) | Dung lượng | SHA-256 |
 |---|---|---|---|
