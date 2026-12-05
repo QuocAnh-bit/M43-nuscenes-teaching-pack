@@ -2,8 +2,6 @@
 
 Bộ tài liệu dạy gán nhãn **3D cuboid** trên CVAT, dùng dữ liệu nuScenes-mini (LiDAR + ảnh CAM_FRONT).
 
-
-
 ## 1. Gói này gồm gì
 
 | Thành phần | Mô tả |
@@ -17,7 +15,7 @@ Dữ liệu gồm 2 scene, tổng 79 keyframe:
 | Scene | Mức độ | Số frame | Ghi chú |
 |---|---|---|---|
 | `scene-0061` | Easy | 39 | Ban ngày, đường thẳng |
-| `scene-0103` | Hard | 40 | Giao lộ đông, người đi bộ/xe máy, che khuất (98 đối tượng) |
+| `scene-0103` | Hard | 40 | Giao lộ đông, người đi bộ/xe máy, che khuất (98 đối tượng), không có bus |
 
 Box có `num_lidar_pts < 5` đã được lọc khỏi đáp án. Nhãn dùng 6 class chuẩn, theo thứ tự trong `converter/config.yaml`: `car`, `truck`, `bus`, `pedestrian`, `motorcycle`, `bicycle`.
 
@@ -77,13 +75,15 @@ Chạy dựng gói (đầu ra nằm trong `./data_pack/`):
 python converter/build_pack.py
 ```
 
-Các cờ của `build_pack.py` (T10):
+Các cờ của `build_pack.py`:
 
 | Lệnh | Tác dụng |
 |---|---|
+| `python converter/build_pack.py` | Dựng gói và chạy `verify_gt.py` (mặc định) |
+| `python converter/build_pack.py --no-verify` | Dựng gói, bỏ qua bước verify |
 | `python converter/build_pack.py --check-config` | Chỉ kiểm tra `config.yaml` (TC-01) |
 | `python converter/build_pack.py --test-packaging` | Tự kiểm tra gói student không lộ đáp án (TC-12) |
-| `python converter/build_pack.py --verify` | Dựng gói rồi chạy `verify_gt.py` kiểm độ chính xác GT |
+| `python converter/build_pack.py --audit-packs` | `TODO`: mô tả theo `--help` (T19) |
 
 Cần có dữ liệu nuScenes-mini gốc ở đường dẫn nêu trên để chạy đầy đủ.
 

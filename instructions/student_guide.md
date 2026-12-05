@@ -70,7 +70,7 @@ Tiêu chí box đạt:
 ## 7. Giữ track xuyên suốt các frame (Scene 2)
 
 - Mỗi vật thể thật = **một track**. Qua frame sau, tiếp tục dùng track đó, không tạo track mới.
-- Khi vật thể bị che rồi xuất hiện lại, nối lại về đúng track cũ.
+- khi vật ra khỏi tầm nhìn hoặc còn < 5 điểm thì bật Outside (phím O) thay vì xóa; khi vật quay lại thì tắt Outside trên cùng track. Teacher mục 3: không chấm occluded; track ngắt là đúng với GT.
 - Cần đặt keyframe ở các giai đoạn vật đổi hướng/ vận tốc, rồi quay lại tinh chỉnh các frame được nội suy
 
 ## 8. Lỗi thường gặp
@@ -85,4 +85,4 @@ Tiêu chí box đạt:
 
 ## 9. Lưu và nộp bài
 
-Nhấn vào Menu/Export Job Dataset, chọn định dạng, đặt tên theo format 'tên bài'_'tên student'.zip và nộp cho người kiểm/thu bài
+Nhấn vào Menu/Export Job Dataset, chọn định dạng Datumaro 3D 1.0, đặt tên theo format 'scene'_'họ tên'.zip rồi mở teacher.zip upload annotation giữ nguyên định dạng Datumaro 3D 1.0

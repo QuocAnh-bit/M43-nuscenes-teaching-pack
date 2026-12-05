@@ -1,7 +1,5 @@
 # Hướng dẫn cho giảng viên — Import đáp án, chấm điểm, đối chiếu GT
 
-> Trạng thái: **KHUNG (T12)**. Hoàn thiện ở T22.
-
 ## 1. Nội dung gói teacher/
 
 - `annotations/default.json`: đáp án GT (Datumaro 3D 1.0), 6 class: `car`, `truck`, `bus`, `pedestrian`, `motorcycle`, `bicycle`.
@@ -35,11 +33,13 @@ cách đặt bài học viên cạnh đáp án (hai task song song hoặc export
 
 ## 5. Chỉ số chất lượng của GT (tham khảo)
 
-Mục tiêu của nhóm: sai số số điểm LiDAR trong box so với `num_lidar_pts` gốc **< 1%**, đo bằng `converter/verify_gt.py`.
+Mục tiêu của nhóm: sai số số điểm LiDAR trong box so với num_lidar_pts gốc < 1%, đo bằng converter/verify_gt.py.
 
-Lưu ý khi đối chiếu bài học viên với GT: CVAT làm tròn 2 chữ số thập phân khi export. Trên mẫu T04 (31 box), sai lệch do làm tròn gồm: tâm trung bình 0.51 cm (tối đa 0.68 cm), yaw trung bình 0.13° (tối đa 0.32°), kích thước tối đa 0.5 cm, số điểm trong box trung bình 0.59% (tối đa 8.3%, nặng nhất ở người đi bộ và box ít điểm). Vì vậy đừng yêu cầu học viên khớp tuyệt đối với GT. Kết quả `verify_gt.py` trên gói chính thức (T19, build ngày 05/12/2026): cả 2 scene đạt, `mean_point_error_pct` = 0.0% (scene_01_easy: 39 frame, scene_02_hard: 40 frame). Con số này đo trên GT **trước khi** đưa qua CVAT, nên chưa gồm sai lệch do CVAT làm tròn ở trên. Độ lệch thời gian lớn nhất giữa LiDAR và camera là 40.14 ms (scene_01_easy) và 37.76 ms (scene_02_hard).
+Trước khi qua CVAT, trên gói chính thức (T19, build ngày 05/12/2026), cả 2 scene đều đạt với mean_point_error_pct = 0.0% (scene_01_easy: 39 frame, scene_02_hard: 40 frame). Độ lệch thời gian lớn nhất giữa LiDAR và camera là 40.14 ms (scene_01_easy) và 37.76 ms (scene_02_hard).
 
-ngưỡng chấm cho bài học viên (đề xuất của T04): tâm < 1 cm, yaw < 0.5° khi so round-trip.
+Sau khi qua CVAT (số Pilot T18): CVAT làm tròn số thập phân ngay khi import (BUG-07), nên GT hiển thị trên CVAT lệch nhẹ so với GT gốc. Sai số số điểm trong box trung bình 0.51%, tâm lệch tối đa 0.83 cm, kích thước lệch tối đa 0.5 cm, góc lệch tối đa 0.48°. Box người đi bộ nhỏ có thể lệch tới 33% (ví dụ 6 → 8 điểm). Vì vậy đừng yêu cầu học viên khớp tuyệt đối với GT, và với box có dưới 20 điểm LiDAR chỉ chấm với dung sai ±2 điểm.
+
+Các ngưỡng tâm < 1 cm và yaw < 0.5° là ngưỡng dùng để kiểm tra chất lượng GT của nhóm, không dùng để chấm điểm học viên.
 
 ## 6. Lưu ý khi dạy
 
