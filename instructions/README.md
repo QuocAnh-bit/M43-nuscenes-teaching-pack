@@ -48,7 +48,7 @@ Mỗi gói student của một scene có số file = 2 × số frame (ví dụ s
 
 ## 4. Tải dữ liệu
 
-Gói chính thức (T19, build ngày 05/12/2026) nằm trên Google Drive
+Gói chính thức (`T19`, build ngày 05/12/2026) nằm trên Google Drive công khai: [M43-T19-Official-Teaching-Pack](https://drive.google.com/drive/folders/1zRj46c2Pl5nwcj8AVaQFxH-mZNLtD7vB) (dữ liệu nặng không đẩy trực tiếp lên GitHub).
 
 | Gói | Số frame (pcd + ảnh) | Dung lượng | SHA-256 |
 |---|---|---|---|

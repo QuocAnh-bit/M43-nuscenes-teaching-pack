@@ -38,12 +38,12 @@ Dùng đúng 6 nhãn sau, **đúng chính tả và theo thứ tự**:
 
 | STT | Nhãn | Lưu ý phân biệt |
 |---|---|---|
-| 1 | `car` | Xe con, SUV, xe 4 bánh cỡ nhỏ (dài khoảng 4–5 m). Nhỏ và thấp hơn rõ rệt so với truck và bus. |
-| 2 | `truck` | Xe tải, xe thùng: dài và cao hơn car, box phải ôm cả thùng xe. Khác bus ở chỗ không có dãy cửa sổ chở khách. TODO: xác nhận các xe công trình, xe đầu kéo có thuộc truck không (theo class_mapping trong config.yaml).|
-| 3 | `bus` | 	Xe buýt: rất dài, cao, thân xe liền khối có dãy cửa sổ, thường dài hơn nhiều so với truck. Nhìn ảnh CAM_FRONT để chắc chắn. |
-| 4 | `pedestrian` | Người đi bộ: box nhỏ, đứng thẳng, ít điểm LiDAR nên dễ bị đặt lệch. Hãy đối chiếu ảnh CAM_FRONT để xác định đúng vị trí và hướng. |
-| 5 | `motorcycle` | 	Xe máy, mô tô: lớn và dày hơn bicycle, nhiều điểm LiDAR hơn. |
-| 6 | `bicycle` |Xe đạp: rất mảnh, ít điểm LiDAR, dễ nhầm với motorcycle |
+| 1 | `car` | Xe con, SUV, xe 4 bánh cỡ nhỏ (dài khoảng 4–5 m), bao gồm cả xe cứu thương (`vehicle.emergency.ambulance`) và xe cảnh sát (`vehicle.emergency.police`). Nhỏ và thấp hơn rõ rệt so với `truck` và `bus`. |
+| 2 | `truck` | Xe tải, xe thùng, xe công trình (`vehicle.construction`) và xe đầu kéo/rơ-moóc (`vehicle.trailer`): dài và cao hơn `car`, box phải ôm cả thùng xe. Khác `bus` ở chỗ không có dãy cửa sổ chở khách. |
+| 3 | `bus` | Xe buýt: rất dài, cao, thân xe liền khối có dãy cửa sổ, thường dài hơn nhiều so với `truck`. Nhìn ảnh CAM_FRONT để chắc chắn. *(Lưu ý: `scene_02_hard` / `scene-0103` sau lọc có `0` box `bus` theo `BUG-08`.)* |
+| 4 | `pedestrian` | Người đi bộ (bao gồm cả trẻ em, công nhân, cảnh sát, xe đẩy, xe lăn, `personal_mobility`): box nhỏ, đứng thẳng, ít điểm LiDAR nên dễ bị đặt lệch. Hãy đối chiếu ảnh CAM_FRONT để xác định đúng vị trí và hướng. |
+| 5 | `motorcycle` | Xe máy, mô tô: lớn và dày hơn `bicycle`, nhiều điểm LiDAR hơn. |
+| 6 | `bicycle` | Xe đạp: rất mảnh, ít điểm LiDAR, dễ nhầm với `motorcycle`. |
 
 ## 4. Làm quen giao diện 3D
 
