@@ -1,0 +1,59 @@
+# M43 — nuScenes-mini → 3D Annotation Teaching Pack (CVAT Datumaro 3D)
+
+Bộ công cụ & gói dữ liệu giảng dạy gán nhãn **3D Cuboid trên dữ liệu LiDAR + Camera (`nuScenes-mini`)**, đóng gói sẵn hai phiên bản tách biệt **Student** (không lộ đáp án) và **Teacher** (đủ Ground Truth 3D + `track_id` chuẩn **CVAT Datumaro 3D 1.0**).
+
+## 1. Tải nhanh gói chính thức (`T19` — Đã kiểm chứng Pilot CVAT 2.81.0)
+
+- **Google Drive công khai (4 gói ZIP + `MANIFEST.json` SHA-256 + `build_summary.json`):** [M43-T19-Official-Teaching-Pack](https://drive.google.com/drive/folders/1zRj46c2Pl5nwcj8AVaQFxH-mZNLtD7vB)
+- **Tài liệu hướng dẫn sử dụng:**
+  - Tổng quan gói & quy trình: [instructions/README.md](instructions/README.md)
+  - Hướng dẫn học viên (vẽ 3D cuboid & giữ `track_id`): [instructions/student_guide.md](instructions/student_guide.md)
+  - Hướng dẫn giảng viên (import đáp án & chấm bài): [instructions/teacher_guide.md](instructions/teacher_guide.md)
+  - Quy cách bàn giao gói dữ liệu: [data_pack/README.md](data_pack/README.md)
+
+## 2. Chạy lại toàn bộ pipeline bằng 1 lệnh duy nhất (`TC-14`)
+
+```bash
+# 1. Cài đặt thư viện
+pip install -r requirements.txt
+
+# 2. Đặt bộ nuScenes-mini (v1.0-mini) vào ./data/nuScenes-mini
+
+# 3. Chạy 1 lệnh duy nhất: convert LiDAR/CAM_FRONT + chuyển đổi GT 3D + đóng gói 4 ZIP + verify GT fidelity
+python converter/build_pack.py
+
+# 4. (Tùy chọn) Kiểm tra chống rò rỉ GT (TC-12) & xuất SHA-256 data_pack/MANIFEST.json
+python converter/build_pack.py --audit-packs
+```
+
+Các cờ hữu ích khác:
+- `python converter/build_pack.py --check-config --test-packaging` — kiểm tra `config.yaml` (`TC-01`) và self-test chống rò rỉ GT (`TC-12`) không cần tải `nuScenes-mini`.
+- `python converter/build_pack.py --no-verify` — chỉ đóng gói ZIP, bỏ qua bước `verify_gt.py`.
+
+## 3. Kết quả kiểm chứng Pilot (`T18` — Baseline → Pilot)
+
+| KPI | Mục tiêu | Baseline (`T11`) | **Pilot (`T18` / `T19`)** | Đánh giá |
+| :--- | :---: | :---: | :---: | :---: |
+| Import `student/` (CVAT 2.81.0) | 100% frame + ảnh, 0 lộ GT | 100% | **100%** (79/79 frame + ảnh `CAM_FRONT`, 0 lộ GT) | Đạt |
+| Import `teacher/` (Datumaro 3D 1.0) | 100%, 0 lỗi schema | 100%, 0 track | **100%** (1.643/1.643 box, đủ 3 góc `rx/ry/rz`) | Đạt |
+| GT Fidelity (sai số điểm LiDAR) | `< 1%` | 2.59% (FAIL) | **`0.00%`** (JSON) / **`0.51%`** (sau CVAT) | **Đạt** |
+| Duy trì `track_id` | 100% giữ ID xuyên frame | 0 track (FAIL) | **72 + 98 tracks** (0 gộp/tách instance) | **Đạt** |
+
+Chi tiết báo cáo QA: [qa/t18_pilot/README.md](qa/t18_pilot/README.md) · [qa/t23_docs_review/README.md](qa/t23_docs_review/README.md).
+
+## 4. Cấu trúc Repository
+
+```text
+M43-nuscenes-teaching-pack/
+├── converter/
+│   ├── config.yaml              # Cấu hình 2 scenes, 6 class chuẩn, lọc >= 5 điểm LiDAR (TV1)
+│   ├── build_pack.py            # Pipeline 1 lệnh + đóng gói tách student/teacher + audit (TV1)
+│   ├── lidar_media.py           # Convert .pcd.bin (5ch) -> .pcd (4ch) & nén đồng bộ CAM_FRONT (TV2)
+│   ├── convert_annotations.py   # Global -> Ego -> LiDAR, Euler [rx,ry,rz], track_id (TV3)
+│   └── verify_gt.py             # Đo sai số định lượng GT fidelity < 1% (TV4)
+├── instructions/                # Trọn bộ tài liệu học viên, giảng viên, label.json & 9 ảnh CVAT (TV5)
+├── data_pack/                   # Nơi xuất 4 ZIP chính thức, build_summary.json & MANIFEST.json
+├── samples/                     # Mẫu JSON Datumaro 3D chuẩn trích từ CVAT 2.81.0 (TV4)
+├── qa/                          # Báo cáo & bằng chứng QA Baseline (T11), Pilot (T18), Docs (T23)
+└── requirements.txt             # Danh sách thư viện chuẩn để tái lập môi trường sạch
+```

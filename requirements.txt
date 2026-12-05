@@ -1,8 +1,11 @@
-# Core dependencies for M43 — nuScenes-mini -> 3D Annotation Teaching Pack
+# Core runtime dependencies for M43 — nuScenes-mini -> 3D Annotation Teaching Pack
+# Tested end-to-end with 1-command build: `python converter/build_pack.py`
 nuscenes-devkit>=1.1.11
 numpy>=1.24.0
 pyyaml>=6.0.1
 pyquaternion>=0.9.9
-open3d>=0.18.0
 Pillow>=10.0.0
 tqdm>=4.66.0
+
+# Optional QA / local verification tools (not required for `build_pack.py`):
+# open3d>=0.18.0          # Optional: extra PCD readability check in lidar_media.py --test-tc03 (Python <= 3.12)

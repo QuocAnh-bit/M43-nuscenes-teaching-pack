@@ -7,11 +7,14 @@ v1.0-mini/
 *.zip
 *.tar
 *.tar.gz
+*.tgz
 
-# Ignore generated images inside data_pack (keep docs/instruction screenshots)
+# Ignore generated media/artifacts inside data_pack (keep docs/instruction screenshots)
 data_pack/**/*.jpg
 data_pack/**/*.jpeg
 data_pack/**/*.png
+data_pack/**/*.gif
+data_pack/**/*.mp4
 data_pack/**/*.json
 
 # Python & IDE artifacts
