@@ -69,7 +69,7 @@ Thư viện cần thiết (theo `requirements.txt`): `nuscenes-devkit>=1.1.11`, 
 
 Trước khi chạy, đặt dữ liệu nuScenes-mini gốc (phiên bản `v1.0-mini`) vào `./data/nuScenes-mini` (theo `paths.nuscenes_dataroot` trong `converter/config.yaml`). Dữ liệu này không có trong repo.
 
-Chạy dựng gói (đầu ra nằm trong `./data_pack/`):
+Chạy dựng gói (đầu ra nằm trong `./data_pack/`). Mặc định, sau khi dựng xong sẽ tự chạy `converter/verify_gt.py` để kiểm độ chính xác GT:
 
 ```bash
 python converter/build_pack.py
@@ -79,11 +79,12 @@ Các cờ của `build_pack.py`:
 
 | Lệnh | Tác dụng |
 |---|---|
-| `python converter/build_pack.py` | Dựng gói và chạy `verify_gt.py` (mặc định) |
-| `python converter/build_pack.py --no-verify` | Dựng gói, bỏ qua bước verify |
+| `python converter/build_pack.py --config <đường dẫn>` | Dùng file config khác (mặc định `converter/config.yaml`) |
 | `python converter/build_pack.py --check-config` | Chỉ kiểm tra `config.yaml` (TC-01) |
 | `python converter/build_pack.py --test-packaging` | Tự kiểm tra gói student không lộ đáp án (TC-12) |
-| `python converter/build_pack.py --audit-packs` | `TODO`: mô tả theo `--help` (T19) |
+| `python converter/build_pack.py --audit-packs` | Kiểm tra các gói ZIP student/teacher đã dựng (TC-12) và xuất `data_pack/MANIFEST.json` (T19) |
+| `python converter/build_pack.py --verify` | Chạy `verify_gt.py` sau khi dựng (hiện đã bật mặc định) |
+| `python converter/build_pack.py --no-verify` | Bỏ qua bước tự động chạy `verify_gt.py` |
 
 Cần có dữ liệu nuScenes-mini gốc ở đường dẫn nêu trên để chạy đầy đủ.
 
