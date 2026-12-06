@@ -310,6 +310,75 @@ def _load_scene_gt(pack_id: str, scene_id: str) -> dict[str, Any]:
     return res
 
 
+def _load_scene_calibration(scene_hint: str) -> dict[str, Any]:
+    """Return exact per-frame, per-camera (R_rel, t_rel, K) for CVAT 3D->2D overlay extension."""
+    hint = (scene_hint or "").strip()
+    alias_map = {
+        "scene_01_easy": "scene-0103",
+        "scene-01-easy": "scene-0103",
+        "scene_02_hard": "scene-0655",
+        "scene-02-hard": "scene-0655",
+    }
+    nusc_name = alias_map.get(hint.lower())
+    if not nusc_name:
+        m = re.search(r"scene[\-_](\d{4})", hint, re.IGNORECASE)
+        if m:
+            nusc_name = f"scene-{m.group(1)}"
+        elif "01" in hint or "easy" in hint.lower():
+            nusc_name = "scene-0103"
+        elif "02" in hint or "hard" in hint.lower():
+            nusc_name = "scene-0655"
+        else:
+            nusc_name = "scene-0103"
+
+    cfg = yaml.safe_load(BASE_CONFIG_PATH.read_text(encoding="utf-8"))
+    dr = Path(cfg["paths"]["nuscenes_dataroot"])
+    if not dr.is_absolute():
+        dr = (REPO_ROOT / dr).resolve()
+    nusc = _get_nusc(dr, cfg["paths"].get("nuscenes_version", "v1.0-mini"))
+    if nusc is None:
+        return {"ok": False, "error": "Chua tim thay du lieu nuScenes-mini."}
+
+    rec = next((s for s in nusc.scene if s["name"] == nusc_name), None)
+    if not rec:
+        return {"ok": False, "error": f"Khong tim thay scene {nusc_name} trong nuScenes-mini.", "available": [s["name"] for s in nusc.scene]}
+
+    channels = [
+        "CAM_FRONT", "CAM_FRONT_LEFT", "CAM_FRONT_RIGHT",
+        "CAM_BACK", "CAM_BACK_LEFT", "CAM_BACK_RIGHT",
+    ]
+    frames_cal: list[dict[str, Any]] = []
+    tok = rec["first_sample_token"]
+    while tok:
+        sample = nusc.get("sample", tok)
+        lidar_sd = nusc.get("sample_data", sample["data"]["LIDAR_TOP"])
+        cam_map: dict[str, Any] = {}
+        for ch in channels:
+            if ch not in sample["data"]:
+                continue
+            cam_sd = nusc.get("sample_data", sample["data"][ch])
+            r_rel, t_rel, k_mat = _lidar_to_cam(nusc, lidar_sd, cam_sd)
+            cam_map[ch] = {
+                "R": [[round(float(v), 6) for v in row] for row in r_rel],
+                "t": [round(float(v), 6) for v in t_rel],
+                "K": [[round(float(v), 3) for v in row] for row in k_mat],
+                "w": int(cam_sd.get("width", 1600)),
+                "h": int(cam_sd.get("height", 900)),
+            }
+        if "CAM_FRONT" in cam_map:
+            cam_map["image_0"] = cam_map["CAM_FRONT"]
+        frames_cal.append(cam_map)
+        tok = sample["next"]
+
+    return {
+        "ok": True,
+        "scene": nusc_name,
+        "available": [s["name"] for s in nusc.scene],
+        "num_frames": len(frames_cal),
+        "frames": frames_cal,
+    }
+
+
 def _status_payload() -> dict[str, Any]:
     return {
         "repo_root": str(REPO_ROOT),
@@ -356,7 +425,10 @@ UI_HTML = r"""<!DOCTYPE html>
   .btn:hover { border-color: var(--cyan); color: var(--cyan); }
   .btn.primary { background: linear-gradient(135deg, #0284c7, #2563eb); border-color: #38bdf8; color: #fff; }
   .btn.green { background: linear-gradient(135deg, #059669, #10b981); border-color: #34d399; color: #04130d; }
-  .btn:disabled { opacity: 0.5; cursor: wait; }
+  .btn:disabled { opacity: 0.55; cursor: wait; }
+  .spinner { display: inline-block; width: 13px; height: 13px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #38bdf8; border-radius: 50%; animation: m43spin 0.7s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  .btn.primary .spinner, .btn.green .spinner { border-top-color: #ffffff; }
+  @keyframes m43spin { to { transform: rotate(360deg); } }
   .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
   select, input[type=text], input[type=password], input[type=number], input[type=file] {
     background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 13px;
@@ -632,7 +704,11 @@ async function refreshStatus(selectId){
   const ns = document.getElementById('nuscStatus');
   ns.textContent = st.nuscenes_ready ? '✔ nuScenes-mini sẵn sàng (10 scenes)' : '⚠ Chưa có data/nuScenes-mini';
   ALL_PACKS = st.packs || [];
-  if(selectId) ACTIVE_PACK_ID = selectId;
+  if(selectId) {
+    ACTIVE_PACK_ID = selectId;
+  } else if(ACTIVE_PACK_ID === 'default' && ALL_PACKS.some(p => p.id === 'Demo_6Cam_Full')) {
+    ACTIVE_PACK_ID = 'Demo_6Cam_Full';
+  }
   populatePackSelectors();
 }
 
@@ -721,41 +797,222 @@ function renderCvatTasks(tasks){
       </td>
     </tr>`).join('')}</tbody></table>`;
 }
+function setBtnLoading(btn, loading, loadingText){
+  if(!btn) return;
+  if(loading){
+    if(!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner"></span>${loadingText}`;
+  } else {
+    btn.disabled = false;
+    if(btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+  }
+}
 async function cvatConnect(){
-  const log = document.getElementById('cvatLog'), msg = document.getElementById('cvatConnMsg');
-  const res = await fetch('/api/cvat/connect', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(cvatCreds()) });
-  const d = await res.json();
-  if(d.ok){ msg.innerHTML = `<span style="color:var(--green); font-weight:700;">✔ Đã kết nối ${d.base_url} (${d.tasks.length} Task)</span>`; log.textContent = '✔ Kết nối CVAT thành công!'; renderCvatTasks(d.tasks); }
-  else { msg.innerHTML = `<span style="color:var(--red);">✘ ${d.error}</span>`; log.textContent = '✘ ' + d.error; }
+  const log = document.getElementById('cvatLog'), msg = document.getElementById('cvatConnMsg'), btn = document.getElementById('btnCvatConn');
+  const creds = cvatCreds();
+  if(!creds.base_url){ msg.innerHTML = '<span style="color:var(--red);">✘ Hãy nhập URL CVAT Local.</span>'; return; }
+  setBtnLoading(btn, true, 'Đang kết nối...');
+  let sec = 0;
+  msg.innerHTML = `<span style="color:var(--cyan); font-weight:700;"><span class="spinner"></span>Đang kết nối tới ${creds.base_url} (0s)...</span>`;
+  log.textContent = `⏳ Đang đăng nhập & tải danh sách Task từ ${creds.base_url}...`;
+  const tm = setInterval(() => {
+    sec++;
+    msg.innerHTML = `<span style="color:var(--cyan); font-weight:700;"><span class="spinner"></span>Đang kết nối tới ${creds.base_url} (${sec}s)...</span>`;
+  }, 1000);
+  try {
+    const res = await fetch('/api/cvat/connect', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(creds) });
+    const d = await res.json();
+    if(d.ok){
+      msg.innerHTML = `<span style="color:var(--green); font-weight:700;">✔ Đã kết nối ${d.base_url} (${d.tasks.length} Task)</span>`;
+      log.textContent = `✔ Kết nối CVAT thành công (${sec}s)! Đã tải ${d.tasks.length} Task.`;
+      renderCvatTasks(d.tasks);
+    } else {
+      msg.innerHTML = `<span style="color:var(--red);">✘ ${d.error}</span>`;
+      log.textContent = '✘ ' + d.error;
+    }
+  } catch(e){
+    msg.innerHTML = `<span style="color:var(--red);">✘ Lỗi kết nối: ${e}</span>`;
+    log.textContent = '✘ Lỗi kết nối: ' + e;
+  } finally {
+    clearInterval(tm);
+    setBtnLoading(btn, false);
+  }
 }
 async function cvatAssignStudent(){
-  const log = document.getElementById('cvatLog');
-  log.textContent = '⏳ Đang tạo Task Student từ bộ đề ' + ACTIVE_PACK_ID + '...';
-  const payload = Object.assign(cvatCreds(), { scene_id: document.getElementById('cvatScene').value, student_name: document.getElementById('cvatStudentName').value.trim() || 'HocVien' });
-  const res = await fetch('/api/cvat/assign_student', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
-  const d = await res.json();
-  log.textContent = d.ok ? `✔ ĐÃ GIAO BÀI!\n• Bộ đề: ${ACTIVE_PACK_ID}\n• Task #${d.task_id}: ${d.task_name}\n• Link: ${d.url}` : ('✘ ' + d.error);
-  if(d.tasks) renderCvatTasks(d.tasks);
+  const log = document.getElementById('cvatLog'), btn = document.getElementById('btnAssignStu');
+  setBtnLoading(btn, true, 'Đang tạo & upload ZIP...');
+  let sec = 0;
+  log.textContent = `⏳ Đang tạo Task Student & upload ZIP từ bộ đề ${ACTIVE_PACK_ID} (0s)...`;
+  const tm = setInterval(() => { sec++; log.textContent = `⏳ Đang tạo Task Student & upload ZIP từ bộ đề ${ACTIVE_PACK_ID} (${sec}s)...`; }, 1000);
+  try {
+    const payload = Object.assign(cvatCreds(), { scene_id: document.getElementById('cvatScene').value, student_name: document.getElementById('cvatStudentName').value.trim() || 'HocVien' });
+    const res = await fetch('/api/cvat/assign_student', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    const d = await res.json();
+    log.textContent = d.ok ? `✔ ĐÃ GIAO BÀI (${sec}s)!\n• Bộ đề: ${ACTIVE_PACK_ID}\n• Task #${d.task_id}: ${d.task_name}\n• Link: ${d.url}` : ('✘ ' + d.error);
+    if(d.tasks) renderCvatTasks(d.tasks);
+  } catch(e){ log.textContent = '✘ Lỗi: ' + e; }
+  finally { clearInterval(tm); setBtnLoading(btn, false); }
 }
 async function cvatCreateTeacher(){
-  const log = document.getElementById('cvatLog');
-  log.textContent = '⏳ Đang tạo Task Đáp Án từ bộ đề ' + ACTIVE_PACK_ID + '...';
-  const payload = Object.assign(cvatCreds(), { scene_id: document.getElementById('cvatScene').value });
-  const res = await fetch('/api/cvat/create_teacher', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
-  const d = await res.json();
-  log.textContent = d.ok ? `✔ ĐÃ TẠO TASK ĐÁP ÁN!\n• Task #${d.task_id}: ${d.task_name}\n• Link: ${d.url}` : ('✘ ' + d.error);
-  if(d.tasks) renderCvatTasks(d.tasks);
+  const log = document.getElementById('cvatLog'), btn = document.getElementById('btnCreateTea');
+  setBtnLoading(btn, true, 'Đang tạo Task Đáp Án...');
+  let sec = 0;
+  log.textContent = `⏳ Đang tạo Task Đáp Án & nạp GT 3D từ bộ đề ${ACTIVE_PACK_ID} (0s)...`;
+  const tm = setInterval(() => { sec++; log.textContent = `⏳ Đang tạo Task Đáp Án & nạp GT 3D từ bộ đề ${ACTIVE_PACK_ID} (${sec}s)...`; }, 1000);
+  try {
+    const payload = Object.assign(cvatCreds(), { scene_id: document.getElementById('cvatScene').value });
+    const res = await fetch('/api/cvat/create_teacher', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    const d = await res.json();
+    log.textContent = d.ok ? `✔ ĐÃ TẠO TASK ĐÁP ÁN (${sec}s)!\n• Task #${d.task_id}: ${d.task_name}\n• Link: ${d.url}` : ('✘ ' + d.error);
+    if(d.tasks) renderCvatTasks(d.tasks);
+  } catch(e){ log.textContent = '✘ Lỗi: ' + e; }
+  finally { clearInterval(tm); setBtnLoading(btn, false); }
 }
+function renderGradeCardHtml(d, title){
+  const r = d.report_json;
+  if(!r){
+    return `<div class="row"><a class="btn green" href="${d.md_url}" download style="text-decoration:none;">⬇ grading_report.md</a><a class="btn" href="${d.json_url}" download style="text-decoration:none;">⬇ grading_report.json</a></div><pre class="term">${(d.report_md||'').replace(/</g,'&lt;')}</pre>`;
+  }
+  const sc = Number(r.score_100 ?? 0);
+  const scCol = sc >= 85 ? 'var(--green)' : (sc >= 65 ? 'var(--amber)' : 'var(--red)');
+  const rank = sc >= 90 ? '🏆 XUẤT SẮC' : (sc >= 80 ? '✅ ĐẠT TỐT' : (sc >= 65 ? '🟡 ĐẠT CƠ BẢN' : '🔴 CẦN VẼ LẠI'));
+  const pct = (v) => (v === null || v === undefined) ? '—' : `${(v * 100).toFixed(1)}%`;
+
+  const rubricRows = (r.rubric || []).map(item => {
+    const ratio = item.ratio;
+    const barW = ratio === null || ratio === undefined ? 0 : Math.min(100, Math.round(ratio * 100));
+    const barCol = barW >= 85 ? '#34d399' : (barW >= 60 ? '#fbbf24' : '#f87171');
+    return `<tr>
+      <td><strong>${item.criterion}</strong></td>
+      <td style="color:var(--muted);">${item.weight}%</td>
+      <td style="min-width:130px;">
+        ${ratio === null ? '<span class="muted">Quy đổi</span>' : `
+          <div style="display:flex; align-items:center; gap:8px;">
+            <div style="flex:1; height:8px; background:#1e293b; border-radius:99px; overflow:hidden;">
+              <div style="width:${barW}%; height:100%; background:${barCol};"></div>
+            </div>
+            <span style="font-weight:700; color:${barCol}; min-width:44px; text-align:right;">${pct(ratio)}</span>
+          </div>`}
+      </td>
+      <td style="font-weight:800; color:#f8fafc; text-align:right;">${item.points === null ? '—' : item.points.toFixed(2)}</td>
+    </tr>`;
+  }).join('');
+
+  const classRows = Object.entries(r.per_class || {})
+    .filter(([, c]) => (c.gt || 0) > 0 || (c.pred || 0) > 0)
+    .map(([name, c]) => `<tr>
+      <td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${COLORS[name]||'#38bdf8'};margin-right:6px;"></span><strong>${name}</strong></td>
+      <td>${c.gt}</td><td>${c.pred}</td>
+      <td style="color:var(--green);font-weight:700;">${c.tp}</td>
+      <td>${pct(c.f1)}</td>
+    </tr>`).join('');
+
+  const worstRows = (r.worst_pairs || []).slice(0, 8).map(w => {
+    const gLbl = w.gt_label || w.gt_class || '—';
+    const sLbl = w.st_label || w.st_class || '—';
+    const tid = (w.gt_track !== undefined && w.gt_track !== null) ? ` <span class="muted">#${w.gt_track}</span>` : '';
+    const dot = `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${COLORS[gLbl]||'#38bdf8'};margin-right:6px;"></span>`;
+    return `<tr>
+      <td><code>${w.frame}</code></td>
+      <td>${dot}<strong>${gLbl}</strong>${tid}${w.class_ok ? '' : ` → <span style="color:var(--red);font-weight:700;">${sLbl}</span>`}</td>
+      <td style="color:${w.iou_ok?'var(--green)':'var(--red)'};font-weight:700;">${(w.iou_3d ?? 0).toFixed(2)}</td>
+      <td style="color:${(w.yaw_err_deg??0)<=15?'var(--green)':'var(--amber)'};">${(w.yaw_err_deg ?? 0).toFixed(1)}°</td>
+      <td>${((w.bottom_dz_m ?? 0)*100).toFixed(0)} cm</td>
+    </tr>`;
+  }).join('');
+
+  return `
+    <div style="background:linear-gradient(135deg,#0f1c34,#111d36); border:1px solid ${scCol}; border-radius:12px; padding:14px 16px; margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div>
+          <div style="font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px;">${title || 'KẾT QUẢ CHẤM BÀI TỰ ĐỘNG (T32)'}</div>
+          <div style="display:flex; align-items:baseline; gap:12px; margin-top:4px;">
+            <span style="font-size:36px; font-weight:900; color:${scCol}; line-height:1;">${sc.toFixed(1)}<span style="font-size:18px; color:var(--muted);"> / 100</span></span>
+            <span style="font-size:12px; font-weight:800; padding:4px 10px; border-radius:999px; background:rgba(255,255,255,0.08); color:${scCol};">${rank}</span>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <a class="btn green" href="${d.md_url}" download style="text-decoration:none; padding:6px 11px;">⬇ Báo cáo .md</a>
+          <a class="btn" href="${d.json_url}" download style="text-decoration:none; padding:6px 11px;">⬇ Chi tiết .json</a>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:12px;">
+        <div style="background:#0a1122; border:1px solid var(--border); border-radius:9px; padding:8px 10px;">
+          <div class="muted" style="font-size:11px;">Hộp 3D (HV / GT)</div>
+          <div style="font-size:16px; font-weight:800; color:#f8fafc;">${r.student_boxes} / ${r.gt_boxes}</div>
+          <div style="font-size:11px; color:var(--muted);">TP ${r.tp} · FP ${r.fp} · FN ${r.fn}</div>
+        </div>
+        <div style="background:#0a1122; border:1px solid var(--border); border-radius:9px; padding:8px 10px;">
+          <div class="muted" style="font-size:11px;">Độ chuẩn (P / R / F1)</div>
+          <div style="font-size:16px; font-weight:800; color:var(--cyan);">${pct(r.f1)}</div>
+          <div style="font-size:11px; color:var(--muted);">P ${pct(r.precision)} · R ${pct(r.recall)}</div>
+        </div>
+        <div style="background:#0a1122; border:1px solid var(--border); border-radius:9px; padding:8px 10px;">
+          <div class="muted" style="font-size:11px;">3D IoU &amp; Lệch hướng</div>
+          <div style="font-size:16px; font-weight:800; color:var(--green);">${r.mean_iou_3d ?? '—'}</div>
+          <div style="font-size:11px; color:var(--muted);">Yaw TB: ${r.yaw_err_deg?.mean ?? '—'}°</div>
+        </div>
+        <div style="background:#0a1122; border:1px solid var(--border); border-radius:9px; padding:8px 10px;">
+          <div class="muted" style="font-size:11px;">Frames &amp; Tracking</div>
+          <div style="font-size:16px; font-weight:800; color:var(--amber);">${r.frames_with_student_boxes}/${r.frames_graded} fr</div>
+          <div style="font-size:11px; color:var(--muted);">IDSW: ${r.tracking?.id_switches ?? 0}</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-bottom:12px;">
+      <h3 style="margin-bottom:6px;">📋 Chi tiết điểm từng tiêu chí Rubric</h3>
+      <table>
+        <thead><tr><th>Tiêu chí</th><th>Trọng số</th><th>Tỷ lệ đạt</th><th style="text-align:right;">Điểm</th></tr></thead>
+        <tbody>${rubricRows}</tbody>
+      </table>
+    </div>
+
+    ${classRows ? `<div style="margin-bottom:12px;">
+      <h3 style="margin-bottom:6px;">🏷️ Kết quả theo từng lớp vật thể</h3>
+      <table>
+        <thead><tr><th>Class</th><th>GT</th><th>Học viên</th><th>Đúng (TP)</th><th>F1</th></tr></thead>
+        <tbody>${classRows}</tbody>
+      </table>
+    </div>` : ''}
+
+    ${worstRows ? `<div style="margin-bottom:10px;">
+      <h3 style="margin-bottom:6px;">⚠️ Top hộp vẽ sai nhiều nhất (để góp ý học viên)</h3>
+      <table>
+        <thead><tr><th>Frame</th><th>Nhãn (GT → HV)</th><th>3D IoU</th><th>Lệch Yaw</th><th>Lệch đáy</th></tr></thead>
+        <tbody>${worstRows}</tbody>
+      </table>
+    </div>` : ''}
+
+    <details style="margin-top:8px;">
+      <summary style="cursor:pointer; color:var(--muted); font-size:12px;">📄 Xem bản báo cáo Markdown gốc</summary>
+      <pre class="term" style="margin-top:6px; max-height:300px;">${(d.report_md||'').replace(/</g,'&lt;')}</pre>
+    </details>
+  `;
+}
+
 async function cvatGradeTask(taskId, taskName){
   const log = document.getElementById('cvatLog'), out = document.getElementById('cvatGradeOut');
-  log.textContent = `⏳ Đang kéo bài Task #${taskId} & chấm theo bộ đề ${ACTIVE_PACK_ID}...`;
-  const payload = Object.assign(cvatCreds(), { task_id: taskId, scene_id: document.getElementById('cvatScene').value });
-  const res = await fetch('/api/cvat/grade_task', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
-  const d = await res.json();
-  if(d.ok){
-    log.textContent = `✔ ĐÃ CHẤM XONG TASK #${taskId}!\n${d.stdout || ''}`;
-    out.innerHTML = `<div class="row"><a class="btn green" href="${d.md_url}" download style="text-decoration:none;">⬇ grading_report.md</a><a class="btn" href="${d.json_url}" download style="text-decoration:none;">⬇ grading_report.json</a></div><pre class="term">${(d.report_md||'').replace(/</g,'&lt;')}</pre>`;
-  } else { log.textContent = '✘ ' + (d.error || d.stderr); }
+  let sec = 0;
+  log.textContent = `⏳ Đang kéo bài Task #${taskId} & chấm theo bộ đề ${ACTIVE_PACK_ID} (0s)...`;
+  out.innerHTML = `<div style="padding:14px; border:1px solid var(--cyan); border-radius:10px; background:#0b1326; color:var(--cyan); font-weight:700;"><span class="spinner"></span>Đang xuất bài từ CVAT Task #${taskId} &amp; chấm tự động...</div>`;
+  const tm = setInterval(() => { sec++; log.textContent = `⏳ Đang kéo bài Task #${taskId} & chấm theo bộ đề ${ACTIVE_PACK_ID} (${sec}s)...`; }, 1000);
+  try {
+    const payload = Object.assign(cvatCreds(), { task_id: taskId, scene_id: document.getElementById('cvatScene').value });
+    const res = await fetch('/api/cvat/grade_task', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    const d = await res.json();
+    if(d.ok){
+      const sc = d.report_json?.score_100;
+      log.textContent = `✔ ĐÃ CHẤM XONG TASK #${taskId} (${sec}s) — ĐIỂM: ${sc !== undefined ? sc.toFixed(1) + '/100' : 'OK'}`;
+      out.innerHTML = renderGradeCardHtml(d, `KẾT QUẢ CHẤM TASK #${taskId} — ${taskName || ''}`);
+    } else {
+      log.textContent = '✘ ' + (d.error || d.stderr);
+      out.innerHTML = `<div style="padding:10px; border:1px solid var(--red); border-radius:8px; color:var(--red);">✘ ${d.error || d.stderr}</div>`;
+    }
+  } catch(e){ log.textContent = '✘ Lỗi: ' + e; }
+  finally { clearInterval(tm); }
 }
 
 // --- TAB 3: GRADE UPLOAD ---
@@ -782,7 +1039,7 @@ async function runRealGrade(){
   if(d.report_json){
     const sc = d.report_json.score?.total ?? d.report_json.score_100 ?? '—';
     document.getElementById('realScore').textContent = typeof sc === 'number' ? `${sc.toFixed(1)} / 100` : sc;
-    document.getElementById('gradeReportWrap').innerHTML = `<div class="row"><a class="btn green" href="${d.md_url}" download style="text-decoration:none;">⬇ grading_report.md</a><a class="btn" href="${d.json_url}" download style="text-decoration:none;">⬇ grading_report.json</a></div><pre class="term" style="max-height:420px;">${(d.report_md||'').replace(/</g,'&lt;')}</pre>`;
+    document.getElementById('gradeReportWrap').innerHTML = renderGradeCardHtml(d, `KẾT QUẢ CHẤM FILE: ${f.name}`);
   }
 }
 
@@ -967,6 +1224,7 @@ class M43Handler(BaseHTTPRequestHandler):
         raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
@@ -992,6 +1250,11 @@ class M43Handler(BaseHTTPRequestHandler):
             pid = qs.get("pack", ["default"])[0]
             sid = qs.get("id", ["scene_01_easy"])[0]
             self._send_json(_load_scene_gt(pid, sid))
+            return
+        if parsed.path == "/api/calibration":
+            qs = parse_qs(parsed.query)
+            sc = qs.get("scene", ["scene-0103"])[0]
+            self._send_json(_load_scene_calibration(sc))
             return
         if parsed.path.startswith("/files/"):
             rel = parsed.path[len("/files/"):]
@@ -1094,6 +1357,7 @@ class M43Handler(BaseHTTPRequestHandler):
                 base_url=str(body.get("base_url", "http://localhost:8080")),
                 username=str(body.get("username", "")),
                 password=str(body.get("password", "")),
+                timeout=10 if path == "/api/cvat/connect" else 120,
             )
             client.login()
 

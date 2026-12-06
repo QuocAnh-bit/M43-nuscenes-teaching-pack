@@ -18,6 +18,7 @@ data_pack/**/*.mp4
 data_pack/**/*.json
 data_pack/grading_runs/
 data_pack/packs/
+docs/*.mp4
 
 # Python & IDE artifacts
 __pycache__/

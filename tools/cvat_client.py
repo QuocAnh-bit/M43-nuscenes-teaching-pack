@@ -182,20 +182,31 @@ class CVATClient:
         self, task_id: int, out_zip: Path, fmt: str = "Datumaro 3D 1.0", wait_sec: int = 120
     ) -> Path:
         q_fmt = urllib.parse.quote(fmt)
-        # CVAT 2.x supports GET /api/tasks/{id}/annotations?format=...&action=download (or 202 -> 201 -> 200)
         deadline = time.time() + wait_sec
-        export_path = f"/api/tasks/{task_id}/annotations?format={q_fmt}&use_default_location=true"
+        # CVAT 2.20+ (incl. 2.81.0): POST /api/tasks/{id}/dataset/export?save_images=False -> poll /api/requests/{rq_id} -> GET result_url
+        init_path = f"/api/tasks/{task_id}/dataset/export?format={q_fmt}&save_images=False&use_default_location=true"
+        _, resp = self._req("POST", init_path, body=b"{}", content_type="application/json")
+        rq_id = resp.get("rq_id") if isinstance(resp, dict) else None
+        if not rq_id:
+            raise RuntimeError(f"CVAT export khong tra ve rq_id cho task #{task_id}: {resp}")
+
+        result_url: str | None = None
         while time.time() < deadline:
-            status, payload = self._req("GET", export_path, accept_binary=True)
-            if status == 200 and isinstance(payload, (bytes, bytearray)) and payload[:2] == b"PK":
-                out_zip.parent.mkdir(parents=True, exist_ok=True)
-                out_zip.write_bytes(bytes(payload))
-                return out_zip
-            if status == 201:
-                status2, data2 = self._req("GET", export_path + "&action=download", accept_binary=True)
-                if status2 == 200 and isinstance(data2, (bytes, bytearray)):
-                    out_zip.parent.mkdir(parents=True, exist_ok=True)
-                    out_zip.write_bytes(bytes(data2))
-                    return out_zip
-            time.sleep(1.2)
-        raise RuntimeError(f"Het thoi gian cho CVAT export task #{task_id} ({fmt}).")
+            _, rq = self._req("GET", f"/api/requests/{rq_id}")
+            st = rq.get("status", "") if isinstance(rq, dict) else ""
+            if st == "finished":
+                result_url = rq.get("result_url")
+                break
+            if st == "failed":
+                raise RuntimeError(f"CVAT export task #{task_id} that bai: {rq.get('message', rq)}")
+            time.sleep(1.0)
+
+        if not result_url:
+            raise RuntimeError(f"Het thoi gian cho CVAT export task #{task_id} ({fmt}).")
+
+        status_dl, data_dl = self._req("GET", result_url, accept_binary=True)
+        if status_dl != 200 or not isinstance(data_dl, (bytes, bytearray)) or len(data_dl) < 20:
+            raise RuntimeError(f"Tai file export CVAT task #{task_id} that bai (HTTP {status_dl}).")
+        out_zip.parent.mkdir(parents=True, exist_ok=True)
+        out_zip.write_bytes(bytes(data_dl))
+        return out_zip

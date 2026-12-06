@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "M43 CVAT 3D-to-2D Camera Overlay",
+  "version": "1.0.0",
+  "description": "Chiếu trực tiếp hộp 3D (học sinh tự vẽ & đáp án Teacher) lên ảnh camera 2D (related_images) ngay trong giao diện CVAT 3D.",
+  "host_permissions": [
+    "http://localhost:8080/*",
+    "http://127.0.0.1:8080/*",
+    "http://localhost:8765/*",
+    "http://127.0.0.1:8765/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://localhost:8080/*",
+        "http://127.0.0.1:8080/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
