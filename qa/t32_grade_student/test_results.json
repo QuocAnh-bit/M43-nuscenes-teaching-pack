@@ -1,0 +1,126 @@
+{
+  "passed": 24,
+  "total": 24,
+  "results": [
+    {
+      "test": "G1 BEV/3D IoU so với shapely (3000 cặp box xoay ngẫu nhiên)",
+      "pass": true,
+      "detail": "2452 cặp có giao; lệch lớn nhất BEV 5.55e-16, 3D 4.44e-16"
+    },
+    {
+      "test": "G2 3D IoU so với Monte Carlo (400k điểm, 6 cặp)",
+      "pass": true,
+      "detail": "lệch lớn nhất 0.0052"
+    },
+    {
+      "test": "G3 công thức tay: xoay 90° box 4×2 -> BEV IoU = 4/12",
+      "pass": true,
+      "detail": "0.333333"
+    },
+    {
+      "test": "S1 GT so với chính nó (scene_01_easy)",
+      "pass": true,
+      "detail": "điểm 100.0, TP 687/687, IDSW 0"
+    },
+    {
+      "test": "S2 GT làm tròn 2 chữ số như CVAT (scene_01_easy)",
+      "pass": true,
+      "detail": "điểm 100.0, TP 687/687, 3D IoU nhỏ nhất 0.9683"
+    },
+    {
+      "test": "S1 GT so với chính nó (scene_02_hard)",
+      "pass": true,
+      "detail": "điểm 100.0, TP 956/956, IDSW 0"
+    },
+    {
+      "test": "S2 GT làm tròn 2 chữ số như CVAT (scene_02_hard)",
+      "pass": true,
+      "detail": "điểm 100.0, TP 956/956, 3D IoU nhỏ nhất 0.9536"
+    },
+    {
+      "test": "P1 dịch 2 m theo thân xe (60 car): IoU = (l−d)/(l+d)",
+      "pass": true,
+      "detail": "60/60 box đúng công thức (lệch tối đa 2.0e-14); 60 box IoU < 0.5 -> TP 896 = 956-60"
+    },
+    {
+      "test": "P2 ngược 180° (30 box) + lệch 90° (20 box)",
+      "pass": true,
+      "detail": "phát hiện ngược 180°: 30, lệch 90°: 20, tỉ lệ yaw đạt 0.9477 (kỳ vọng 0.9477)"
+    },
+    {
+      "test": "P3 đổi nhãn 25 car -> truck",
+      "pass": true,
+      "detail": "class đạt 0.9738 (kỳ vọng 0.9738); car recall 0.9511; truck precision 0.4898 (kỳ vọng 0.4898); ma trận nhầm car->truck = 25"
+    },
+    {
+      "test": "P4 bỏ sót 40 box + thêm 15 box thừa",
+      "pass": true,
+      "detail": "FN 40, FP 15, recall 0.9582 (kỳ vọng 0.9582), precision 0.9839 (kỳ vọng 0.9839)"
+    },
+    {
+      "test": "P5 hạ 0.5 m 10 box",
+      "pass": true,
+      "detail": "đáy đạt 0.9895 (kỳ vọng 0.9895)"
+    },
+    {
+      "test": "P6 đảo dài/rộng 12 car",
+      "pass": true,
+      "detail": "phát hiện 12/12"
+    },
+    {
+      "test": "T1 đổi ID giữa chừng 5 track",
+      "pass": true,
+      "detail": "IDSW 5 (kỳ vọng 5), track giữ 1 ID 93/98"
+    },
+    {
+      "test": "T2 bài không có track_id (vẽ shape rời)",
+      "pass": true,
+      "detail": "IDSW 858 (kỳ vọng 858); chỉ 12 track 1-frame được tính giữ ID"
+    },
+    {
+      "test": "T3 thiếu 1 box giữa track: FN=1, IDSW=0",
+      "pass": true,
+      "detail": "FN 1, IDSW 0"
+    },
+    {
+      "test": "F1 id frame dạng 'pointcloud/frame_xxx.pcd' + đảo thứ tự item",
+      "pass": true,
+      "detail": "điểm 100.0"
+    },
+    {
+      "test": "F2 thứ tự nhãn khác config (so theo tên)",
+      "pass": true,
+      "detail": "điểm 100.0"
+    },
+    {
+      "test": "F3 box outside=True (CVAT track đã ẩn) không bị tính FP",
+      "pass": true,
+      "detail": "FP 0, bỏ qua 10 box outside"
+    },
+    {
+      "test": "F4 chỉ vẽ 5 frame: mặc định tính thiếu, --only-annotated-frames chỉ chấm 5 frame",
+      "pass": true,
+      "detail": "chế độ thường recall 0.0722; chỉ frame đã vẽ: 5 frame, 69 box, recall 1.0"
+    },
+    {
+      "test": "F5 đưa nhầm gói student (không có annotations)",
+      "pass": true,
+      "detail": "x_student.zip: không có annotations/*.json (đây là gói student?)"
+    },
+    {
+      "test": "F6 đọc trực tiếp file zip teacher",
+      "pass": true,
+      "detail": "40 frame"
+    },
+    {
+      "test": "R1 export thật từ CVAT 2.81.0 (track_id/keyframe trong attributes, đã làm tròn 0.01) vs teacher",
+      "pass": true,
+      "detail": "điểm 100.0, TP 687/687, 3D IoU TB 0.9874, 72/72 track giữ 1 ID"
+    },
+    {
+      "test": "R2 bài mô phỏng có nhiễu trên nền export thật (Scene 1, không chấm tracking)",
+      "pass": true,
+      "detail": "điểm 97.74; bỏ sót 19 -> FN 19; ngược đầu 7 -> phát hiện 7; sai nhãn 27; 3D IoU TB 0.6792; P 0.9446 R 0.9185"
+    }
+  ]
+}

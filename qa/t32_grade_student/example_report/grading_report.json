@@ -1,0 +1,769 @@
+{
+  "student": "bai_mo_phong_scene_01_easy.zip",
+  "teacher": "scene_01_easy_teacher.zip",
+  "frames_graded": 39,
+  "frames_with_student_boxes": 39,
+  "unmatched_student_frames": [],
+  "gt_boxes": 687,
+  "student_boxes": 668,
+  "matched_pairs": 668,
+  "tp": 631,
+  "fp": 0,
+  "fn": 19,
+  "precision": 0.9446,
+  "recall": 0.9185,
+  "f1": 0.9314,
+  "mean_bev_iou": 0.7029,
+  "mean_iou_3d": 0.6792,
+  "yaw_err_deg": {
+    "mean": 4.18,
+    "median": 1.98,
+    "off_90": 0,
+    "flipped_180": 7
+  },
+  "lw_swapped": 0,
+  "tracking": {
+    "graded": false,
+    "gt_tracks_evaluated": 0,
+    "gt_tracks_single_id": 0,
+    "id_switches": 0,
+    "mota": null,
+    "student_boxes_without_track_id": 0
+  },
+  "per_class": {
+    "car": {
+      "gt": 158,
+      "pred": 155,
+      "tp": 153,
+      "precision": 0.9871,
+      "recall": 0.9684,
+      "f1": 0.9776
+    },
+    "truck": {
+      "gt": 153,
+      "pred": 147,
+      "tp": 143,
+      "precision": 0.9728,
+      "recall": 0.9346,
+      "f1": 0.9533
+    },
+    "bus": {
+      "gt": 7,
+      "pred": 9,
+      "tp": 6,
+      "precision": 0.6667,
+      "recall": 0.8571,
+      "f1": 0.75
+    },
+    "pedestrian": {
+      "gt": 333,
+      "pred": 306,
+      "tp": 295,
+      "precision": 0.9641,
+      "recall": 0.8859,
+      "f1": 0.9233
+    },
+    "motorcycle": {
+      "gt": 24,
+      "pred": 41,
+      "tp": 24,
+      "precision": 0.5854,
+      "recall": 1.0,
+      "f1": 0.7385
+    },
+    "bicycle": {
+      "gt": 12,
+      "pred": 10,
+      "tp": 10,
+      "precision": 1.0,
+      "recall": 0.8333,
+      "f1": 0.9091
+    }
+  },
+  "confusion": {
+    "truck": {
+      "truck": 143,
+      "bus": 3
+    },
+    "car": {
+      "car": 153,
+      "truck": 4
+    },
+    "pedestrian": {
+      "pedestrian": 305,
+      "motorcycle": 17
+    },
+    "bicycle": {
+      "car": 2,
+      "bicycle": 10
+    },
+    "motorcycle": {
+      "motorcycle": 24
+    },
+    "bus": {
+      "bus": 6,
+      "pedestrian": 1
+    }
+  },
+  "rubric": [
+    {
+      "key": "position_size",
+      "criterion": "Vị trí & kích thước (3D IoU đạt ngưỡng class)",
+      "weight": 20.0,
+      "ratio": 0.982,
+      "points": 23.11
+    },
+    {
+      "key": "yaw",
+      "criterion": "Hướng (yaw) — sai <= 15°, không lệch 90° / ngược 180°",
+      "weight": 20.0,
+      "ratio": 0.9895,
+      "points": 23.28
+    },
+    {
+      "key": "class",
+      "criterion": "Nhãn class đúng",
+      "weight": 30.0,
+      "ratio": 0.9596,
+      "points": 33.87
+    },
+    {
+      "key": "bottom",
+      "criterion": "Đáy box chạm mặt đất (lệch đáy <= 20 cm)",
+      "weight": 10.0,
+      "ratio": 1.0,
+      "points": 11.76
+    },
+    {
+      "key": "tracking",
+      "criterion": "Tracking — giữ ổn định track_id (chỉ Scene 2)",
+      "weight": 15.0,
+      "ratio": null,
+      "points": null
+    },
+    {
+      "key": "completeness",
+      "criterion": "Độ đầy đủ — không bỏ sót vật thể (recall)",
+      "weight": 5.0,
+      "ratio": 0.9723,
+      "points": 5.72
+    }
+  ],
+  "score_100": 97.74,
+  "thresholds": {
+    "match_bev_iou": 0.1,
+    "match_center_m": 1.0,
+    "tp_iou_3d": {
+      "car": 0.5,
+      "truck": 0.5,
+      "bus": 0.5,
+      "pedestrian": 0.3,
+      "motorcycle": 0.3,
+      "bicycle": 0.3
+    },
+    "yaw_ok_deg": 15.0,
+    "bottom_ok_m": 0.2
+  },
+  "student_file_info": {
+    "unknown_labels": {},
+    "outside_skipped": 0,
+    "with_track": 668,
+    "without_track": 0,
+    "non_cuboid": 0
+  },
+  "per_frame": [
+    {
+      "frame": "frame_000000",
+      "gt": 14,
+      "student": 14,
+      "matched": 14,
+      "tp": 14,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000001",
+      "gt": 11,
+      "student": 11,
+      "matched": 11,
+      "tp": 11,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000002",
+      "gt": 8,
+      "student": 7,
+      "matched": 7,
+      "tp": 7,
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000003",
+      "gt": 12,
+      "student": 12,
+      "matched": 12,
+      "tp": 12,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000004",
+      "gt": 7,
+      "student": 7,
+      "matched": 7,
+      "tp": 7,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000005",
+      "gt": 11,
+      "student": 11,
+      "matched": 11,
+      "tp": 10,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000006",
+      "gt": 9,
+      "student": 9,
+      "matched": 9,
+      "tp": 9,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000007",
+      "gt": 13,
+      "student": 13,
+      "matched": 13,
+      "tp": 12,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000008",
+      "gt": 14,
+      "student": 14,
+      "matched": 14,
+      "tp": 13,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000009",
+      "gt": 13,
+      "student": 12,
+      "matched": 12,
+      "tp": 11,
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000010",
+      "gt": 16,
+      "student": 15,
+      "matched": 15,
+      "tp": 14,
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000011",
+      "gt": 18,
+      "student": 18,
+      "matched": 18,
+      "tp": 16,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000012",
+      "gt": 20,
+      "student": 20,
+      "matched": 20,
+      "tp": 19,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000013",
+      "gt": 21,
+      "student": 20,
+      "matched": 20,
+      "tp": 17,
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000014",
+      "gt": 26,
+      "student": 26,
+      "matched": 26,
+      "tp": 25,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000015",
+      "gt": 27,
+      "student": 25,
+      "matched": 25,
+      "tp": 24,
+      "fn": 2,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000016",
+      "gt": 30,
+      "student": 29,
+      "matched": 29,
+      "tp": 28,
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000017",
+      "gt": 31,
+      "student": 31,
+      "matched": 31,
+      "tp": 31,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000018",
+      "gt": 23,
+      "student": 22,
+      "matched": 22,
+      "tp": 20,
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000019",
+      "gt": 28,
+      "student": 28,
+      "matched": 28,
+      "tp": 26,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000020",
+      "gt": 29,
+      "student": 27,
+      "matched": 27,
+      "tp": 27,
+      "fn": 2,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000021",
+      "gt": 22,
+      "student": 22,
+      "matched": 22,
+      "tp": 22,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000022",
+      "gt": 23,
+      "student": 22,
+      "matched": 22,
+      "tp": 20,
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000023",
+      "gt": 18,
+      "student": 17,
+      "matched": 17,
+      "tp": 17,
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000024",
+      "gt": 19,
+      "student": 18,
+      "matched": 18,
+      "tp": 17,
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000025",
+      "gt": 21,
+      "student": 21,
+      "matched": 21,
+      "tp": 18,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000026",
+      "gt": 20,
+      "student": 20,
+      "matched": 20,
+      "tp": 18,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000027",
+      "gt": 16,
+      "student": 16,
+      "matched": 16,
+      "tp": 15,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000028",
+      "gt": 15,
+      "student": 15,
+      "matched": 15,
+      "tp": 15,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000029",
+      "gt": 20,
+      "student": 17,
+      "matched": 17,
+      "tp": 16,
+      "fn": 3,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000030",
+      "gt": 15,
+      "student": 15,
+      "matched": 15,
+      "tp": 15,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000031",
+      "gt": 17,
+      "student": 16,
+      "matched": 16,
+      "tp": 15,
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000032",
+      "gt": 18,
+      "student": 17,
+      "matched": 17,
+      "tp": 17,
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000033",
+      "gt": 14,
+      "student": 14,
+      "matched": 14,
+      "tp": 13,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000034",
+      "gt": 13,
+      "student": 13,
+      "matched": 13,
+      "tp": 11,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000035",
+      "gt": 13,
+      "student": 12,
+      "matched": 12,
+      "tp": 12,
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000036",
+      "gt": 14,
+      "student": 14,
+      "matched": 14,
+      "tp": 13,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000037",
+      "gt": 16,
+      "student": 16,
+      "matched": 16,
+      "tp": 13,
+      "fn": 0,
+      "fp": 0
+    },
+    {
+      "frame": "frame_000038",
+      "gt": 12,
+      "student": 12,
+      "matched": 12,
+      "tp": 11,
+      "fn": 0,
+      "fp": 0
+    }
+  ],
+  "worst_pairs": [
+    {
+      "frame": "frame_000026",
+      "gt_label": "pedestrian",
+      "st_label": "pedestrian",
+      "gt_track": 24,
+      "st_track": 26,
+      "bev_iou": 0.2243,
+      "iou_3d": 0.2187,
+      "yaw_err_deg": 5.81,
+      "center_err_m": 0.476,
+      "bottom_dz_m": 0.03,
+      "lw_swapped": false,
+      "class_ok": true,
+      "iou_ok": false,
+      "tp": false
+    },
+    {
+      "frame": "frame_000018",
+      "gt_label": "pedestrian",
+      "st_label": "pedestrian",
+      "gt_track": 58,
+      "st_track": 57,
+      "bev_iou": 0.2464,
+      "iou_3d": 0.243,
+      "yaw_err_deg": 4.65,
+      "center_err_m": 0.422,
+      "bottom_dz_m": -0.025,
+      "lw_swapped": false,
+      "class_ok": true,
+      "iou_ok": false,
+      "tp": false
+    },
+    {
+      "frame": "frame_000022",
+      "gt_label": "pedestrian",
+      "st_label": "motorcycle",
+      "gt_track": 58,
+      "st_track": 57,
+      "bev_iou": 0.2692,
+      "iou_3d": 0.2561,
+      "yaw_err_deg": 2.25,
+      "center_err_m": 0.409,
+      "bottom_dz_m": -0.073,
+      "lw_swapped": false,
+      "class_ok": false,
+      "iou_ok": false,
+      "tp": false
+    },
+    {
+      "frame": "frame_000011",
+      "gt_label": "pedestrian",
+      "st_label": "pedestrian",
+      "gt_track": 11,
+      "st_track": 9,
+      "bev_iou": 0.2608,
+      "iou_3d": 0.2599,
+      "yaw_err_deg": 0.11,
+      "center_err_m": 0.319,
+      "bottom_dz_m": 0.006,
+      "lw_swapped": false,
+      "class_ok": true,
+      "iou_ok": false,
+      "tp": false
+    },
+    {
+      "frame": "frame_000012",
+      "gt_label": "pedestrian",
+      "st_label": "pedestrian",
+      "gt_track": 35,
+      "st_track": 35,
+      "bev_iou": 0.2624,
+      "iou_3d": 0.261,
+      "yaw_err_deg": 0.03,
+      "center_err_m": 0.423,
+      "bottom_dz_m": 0.012,
+      "lw_swapped": false,
+      "class_ok": true,
+      "iou_ok": false,
+      "tp": false
+    },
+    {
+      "frame": "frame_000022",
+      "gt_label": "pedestrian",
+      "st_label": "pedestrian",
+      "gt_track": 56,
+      "st_track": 56,
+      "bev_iou": 0.2708,
+      "iou_3d": 0.27,
+      "yaw_err_deg": 4.76,
+      "center_err_m": 0.333,
+      "bottom_dz_m": -0.001,
+      "lw_swapped": false,
+      "class_ok": true,
+      "iou_ok": false,
+      "tp": false
+    },
+    {
+      "frame": "frame_000015",
+      "gt_label": "pedestrian",
+      "st_label": "pedestrian",
+      "gt_track": 43,
+      "st_track": 44,
+      "bev_iou": 0.2904,
+      "iou_3d": 0.2766,
+      "yaw_err_deg": 2.33,
+      "center_err_m": 0.319,
+      "bottom_dz_m": 0.058,
+      "lw_swapped": false,
+      "class_ok": true,
+      "iou_ok": false,
+      "tp": false
+    },
+    {
+      "frame": "frame_000008",
+      "gt_label": "pedestrian",
+      "st_label": "pedestrian",
+      "gt_track": 22,
+      "st_track": 23,
+      "bev_iou": 0.2915,
+      "iou_3d": 0.2782,
+      "yaw_err_deg": 3.02,
+      "center_err_m": 0.418,
+      "bottom_dz_m": -0.064,
+      "lw_swapped": false,
+      "class_ok": true,
+      "iou_ok": false,
+      "tp": false
+    },
+    {
+      "frame": "frame_000024",
+      "gt_label": "pedestrian",
+      "st_label": "pedestrian",
+      "gt_track": 36,
+      "st_track": 36,
+      "bev_iou": 0.2875,
+      "iou_3d": 0.2786,
+      "yaw_err_deg": 6.64,
+      "center_err_m": 0.324,
+      "bottom_dz_m": 0.036,
+      "lw_swapped": false,
+      "class_ok": true,
+      "iou_ok": false,
+      "tp": false
+    },
+    {
+      "frame": "frame_000019",
+      "gt_label": "pedestrian",
+      "st_label": "motorcycle",
+      "gt_track": 58,
+      "st_track": 57,
+      "bev_iou": 0.2856,
+      "iou_3d": 0.2804,
+      "yaw_err_deg": 0.65,
+      "center_err_m": 0.303,
+      "bottom_dz_m": 0.021,
+      "lw_swapped": false,
+      "class_ok": false,
+      "iou_ok": false,
+      "tp": false
+    },
+    {
+      "frame": "frame_000011",
+      "gt_label": "pedestrian",
+      "st_label": "pedestrian",
+      "gt_track": 33,
+      "st_track": 34,
+      "bev_iou": 0.2895,
+      "iou_3d": 0.2833,
+      "yaw_err_deg": 1.43,
+      "center_err_m": 0.386,
+      "bottom_dz_m": 0.033,
+      "lw_swapped": false,
+      "class_ok": true,
+      "iou_ok": false,
+      "tp": false
+    },
+    {
+      "frame": "frame_000034",
+      "gt_label": "pedestrian",
+      "st_label": "pedestrian",
+      "gt_track": 55,
+      "st_track": 53,
+      "bev_iou": 0.2962,
+      "iou_3d": 0.2895,
+      "yaw_err_deg": 1.41,
+      "center_err_m": 0.361,
+      "bottom_dz_m": 0.033,
+      "lw_swapped": false,
+      "class_ok": true,
+      "iou_ok": false,
+      "tp": false
+    },
+    {
+      "frame": "frame_000013",
+      "gt_label": "bicycle",
+      "st_label": "car",
+      "gt_track": 42,
+      "st_track": 42,
+      "bev_iou": 0.4428,
+      "iou_3d": 0.4272,
+      "yaw_err_deg": 1.2,
+      "center_err_m": 0.248,
+      "bottom_dz_m": 0.043,
+      "lw_swapped": false,
+      "class_ok": false,
+      "iou_ok": true,
+      "tp": false
+    },
+    {
+      "frame": "frame_000031",
+      "gt_label": "pedestrian",
+      "st_label": "motorcycle",
+      "gt_track": 61,
+      "st_track": 61,
+      "bev_iou": 0.4649,
+      "iou_3d": 0.4409,
+      "yaw_err_deg": 0.88,
+      "center_err_m": 0.296,
+      "bottom_dz_m": 0.059,
+      "lw_swapped": false,
+      "class_ok": false,
+      "iou_ok": true,
+      "tp": false
+    },
+    {
+      "frame": "frame_000037",
+      "gt_label": "pedestrian",
+      "st_label": "motorcycle",
+      "gt_track": 57,
+      "st_track": 58,
+      "bev_iou": 0.4805,
+      "iou_3d": 0.4712,
+      "yaw_err_deg": 4.16,
+      "center_err_m": 0.204,
+      "bottom_dz_m": -0.031,
+      "lw_swapped": false,
+      "class_ok": false,
+      "iou_ok": true,
+      "tp": false
+    }
+  ]
+}
