@@ -30,8 +30,13 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+from tools.cvat_client import CVATClient
+
 DATA_PACK = REPO_ROOT / "data_pack"
 GRADING_OUT = DATA_PACK / "grading_runs"
+LABELS_JSON = REPO_ROOT / "instructions" / "data" / "label.json"
 
 
 def _run_py(args: list[str], timeout: int = 300) -> dict[str, Any]:
@@ -163,15 +168,52 @@ UI_HTML = r"""<!DOCTYPE html>
 </header>
 
 <nav class="tabs">
-  <button class="tab-btn active" onclick="openTab('t-build', this)">🏗️ 1. Build &amp; Audit Pack (Chạy Thật)</button>
-  <button class="tab-btn" onclick="openTab('t-grade', this)">🎓 2. Chấm Bài Học Viên (Upload ZIP Thật)</button>
-  <button class="tab-btn" onclick="openTab('t-viewer', this)">🛰️ 3. Soi 3D BEV + Ảnh Camera Thật</button>
-  <button class="tab-btn" onclick="openTab('t-qa', this)">🧪 4. Chạy Test Suite &amp; Tải Gói ZIP</button>
+  <button class="tab-btn active" onclick="openTab('t-cvat', this)">🔗 1. Giao Bài &amp; Chấm Trên CVAT Local (1-Click)</button>
+  <button class="tab-btn" onclick="openTab('t-build', this)">🏗️ 2. Build &amp; Audit Pack (Chạy Thật)</button>
+  <button class="tab-btn" onclick="openTab('t-grade', this)">🎓 3. Chấm Bài Upload ZIP (.zip)</button>
+  <button class="tab-btn" onclick="openTab('t-viewer', this)">🛰️ 4. Soi 3D BEV + Ảnh Camera Thật</button>
+  <button class="tab-btn" onclick="openTab('t-qa', this)">🧪 5. QA Suite &amp; Tải Gói ZIP</button>
 </nav>
 
 <main>
+  <!-- TAB 0 (DEFAULT): 1-CLICK CVAT LOCAL -->
+  <section id="t-cvat" class="pane active">
+    <div class="grid2">
+      <div class="card">
+        <h2>🔌 Kết nối CVAT Local (<code>http://localhost:8080</code>)</h2>
+        <div class="row">
+          <input type="text" id="cvatUrl" value="http://localhost:8080" placeholder="CVAT URL" style="flex:1; min-width:190px; background:var(--panel2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:7px 10px;" />
+          <input type="text" id="cvatUser" placeholder="Username CVAT" style="width:150px; background:var(--panel2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:7px 10px;" />
+          <input type="password" id="cvatPass" placeholder="Password" style="width:150px; background:var(--panel2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:7px 10px;" />
+          <button class="btn primary" id="btnCvatConn" onclick="cvatConnect()">🔌 Kết nối</button>
+        </div>
+        <p class="muted" id="cvatConnMsg" style="margin-bottom:14px;">Nhập tài khoản CVAT local rồi bấm <strong>Kết nối</strong>. (Nếu CVAT chưa bật: chạy <code>docker compose up -d</code> trong thư mục cài CVAT.)</p>
+
+        <h3>🚀 Giao bài 1-Click lên CVAT Local (Tự nạp 6 nhãn + Upload ZIP)</h3>
+        <div class="row">
+          <select id="cvatScene">
+            <option value="scene_01_easy">scene_01_easy (Easy · 39 frames)</option>
+            <option value="scene_02_hard">scene_02_hard (Hard · 40 frames)</option>
+          </select>
+          <input type="text" id="cvatStudentName" placeholder="Tên học viên / Lớp (vd: NguyenVanA)" style="flex:1; min-width:180px; background:var(--panel2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:7px 10px;" />
+        </div>
+        <div class="row">
+          <button class="btn primary" id="btnAssignStu" onclick="cvatAssignStudent()">🚀 Tạo Task Giao Bài (Student — 0 GT)</button>
+          <button class="btn green" id="btnCreateTea" onclick="cvatCreateTeacher()">📘 Tạo Task Đáp Án (Teacher + GT)</button>
+        </div>
+        <pre class="term" id="cvatLog">Chưa thực hiện thao tác CVAT nào...</pre>
+      </div>
+
+      <div class="card">
+        <h2>📋 Danh sách Task trên CVAT Local (Bấm mở hoặc Kéo chấm ngay)</h2>
+        <div id="cvatTaskTable" class="muted">Kết nối CVAT bên trái để xem danh sách Task &amp; chấm trực tiếp chỉ với 1 click.</div>
+        <div id="cvatGradeOut" style="margin-top:12px;"></div>
+      </div>
+    </div>
+  </section>
+
   <!-- TAB 1: REAL BUILD & AUDIT -->
-  <section id="t-build" class="pane active">
+  <section id="t-build" class="pane">
     <div class="grid2">
       <div class="card">
         <h2>🚀 Chạy Pipeline Build thật (<code>converter/build_pack.py</code>)</h2>
@@ -475,6 +517,103 @@ document.getElementById('bev').addEventListener('click', e => {
 });
 
 refreshStatus();
+
+// --- TAB 0: CVAT LOCAL 1-CLICK ---
+function cvatCreds(){
+  return {
+    base_url: document.getElementById('cvatUrl').value.trim(),
+    username: document.getElementById('cvatUser').value.trim(),
+    password: document.getElementById('cvatPass').value
+  };
+}
+function renderCvatTasks(tasks){
+  if(!tasks || !tasks.length){
+    document.getElementById('cvatTaskTable').innerHTML = '<span class="muted">Chưa có Task nào trên CVAT local.</span>';
+    return;
+  }
+  document.getElementById('cvatTaskTable').innerHTML = `<table>
+    <thead><tr><th>ID</th><th>Tên Task</th><th>Frames</th><th>Thao tác nhanh</th></tr></thead>
+    <tbody>${tasks.map(t=>`<tr>
+      <td><strong>#${t.id}</strong></td>
+      <td>${t.name}</td>
+      <td>${t.size}</td>
+      <td style="white-space:nowrap;">
+        <a class="btn" style="padding:4px 9px; text-decoration:none;" href="${t.url}" target="_blank">🔗 Mở CVAT</a>
+        <button class="btn green" style="padding:4px 9px;" onclick="cvatGradeTask(${t.id}, '${t.name.replace(/'/g,'')}')">🎓 Chấm bài này</button>
+      </td>
+    </tr>`).join('')}</tbody></table>`;
+}
+async function cvatConnect(){
+  const log = document.getElementById('cvatLog');
+  const msg = document.getElementById('cvatConnMsg');
+  const btn = document.getElementById('btnCvatConn');
+  btn.disabled = true;
+  log.textContent = '⏳ Đang đăng nhập & lấy danh sách Task từ CVAT local...';
+  try {
+    const res = await fetch('/api/cvat/connect', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(cvatCreds()) });
+    const d = await res.json();
+    if(d.ok){
+      msg.innerHTML = `<span style="color:var(--green); font-weight:700;">✔ Đã kết nối CVAT (${d.base_url}) với tài khoản ${d.username} — tìm thấy ${d.tasks.length} Task.</span>`;
+      log.textContent = `✔ Kết nối CVAT thành công (${d.tasks.length} Task). Sẵn sàng giao bài / tạo đáp án / chấm tự động!`;
+      renderCvatTasks(d.tasks);
+    } else {
+      msg.innerHTML = `<span style="color:var(--red);">✘ ${d.error}</span>`;
+      log.textContent = '✘ Lỗi kết nối: ' + d.error;
+    }
+  } finally { btn.disabled = false; }
+}
+async function cvatAssignStudent(){
+  const btn = document.getElementById('btnAssignStu');
+  const log = document.getElementById('cvatLog');
+  btn.disabled = true;
+  log.textContent = '⏳ Đang tạo Task Student (6 nhãn chuẩn + upload *_student.zip lên CVAT)...';
+  try {
+    const payload = Object.assign(cvatCreds(), {
+      scene_id: document.getElementById('cvatScene').value,
+      student_name: document.getElementById('cvatStudentName').value.trim() || 'HocVien'
+    });
+    const res = await fetch('/api/cvat/assign_student', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    const d = await res.json();
+    if(d.ok){
+      log.textContent = `✔ ĐÃ GIAO BÀI THÀNH CÔNG!\n• Task #${d.task_id}: ${d.task_name}\n• Link gửi học viên: ${d.url}\n• Đã nạp đủ 6 nhãn chuẩn + upload ${d.zip_name} (0 GT leak).`;
+      if(d.tasks) renderCvatTasks(d.tasks);
+    } else {
+      log.textContent = '✘ Lỗi giao bài: ' + d.error;
+    }
+  } finally { btn.disabled = false; }
+}
+async function cvatCreateTeacher(){
+  const btn = document.getElementById('btnCreateTea');
+  const log = document.getElementById('cvatLog');
+  btn.disabled = true;
+  log.textContent = '⏳ Đang tạo Task Đáp Án Teacher (6 nhãn + upload student.zip + import Datumaro 3D teacher.zip)...';
+  try {
+    const payload = Object.assign(cvatCreds(), { scene_id: document.getElementById('cvatScene').value });
+    const res = await fetch('/api/cvat/create_teacher', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    const d = await res.json();
+    if(d.ok){
+      log.textContent = `✔ ĐÃ TẠO TASK ĐÁP ÁN THÀNH CÔNG!\n• Task #${d.task_id}: ${d.task_name}\n• Link mở đáp án: ${d.url}\n• Đã import đầy đủ GT Datumaro 3D 1.0 (${d.teacher_zip}).`;
+      if(d.tasks) renderCvatTasks(d.tasks);
+    } else {
+      log.textContent = '✘ Lỗi tạo Task đáp án: ' + d.error;
+    }
+  } finally { btn.disabled = false; }
+}
+async function cvatGradeTask(taskId, taskName){
+  const log = document.getElementById('cvatLog');
+  const out = document.getElementById('cvatGradeOut');
+  log.textContent = `⏳ Đang kéo bài Task #${taskId} (${taskName}) từ CVAT & chấm tự động bằng grade_student.py...`;
+  const sceneId = (taskName.toLowerCase().includes('02') || taskName.toLowerCase().includes('hard')) ? 'scene_02_hard' : document.getElementById('cvatScene').value;
+  const payload = Object.assign(cvatCreds(), { task_id: taskId, scene_id: sceneId });
+  const res = await fetch('/api/cvat/grade_task', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+  const d = await res.json();
+  if(d.ok){
+    log.textContent = `✔ ĐÃ CHẤM XONG TASK #${taskId}!\n${d.stdout || ''}`;
+    out.innerHTML = `<div class="row"><a class="btn green" href="${d.md_url}" download style="text-decoration:none;">⬇ Tải grading_report.md</a><a class="btn" href="${d.json_url}" download style="text-decoration:none;">⬇ Tải grading_report.json</a></div><pre class="term" style="max-height:320px;">${(d.report_md || '').replace(/</g,'&lt;')}</pre>`;
+  } else {
+    log.textContent = '✘ Lỗi kéo/chấm bài: ' + (d.error || d.stderr);
+  }
+}
 </script>
 </body>
 </html>
@@ -558,7 +697,98 @@ class M43Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/run_grade_tests":
             self._send_json(_run_py(["qa/t32_grade_student/test_grade_student.py", "--packs", "data_pack/teacher"]))
             return
+        if parsed.path.startswith("/api/cvat/"):
+            self._handle_cvat_api(parsed.path, body)
+            return
         self.send_error(HTTPStatus.NOT_FOUND, "Unknown API endpoint")
+
+    def _handle_cvat_api(self, path: str, body: dict[str, Any]) -> None:
+        try:
+            client = CVATClient(
+                base_url=str(body.get("base_url", "http://localhost:8080")),
+                username=str(body.get("username", "")),
+                password=str(body.get("password", "")),
+            )
+            client.login()
+
+            if path == "/api/cvat/connect":
+                self._send_json({"ok": True, "base_url": client.base_url, "username": client.username, "tasks": client.list_tasks()})
+                return
+
+            labels = json.loads(LABELS_JSON.read_text(encoding="utf-8"))
+            scene_id = str(body.get("scene_id", "scene_01_easy"))
+            stu_zip = DATA_PACK / "student" / f"{scene_id}_student.zip"
+            tea_zip = DATA_PACK / "teacher" / f"{scene_id}_teacher.zip"
+
+            if path == "/api/cvat/assign_student":
+                if not stu_zip.exists():
+                    raise FileNotFoundError(f"Khong thay {stu_zip}. Hay chay Build Pack o Tab 2 truoc.")
+                stu_name = str(body.get("student_name", "HocVien")).strip() or "HocVien"
+                tname = f"M43-{scene_id}-{stu_name}"
+                task = client.create_task(tname, labels)
+                tid = int(task["id"])
+                up = client.upload_student_zip(tid, stu_zip)
+                self._send_json(
+                    {
+                        "ok": True,
+                        "task_id": tid,
+                        "task_name": tname,
+                        "zip_name": stu_zip.name,
+                        "url": up["url"],
+                        "tasks": client.list_tasks(),
+                    }
+                )
+                return
+
+            if path == "/api/cvat/create_teacher":
+                if not stu_zip.exists() or not tea_zip.exists():
+                    raise FileNotFoundError("Chua co du student/teacher ZIP trong data_pack/. Hay chay Build Pack o Tab 2 truoc.")
+                tname = f"M43-ANSWER-{scene_id}"
+                task = client.create_task(tname, labels)
+                tid = int(task["id"])
+                up = client.upload_student_zip(tid, stu_zip)
+                client.upload_teacher_annotations(tid, tea_zip, fmt="Datumaro 3D 1.0")
+                self._send_json(
+                    {
+                        "ok": True,
+                        "task_id": tid,
+                        "task_name": tname,
+                        "teacher_zip": tea_zip.name,
+                        "url": up["url"],
+                        "tasks": client.list_tasks(),
+                    }
+                )
+                return
+
+            if path == "/api/cvat/grade_task":
+                tid = int(body["task_id"])
+                if not tea_zip.exists():
+                    raise FileNotFoundError(f"Khong thay {tea_zip}.")
+                GRADING_OUT.mkdir(parents=True, exist_ok=True)
+                run_dir = Path(tempfile.mkdtemp(prefix=f"cvat_task_{tid}_", dir=str(GRADING_OUT)))
+                exported_zip = client.export_task_annotations(tid, run_dir / f"cvat_task_{tid}_export.zip")
+                res = _run_py(
+                    [
+                        "converter/grade_student.py",
+                        "--student", str(exported_zip),
+                        "--teacher", str(tea_zip),
+                        "--out-dir", str(run_dir),
+                    ]
+                )
+                rep_md = run_dir / "grading_report.md"
+                rep_json = run_dir / "grading_report.json"
+                if rep_md.exists():
+                    res["report_md"] = rep_md.read_text(encoding="utf-8")
+                    res["md_url"] = f"/files/{rep_md.relative_to(REPO_ROOT).as_posix()}"
+                if rep_json.exists():
+                    res["report_json"] = json.loads(rep_json.read_text(encoding="utf-8"))
+                    res["json_url"] = f"/files/{rep_json.relative_to(REPO_ROOT).as_posix()}"
+                self._send_json(res)
+                return
+
+            self._send_json({"ok": False, "error": f"Unknown CVAT endpoint: {path}"}, 404)
+        except Exception as exc:
+            self._send_json({"ok": False, "error": str(exc)}, 200)
 
     def _handle_grade_upload(self) -> None:
         ctype = self.headers.get("Content-Type", "")

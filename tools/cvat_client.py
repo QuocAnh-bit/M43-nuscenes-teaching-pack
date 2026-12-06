@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""Lightweight zero-dependency CVAT REST API v2 client for M43 Studio.
+
+Supports CVAT Local 2.x (default http://localhost:8080):
+  - Login with username/password (Token / Session auth)
+  - List existing tasks
+  - 1-click Create Student Task (auto 6 labels + upload *_student.zip)
+  - 1-click Create Teacher Task (auto 6 labels + upload *_student.zip + upload *_teacher.zip Datumaro 3D 1.0)
+  - 1-click Export Student Task (Datumaro 3D 1.0) directly for `converter/grade_student.py`
+"""
+
+from __future__ import annotations
+
+import json
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+
+def _multipart_body(fields: dict[str, str], files: list[tuple[str, str, bytes, str]]) -> tuple[bytes, str]:
+    boundary = "----M43StudioBoundary987654321"
+    chunks: list[bytes] = []
+    for k, v in fields.items():
+        chunks.append(
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode("utf-8")
+        )
+    for field_name, filename, data, ctype in files:
+        chunks.append(
+            f"--{boundary}\r\n"
+            f"Content-Disposition: form-data; name=\"{field_name}\"; filename=\"{filename}\"\r\n"
+            f"Content-Type: {ctype}\r\n\r\n".encode("utf-8")
+        )
+        chunks.append(data)
+        chunks.append(b"\r\n")
+    chunks.append(f"--{boundary}--\r\n".encode("utf-8"))
+    return b"".join(chunks), f"multipart/form-data; boundary={boundary}"
+
+
+class CVATClient:
+    def __init__(self, base_url: str, username: str, password: str, timeout: int = 120) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.username = username
+        self.password = password
+        self.timeout = timeout
+        # Bypass system proxy for localhost/127.0.0.1
+        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self.token: str | None = None
+
+    def _req(
+        self,
+        method: str,
+        path: str,
+        body: bytes | None = None,
+        content_type: str | None = None,
+        accept_binary: bool = False,
+    ) -> tuple[int, Any]:
+        url = f"{self.base_url}{path}" if path.startswith("/") else path
+        headers: dict[str, str] = {}
+        if self.token:
+            headers["Authorization"] = f"Token {self.token}"
+        if content_type:
+            headers["Content-Type"] = content_type
+        req = urllib.request.Request(url, data=body, headers=headers, method=method)
+        try:
+            with self._opener.open(req, timeout=self.timeout) as resp:
+                raw = resp.read()
+                if accept_binary:
+                    return resp.status, raw
+                if not raw:
+                    return resp.status, {}
+                try:
+                    return resp.status, json.loads(raw.decode("utf-8"))
+                except json.JSONDecodeError:
+                    return resp.status, raw.decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as exc:
+            err_body = exc.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"CVAT HTTP {exc.code} on {method} {path}: {err_body[:400]}") from exc
+        except urllib.error.URLError as exc:
+            raise RuntimeError(
+                f"Khong ket noi duoc toi CVAT tai {self.base_url} ({exc.reason}). "
+                f"Hay kiem tra CVAT local da khoi dong chua (docker compose up -d)."
+            ) from exc
+
+    def login(self) -> dict[str, Any]:
+        payload = json.dumps({"username": self.username, "password": self.password}).encode("utf-8")
+        _, data = self._req("POST", "/api/auth/login", body=payload, content_type="application/json")
+        key = data.get("key") if isinstance(data, dict) else None
+        if not key:
+            raise RuntimeError(f"Dang nhap CVAT that bai: {data}")
+        self.token = key
+        return {"ok": True, "base_url": self.base_url, "username": self.username}
+
+    def list_tasks(self, page_size: int = 30) -> list[dict[str, Any]]:
+        _, data = self._req("GET", f"/api/tasks?page_size={page_size}&ordering=-id")
+        results = data.get("results", []) if isinstance(data, dict) else []
+        return [
+            {
+                "id": t["id"],
+                "name": t["name"],
+                "status": t.get("status", ""),
+                "size": t.get("size", 0),
+                "dimension": t.get("dimension", ""),
+                "url": f"{self.base_url}/tasks/{t['id']}",
+            }
+            for t in results
+        ]
+
+    def create_task(self, name: str, labels: list[dict[str, Any]]) -> dict[str, Any]:
+        # Strip numeric `id` field when creating a fresh task so CVAT assigns clean IDs
+        clean_labels = [
+            {
+                "name": l["name"],
+                "color": l.get("color", "#38bdf8"),
+                "type": l.get("type", "cuboid"),
+                "attributes": l.get("attributes", []),
+            }
+            for l in labels
+        ]
+        payload = json.dumps({"name": name, "labels": clean_labels}).encode("utf-8")
+        _, data = self._req("POST", "/api/tasks", body=payload, content_type="application/json")
+        return data
+
+    def upload_student_zip(self, task_id: int, student_zip: Path, wait_sec: int = 120) -> dict[str, Any]:
+        zip_bytes = Path(student_zip).read_bytes()
+        body, ctype = _multipart_body(
+            fields={"image_quality": "70", "sorting_method": "lexicographical"},
+            files=[("client_files[0]", Path(student_zip).name, zip_bytes, "application/zip")],
+        )
+        status, resp = self._req("POST", f"/api/tasks/{task_id}/data", body=body, content_type=ctype)
+        rq_id = resp.get("rq_id") if isinstance(resp, dict) else None
+        # Poll task status until data processing finishes
+        deadline = time.time() + wait_sec
+        while time.time() < deadline:
+            if rq_id:
+                try:
+                    _, rq = self._req("GET", f"/api/requests/{rq_id}")
+                    st = rq.get("status", "")
+                    if st == "finished":
+                        break
+                    if st == "failed":
+                        raise RuntimeError(f"CVAT data upload failed: {rq.get('message', rq)}")
+                except RuntimeError:
+                    pass
+            _, task_info = self._req("GET", f"/api/tasks/{task_id}")
+            if int(task_info.get("size", 0)) > 0:
+                break
+            time.sleep(1.5)
+        return {"http_status": status, "task_id": task_id, "url": f"{self.base_url}/tasks/{task_id}"}
+
+    def upload_teacher_annotations(
+        self, task_id: int, teacher_zip: Path, fmt: str = "Datumaro 3D 1.0", wait_sec: int = 120
+    ) -> dict[str, Any]:
+        q_fmt = urllib.parse.quote(fmt)
+        zip_bytes = Path(teacher_zip).read_bytes()
+        body, ctype = _multipart_body(
+            fields={},
+            files=[("annotation_file", Path(teacher_zip).name, zip_bytes, "application/zip")],
+        )
+        status, resp = self._req(
+            "POST",
+            f"/api/tasks/{task_id}/annotations?format={q_fmt}",
+            body=body,
+            content_type=ctype,
+        )
+        rq_id = resp.get("rq_id") if isinstance(resp, dict) else None
+        if rq_id:
+            deadline = time.time() + wait_sec
+            while time.time() < deadline:
+                _, rq = self._req("GET", f"/api/requests/{rq_id}")
+                st = rq.get("status", "")
+                if st == "finished":
+                    break
+                if st == "failed":
+                    raise RuntimeError(f"CVAT annotation import failed: {rq.get('message', rq)}")
+                time.sleep(1.2)
+        return {"http_status": status, "task_id": task_id, "format": fmt}
+
+    def export_task_annotations(
+        self, task_id: int, out_zip: Path, fmt: str = "Datumaro 3D 1.0", wait_sec: int = 120
+    ) -> Path:
+        q_fmt = urllib.parse.quote(fmt)
+        # CVAT 2.x supports GET /api/tasks/{id}/annotations?format=...&action=download (or 202 -> 201 -> 200)
+        deadline = time.time() + wait_sec
+        export_path = f"/api/tasks/{task_id}/annotations?format={q_fmt}&use_default_location=true"
+        while time.time() < deadline:
+            status, payload = self._req("GET", export_path, accept_binary=True)
+            if status == 200 and isinstance(payload, (bytes, bytearray)) and payload[:2] == b"PK":
+                out_zip.parent.mkdir(parents=True, exist_ok=True)
+                out_zip.write_bytes(bytes(payload))
+                return out_zip
+            if status == 201:
+                status2, data2 = self._req("GET", export_path + "&action=download", accept_binary=True)
+                if status2 == 200 and isinstance(data2, (bytes, bytearray)):
+                    out_zip.parent.mkdir(parents=True, exist_ok=True)
+                    out_zip.write_bytes(bytes(data2))
+                    return out_zip
+            time.sleep(1.2)
+        raise RuntimeError(f"Het thoi gian cho CVAT export task #{task_id} ({fmt}).")
