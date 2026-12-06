@@ -357,10 +357,10 @@ async function refreshStatus(){
         <td>${p.pcd_count} / ${p.image_count}</td>
         <td>${p.size_mb} MB</td>
         <td><code>${p.sha256.slice(0,10)}...</code></td>
-        <td><a class="btn" style="padding:3px 8px; text-decoration:none;" href="/files/${p.file.replace(/\\\\/g,'/')}" download>⬇</a></td>
+        <td><a class="btn" style="padding:3px 8px; text-decoration:none;" href="/files/${p.file.replace(/\\/g,'/')}" download>⬇</a></td>
       </tr>`).join('')}</tbody></table>`;
   } else {
-    document.getElementById('packTableWrap').textContent = 'Chưa có MANIFEST.json. Hãy bấm "Chạy Audit SHA-256 & TC-12".';
+    document.getElementById('packTableWrap').textContent = 'Chưa có MANIFEST.json. Hãy bấm "Chạy Build Pack Thật" hoặc "Chạy Audit SHA-256 & TC-12".';
   }
   document.getElementById('summaryJson').textContent = st.build_summary ? JSON.stringify(st.build_summary, null, 2) : 'Chưa có build_summary.json';
   const dl = [];
@@ -373,15 +373,23 @@ async function postAction(url, body, logElId, btnId){
   const log = document.getElementById(logElId);
   const btn = btnId ? document.getElementById(btnId) : null;
   if(btn) btn.disabled = true;
-  log.textContent = '⏳ Đang chạy lệnh Python thật trên máy... vui lòng chờ...';
+  let sec = 0;
+  log.textContent = '⏳ Đang chạy lệnh Python thật trên máy (0s)... vui lòng chờ (~13–30s)...';
+  const timer = setInterval(() => {
+    sec += 1;
+    log.textContent = `⏳ Đang chạy lệnh Python thật trên máy (${sec}s)... vui lòng chờ (~13–30s)...`;
+  }, 1000);
   try {
     const res = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body||{}) });
     const d = await res.json();
-    log.textContent = `$ python ${d.cmd}\n[exit=${d.returncode}]\n\n${d.stdout || ''}${d.stderr ? '\n--- STDERR ---\n' + d.stderr : ''}`;
+    clearInterval(timer);
+    log.textContent = `$ python ${d.cmd}\n[exit=${d.returncode}] (${sec}s)\n\n${d.stdout || ''}${d.stderr ? '\n--- STDERR ---\n' + d.stderr : ''}`;
     await refreshStatus();
   } catch(e) {
+    clearInterval(timer);
     log.textContent = 'Lỗi kết nối: ' + e;
   } finally {
+    clearInterval(timer);
     if(btn) btn.disabled = false;
   }
 }
@@ -683,7 +691,12 @@ class M43Handler(BaseHTTPRequestHandler):
                 args.append("--multi-cam")
             if not body.get("verify", True):
                 args.append("--no-verify")
-            self._send_json(_run_py(args))
+            res = _run_py(args)
+            if res["ok"]:
+                aud = _run_py(["converter/build_pack.py", "--audit-packs"])
+                res["stdout"] = (res["stdout"] or "") + "\n" + (aud["stdout"] or "")
+                res["stderr"] = (res["stderr"] or "") + (aud["stderr"] or "")
+            self._send_json(res)
             return
         if parsed.path == "/api/audit":
             self._send_json(_run_py(["converter/build_pack.py", "--audit-packs"]))
