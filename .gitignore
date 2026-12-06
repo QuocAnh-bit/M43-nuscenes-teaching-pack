@@ -16,6 +16,7 @@ data_pack/**/*.png
 data_pack/**/*.gif
 data_pack/**/*.mp4
 data_pack/**/*.json
+data_pack/grading_runs/
 
 # Python & IDE artifacts
 __pycache__/

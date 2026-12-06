@@ -12,6 +12,7 @@ Bộ công cụ & gói dữ liệu giảng dạy gán nhãn **3D Cuboid trên d�
   - Quy cách bàn giao gói dữ liệu: [data_pack/README.md](data_pack/README.md)
   - Slide demo báo cáo Baseline → Pilot (`T27`): [docs/M43_Demo_Slides.html](docs/M43_Demo_Slides.html) *(mở trực tiếp bằng trình duyệt)*
   - Tool Demo tương tác trực tiếp (3D/BEV Radar + Pipeline động + Chấm bài tự động): [docs/M43_Interactive_Demo.html](docs/M43_Interactive_Demo.html) *(mở trực tiếp bằng trình duyệt, không cần server)*
+  - **M43 Studio (Web App chạy thật toàn bộ pipeline, chấm bài upload ZIP & soi BEV+Camera):** chạy `python tools/m43_studio.py` → mở `http://127.0.0.1:8765`
 
 ## 2. Chạy lại toàn bộ pipeline bằng 1 lệnh duy nhất (`TC-14`)
 
