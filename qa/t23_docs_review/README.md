@@ -76,3 +76,27 @@ Kiểm tra thêm trên CVAT (task Pilot T18): GT có các track bị ngắt gi�
 | `qa_t23_crosscheck.py` | Script kiểm tra tự động: ZIP, SHA, cấu trúc, GT, `verify_gt`, link ảnh, TODO, cờ CLI |
 | `t23_crosscheck.json` | Kết quả chạy script trên gói chính thức và nhánh TV5 @ ded57d0 |
 | `label_raw_suggested.json` | Nội dung gợi ý cho `instructions/data/label.json` (dán vào mục Raw khi tạo task CVAT) |
+
+## 6. Retest vòng 2 — 05/12/2026 (main @ `c34f8fa`, sau khi TV5 sửa và TV1 merge)
+
+Chạy lại `qa_t23_crosscheck.py` trên `instructions/` của main: 0 link ảnh gãy, 0 TODO, 0 dòng "KHUNG (T12)", 0 file rỗng, cờ CLI khớp `build_pack.py`. Dữ liệu không đổi (vẫn 4 ZIP T19, SHA-256 khớp).
+
+`instructions/data/label.json` mới: 6 nhãn đúng thứ tự. Mình đã thử tạo task trên CVAT 2.81.0 local bằng đúng nội dung này: được chấp nhận và tạo ra 6 nhãn `cuboid` đúng thứ tự. Task thử đã được xóa ngay sau đó.
+
+| Lỗi | Kết quả retest | Ghi chú |
+|---|---|---|
+| BUG-09 | Đã sửa → **Closed** | 5 link ảnh hiện đúng; `label.json` dùng được |
+| BUG-10 | Đã sửa → **Closed** | Bỏ "KHUNG"/TODO; có mapping truck/car/pedestrian; ghi Scene 2 không có bus; chốt CVAT local |
+| BUG-11 | **Mở lại** | Student §9 đã ghi Datumaro 3D 1.0. Teacher §2 bước 1 vẫn chưa nói tạo task bằng `*_student.zip` và upload `*_teacher.zip` làm annotation. Teacher §4 vẫn chỉ có 1 câu tạm. |
+| BUG-12 | **Mở lại** | Số T18, dung sai ±2 điểm và ghi chú về ngưỡng đã đúng. Còn thiếu cách quy điểm Scene 1, vì mục Tracking 15% chỉ áp dụng Scene 2 nên Scene 1 tối đa 85%. |
+| BUG-13 | **Mở lại** | Student §7 đã hướng dẫn Outside, nhưng ghi chú dành cho giảng viên ("Teacher mục 3: không chấm occluded; track ngắt là đúng với GT") lại bị dán vào student_guide; teacher_guide §3 chưa có. |
+| BUG-14 | Đã sửa → **Closed** | Bảng cờ đúng; checklist dùng `[x]`, ghi CVAT local 2.81.0; TC-13 đã có bằng chứng |
+
+Lỗi mới:
+
+| Mã | Mức độ | File / dòng | Lỗi | Đề xuất sửa |
+|---|---|---|---|---|
+| BUG-16 | Cao | `student_guide.md` dòng 88 (§9), dòng 73 (§7) | §9 bảo học viên "mở teacher.zip upload annotation" sau khi export. Học viên không được có gói teacher, và nếu làm theo thì bài của học viên bị ghi đè bằng đáp án. Dòng 73 lộ ghi chú chấm bài dành cho giảng viên. | §9 chỉ giữ: Export job dataset → Datumaro 3D 1.0 → đặt tên `<scene>_<họ tên>.zip` → nộp. Chuyển 2 ghi chú dành cho giảng viên sang teacher_guide §2 và §3. |
+| BUG-17 | Thấp | `instructions/README.md` dòng 68; `student_guide.md` dòng 13, 29, 68 | README vẫn ghi `open3d>=0.18.0` là thư viện cần thiết, trong khi T24 đã chuyển open3d sang tùy chọn trong `requirements.txt`. Student §1 chỉ ghi "Cvat local" (không có phiên bản và cách cài). Đường dẫn `instructions\data\label.json` dùng dấu `\`. §6 có câu bắt đầu bằng khoảng trắng và chữ thường. | Bỏ open3d khỏi danh sách bắt buộc. Ghi "CVAT 2.81.0 chạy local (localhost:8080)". Dùng `instructions/data/label.json`. Viết lại câu ở §6. |
+
+**TC-15: vẫn FAIL** (còn BUG-11, 12, 13 chưa sửa xong, và có thêm BUG-16, 17). Sẽ retest vòng 3 sau khi TV5 sửa.

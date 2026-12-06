@@ -1,0 +1,26 @@
+{
+  "scene_01_easy": {
+    "frames": 39,
+    "ann_pairs": 4699,
+    "max_corner_err_m": 2.5579538487363607e-13,
+    "max_uv_err_px": 3.1315721571445465e-08,
+    "uv_boxes": 2304,
+    "teacher_boxes": 687,
+    "teacher_matched": 687,
+    "teacher_max_corner_err_m": 4.277680996170857e-06,
+    "old_formula_max_corner_err_m": 114.04531071689183,
+    "passed": true
+  },
+  "scene_02_hard": {
+    "frames": 40,
+    "ann_pairs": 2090,
+    "max_corner_err_m": 1.8474111129762605e-13,
+    "max_uv_err_px": 2.0809238776564598e-08,
+    "uv_boxes": 1142,
+    "teacher_boxes": 956,
+    "teacher_matched": 956,
+    "teacher_max_corner_err_m": 3.225046518618042e-06,
+    "old_formula_max_corner_err_m": 110.48349944644525,
+    "passed": true
+  }
+}
