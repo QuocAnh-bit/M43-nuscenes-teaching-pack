@@ -10,7 +10,7 @@ Thời lượng dự kiến: 2h
 
 ## 1. Chuẩn bị
 
-- Cvat local
+- CVAT 2.81.0 chạy local (`http://localhost:8080`).
 - Gói dữ liệu student (bản chính thức T19) link Drive: https://drive.google.com/drive/folders/1zRj46c2Pl5nwcj8AVaQFxH-mZNLtD7vB
 
 | Gói | Scene | Số frame | Dung lượng |
@@ -26,7 +26,7 @@ Thời lượng dự kiến: 2h
 
 1. Vào **Tasks → Create new task**. ![task_create](images/task_create.png)
 2. Đặt tên task, ví dụ `Scene1_Easy_<tên bạn>`.
-3. Thêm nhãn (label) theo bảng class ở mục 3, **tạo đúng thứ tự** `car, truck, bus, pedestrian, motorcycle, bicycle` (khớp thứ tự trong `config.yaml`). cách thêm nhanh toàn bộ nhãn: copy file `instructions\data\label.json` vào mục `Raw` trong giao diện tạo task
+3. Thêm nhãn (label) theo bảng class ở mục 3, **tạo đúng thứ tự** `car, truck, bus, pedestrian, motorcycle, bicycle` (khớp thứ tự trong `config.yaml`). Cách thêm nhanh toàn bộ nhãn: copy nội dung file `instructions/data/label.json` dán vào mục `Raw` trong giao diện tạo task.
 4. Ở phần chọn file, upload ZIP student. ![zip_upload](images/zip_upload.png)
 5. Bấm Submit, chờ CVAT xử lý rồi mở Job.
 
@@ -65,13 +65,14 @@ Tiêu chí box đạt:
 - Đúng hướng (không lệch 90°, không ngược 180°).
 
 ## 6. Vật thể bị che khuất
- quy tắc gán nhãn khi vật thể bị che một phần/hoàn toàn, khi nào bỏ qua: gán nhãn như bình thường và chọn occluded cho vật bị che, bỏ qua nếu ít hơn 5 point
+
+Quy tắc gán nhãn khi vật thể bị che một phần hoặc hoàn toàn: vẫn vẽ box bám theo cụm điểm nhìn thấy nếu còn từ **5 điểm LiDAR trở lên** (trong tầm `60 m`); bỏ qua (không vẽ hoặc bật Outside) nếu vật thể bị che khuất hoàn toàn / còn ít hơn 5 điểm LiDAR.
 
 ## 7. Giữ track xuyên suốt các frame (Scene 2)
 
 - Mỗi vật thể thật = **một track**. Qua frame sau, tiếp tục dùng track đó, không tạo track mới.
-- khi vật ra khỏi tầm nhìn hoặc còn < 5 điểm thì bật Outside (phím O) thay vì xóa; khi vật quay lại thì tắt Outside trên cùng track. Teacher mục 3: không chấm occluded; track ngắt là đúng với GT.
-- Cần đặt keyframe ở các giai đoạn vật đổi hướng/ vận tốc, rồi quay lại tinh chỉnh các frame được nội suy
+- Khi vật thể ra khỏi tầm nhìn hoặc còn `< 5` điểm LiDAR thì bật **Outside** (phím `O`) thay vì xóa box; khi vật thể xuất hiện lại thì tắt **Outside** để tiếp tục giữ đúng track cũ.
+- Cần đặt keyframe ở các giai đoạn vật đổi hướng/vận tốc, rồi quay lại tinh chỉnh các frame được nội suy.
 
 ## 8. Lỗi thường gặp
 
@@ -85,4 +86,4 @@ Tiêu chí box đạt:
 
 ## 9. Lưu và nộp bài
 
-Nhấn vào Menu/Export Job Dataset, chọn định dạng Datumaro 3D 1.0, đặt tên theo format 'scene'_'họ tên'.zip rồi mở teacher.zip upload annotation giữ nguyên định dạng Datumaro 3D 1.0
+Nhấn **Menu → Export job dataset**, chọn định dạng **Datumaro 3D 1.0**, đặt tên file theo mẫu `<scene>_<họ tên>.zip` (ví dụ `scene_01_easy_NguyenVanA.zip`) và nộp cho giảng viên.

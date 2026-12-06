@@ -10,26 +10,39 @@
 
 ## 2. Import gói teacher lên CVAT
 
-1. Tạo task/upload dữ liệu cho scene cần xem.
-2. Import annotation định dạng **Datumaro 3D**. ![Menu/Upload annotation](images/upload_button.png)![chọn định dạng](images/anno_format.png)
-3. Mở job, kiểm tra hiển thị đủ frame và ảnh CAM_FRONT.
-4. Bật hiển thị đáp án GT để đối chiếu ( mở task teacher cạnh task học viên).
+1. Tạo task mới từ gói **`*_student.zip`** (`scene_01_easy_student.zip` hoặc `scene_02_hard_student.zip`) và tạo đủ 6 nhãn theo đúng thứ tự `car, truck, bus, pedestrian, motorcycle, bicycle` (dán nội dung `instructions/data/label.json` vào mục `Raw`).
+2. Sau khi tạo task xong, vào **Menu → Upload annotations**, chọn định dạng **Datumaro 3D 1.0** và tải lên **nguyên file `*_teacher.zip`** (`scene_01_easy_teacher.zip` hoặc `scene_02_hard_teacher.zip`, đã kiểm chứng tại `T18`: 0 lỗi schema). ![Menu/Upload annotation](images/upload_button.png)![chọn định dạng](images/anno_format.png)
+3. Mở job, kiểm tra hiển thị đủ frame, ảnh CAM_FRONT, 3D cuboid ôm khít và danh sách `CUBOID TRACK`.
+4. Bật hiển thị đáp án GT để đối chiếu với bài làm của học viên.
 
 ## 3. Cách chấm bài của học viên
 
+| Tiêu chí | Mô tả | Trọng số (Scene 2) | Quy đổi Scene 1 |
+|---|---|---:|---:|
+| Vị trí & kích thước | Box ôm khít cụm điểm (3D IoU ≥ 0.5 xe / ≥ 0.3 người, xe máy, xe đạp) | 20% | 23.53% |
+| Hướng (yaw) | Sai số ≤ 15°, không lệch 90° hoặc ngược 180° | 20% | 23.53% |
+| Nhãn class | Đúng 1 trong 6 class chuẩn | 30% | 35.29% |
+| Đáy box | Đáy box chạm mặt đất (lệch đáy ≤ 20 cm) | 10% | 11.76% |
+| Tracking (chỉ Scene 2) | Giữ ổn định `track_id` (đo ID switches) | 15% | *Không chấm* |
+| Độ đầy đủ | Không bỏ sót vật thể hợp lệ (recall) | 5% | 5.88% |
 
-| Tiêu chí | Mô tả | Điểm |
-|---|---|---|
-| Vị trí & kích thước | Box ôm khít cụm điểm, so với GT | 20%|
-| Hướng (yaw) | Không lệch 90° hoặc ngược 180° | 20% |
-| Nhãn class | Đúng 1 trong 6 class chuẩn | 30% |
-| Đáy box | Đáy box chạm mặt đất, không lơ lửng/chìm | 10% |
-| Tracking (Scene 2) | Giữ ổn định track_id | 15% |
-| Độ đầy đủ | Không bỏ sót vật thể hợp lệ | 5%|
+**Quy ước chấm điểm quan trọng:**
+- **Quy điểm Scene 1 về thang 100:** Vì tiêu chí Tracking (15%) chỉ áp dụng cho Scene 2, điểm Scene 1 được chia cho tổng trọng số `85%` để quy về thang `100` (khớp với công thức trong `converter/grade_student.py`).
+- **Không chấm thuộc tính `occluded`:** Trong GT nuScenes chuyển đổi, mọi box đều có `occluded = false`, nên không trừ điểm nếu học viên không tick `occluded`.
+- **Track bị ngắt là đúng với GT:** Mỗi scene có 44 track tạm ẩn ở một số frame (do vật thể `< 5` điểm LiDAR hoặc `> 60 m`) và được CVAT biểu diễn bằng keyframe `outside = true` — đây là hành vi đúng với GT.
 
-## 4. Đối chiếu với GT
+## 4. Đối chiếu với GT & Chấm bài tự động
 
-cách đặt bài học viên cạnh đáp án (hai task song song hoặc export rồi so sánh).
+Giảng viên có thể kết hợp **2 cách**:
+1. **Đối chiếu trực quan trên CVAT:** Mở song song 2 tab trình duyệt (tab Task học viên và tab Task đáp án `teacher`) ở cùng số thứ tự frame để soi nhanh góc yaw, độ ôm khít box trên 3 góc nhìn Top/Side/Front và sự ổn định của `track_id`.
+2. **Chấm điểm tự động bằng `converter/grade_student.py` (`T32`):** Nhận file `<scene>_<họ tên>.zip` học viên export từ CVAT (Datumaro 3D 1.0) và chạy 1 lệnh:
+   ```bash
+   python converter/grade_student.py \
+     --student Scene1_NguyenVanA.zip \
+     --teacher data_pack/teacher/scene_01_easy_teacher.zip \
+     --out-dir grading/scene1_NguyenVanA
+   ```
+   Script tự động tính 3D/BEV IoU, Precision/Recall/F1 theo class, sai số yaw, ID switches và xuất `grading_report.md` (kèm bảng điểm rubric & danh sách box tệ nhất cần góp ý cho học viên) + `grading_report.json`. *(Nếu học viên mới vẽ thử vài frame, thêm cờ `--only-annotated-frames`.)*
 
 ## 5. Chỉ số chất lượng của GT (tham khảo)
 

@@ -7,5 +7,7 @@ pyquaternion>=0.9.9
 Pillow>=10.0.0
 tqdm>=4.66.0
 
-# Optional QA / local verification tools (not required for `build_pack.py`):
+# Optional QA / visualization tools (not required for `build_pack.py` or `grade_student.py`):
 # open3d>=0.18.0          # Optional: extra PCD readability check in lidar_media.py --test-tc03 (Python <= 3.12)
+# matplotlib>=3.7.0       # Optional: 3D->2D + BEV preview rendering in converter/preview_qa.py (T31)
+# imageio-ffmpeg>=0.4.9   # Optional: MP4 export in converter/preview_qa.py (T31)

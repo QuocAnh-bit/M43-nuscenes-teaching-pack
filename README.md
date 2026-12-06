@@ -50,7 +50,9 @@ M43-nuscenes-teaching-pack/
 │   ├── build_pack.py            # Pipeline 1 lệnh + đóng gói tách student/teacher + audit (TV1)
 │   ├── lidar_media.py           # Convert .pcd.bin (5ch) -> .pcd (4ch) & nén đồng bộ CAM_FRONT (TV2)
 │   ├── convert_annotations.py   # Global -> Ego -> LiDAR, Euler [rx,ry,rz], track_id (TV3)
-│   └── verify_gt.py             # Đo sai số định lượng GT fidelity < 1% (TV4)
+│   ├── verify_gt.py             # Đo sai số định lượng GT fidelity < 1% (TV4)
+│   ├── preview_qa.py            # [Mở rộng T31] Chiếu 3D box lên CAM_FRONT + BEV xuất PNG/GIF/MP4 (TV3)
+│   └── grade_student.py         # [Mở rộng T32] Chấm bài học viên tự động 3D/BEV IoU, Yaw, IDSW (TV4)
 ├── instructions/                # Trọn bộ tài liệu học viên, giảng viên, label.json & 9 ảnh CVAT (TV5)
 ├── data_pack/                   # Nơi xuất 4 ZIP chính thức, build_summary.json & MANIFEST.json
 ├── samples/                     # Mẫu JSON Datumaro 3D chuẩn trích từ CVAT 2.81.0 (TV4)
