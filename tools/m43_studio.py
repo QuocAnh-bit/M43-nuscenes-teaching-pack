@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import mimetypes
 import re
 import subprocess
@@ -28,7 +29,9 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+import numpy as np
 import yaml
+from pyquaternion import Quaternion
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -141,7 +144,92 @@ def _scan_nuscenes(dataroot_str: str, version: str) -> dict[str, Any]:
     }
 
 
+_NUSC_CACHE: dict[tuple[str, str], Any] = {}
+_SCENE_GT_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
+
+
+def _euler_xyz_matrix(rx: float, ry: float, rz: float) -> np.ndarray:
+    cx, sx = math.cos(rx), math.sin(rx)
+    cy, sy = math.cos(ry), math.sin(ry)
+    cz, sz = math.cos(rz), math.sin(rz)
+    mx = np.array([[1.0, 0.0, 0.0], [0.0, cx, -sx], [0.0, sx, cx]], dtype=np.float64)
+    my = np.array([[cy, 0.0, sy], [0.0, 1.0, 0.0], [-sy, 0.0, cy]], dtype=np.float64)
+    mz = np.array([[cz, -sz, 0.0], [sz, cz, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    return mx @ my @ mz
+
+
+def _get_nusc(dataroot: Path, version: str) -> Any | None:
+    key = (str(dataroot.resolve()), version)
+    if key in _NUSC_CACHE:
+        return _NUSC_CACHE[key]
+    if not (dataroot / version).exists():
+        return None
+    from nuscenes.nuscenes import NuScenes
+    nusc = NuScenes(version=version, dataroot=str(dataroot), verbose=False)
+    _NUSC_CACHE[key] = nusc
+    return nusc
+
+
+def _lidar_to_cam(nusc: Any, lidar_sd: dict, cam_sd: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    l_cs = nusc.get("calibrated_sensor", lidar_sd["calibrated_sensor_token"])
+    c_cs = nusc.get("calibrated_sensor", cam_sd["calibrated_sensor_token"])
+    l_ego = nusc.get("ego_pose", lidar_sd["ego_pose_token"])
+    c_ego = nusc.get("ego_pose", cam_sd["ego_pose_token"])
+
+    r_cs_l = Quaternion(l_cs["rotation"]).rotation_matrix
+    t_cs_l = np.asarray(l_cs["translation"], dtype=np.float64)
+    r_ego_l = Quaternion(l_ego["rotation"]).rotation_matrix
+    t_ego_l = np.asarray(l_ego["translation"], dtype=np.float64)
+    r_ego_c = Quaternion(c_ego["rotation"]).rotation_matrix
+    t_ego_c = np.asarray(c_ego["translation"], dtype=np.float64)
+    r_cs_c = Quaternion(c_cs["rotation"]).rotation_matrix
+    t_cs_c = np.asarray(c_cs["translation"], dtype=np.float64)
+
+    # Exact BUG-15 fixed chain: LiDAR -> Ego_l -> Global -> Ego_c -> Cam
+    r_rel = r_cs_c.T @ r_ego_c.T @ r_ego_l @ r_cs_l
+    t_rel = r_cs_c.T @ (r_ego_c.T @ (r_ego_l @ t_cs_l + t_ego_l - t_ego_c) - t_cs_c)
+    k_mat = np.asarray(c_cs["camera_intrinsic"], dtype=np.float64)
+    return r_rel, t_rel, k_mat
+
+
+def _project_boxes_for_cam(
+    boxes: list[list[Any]], r_rel: np.ndarray, t_rel: np.ndarray, k_mat: np.ndarray, img_w: int = 1600, img_h: int = 900
+) -> list[list[Any]]:
+    """Project all 3D boxes (LIDAR_TOP) to 2D pixel corners [u0,v0..u7,v7] for one camera."""
+    out: list[list[Any]] = []
+    # 8 unit corners: front face (+x) 0..3, back face (-x) 4..7
+    unit = np.array(
+        [
+            [0.5, 0.5, -0.5], [0.5, -0.5, -0.5], [0.5, -0.5, 0.5], [0.5, 0.5, 0.5],
+            [-0.5, 0.5, -0.5], [-0.5, -0.5, -0.5], [-0.5, -0.5, 0.5], [-0.5, 0.5, 0.5],
+        ],
+        dtype=np.float64,
+    )
+    for b_idx, b in enumerate(boxes):
+        _, _, x, y, z, l, w, h, rx, ry, rz = b
+        r_box = _euler_xyz_matrix(rx, ry, rz)
+        corners_l = (unit * np.array([l, w, h], dtype=np.float64)) @ r_box.T + np.array([x, y, z], dtype=np.float64)
+        corners_c = corners_l @ r_rel.T + t_rel
+        # Skip boxes behind the camera
+        if np.all(corners_c[:, 2] <= 0.4) or np.min(corners_c[:, 2]) <= 0.15:
+            continue
+        proj = (k_mat @ corners_c.T).T
+        uv = proj[:, :2] / proj[:, 2:3]
+        # Keep only boxes with at least 1 corner inside image frame (with small margin)
+        in_x = (uv[:, 0] >= -80) & (uv[:, 0] <= img_w + 80)
+        in_y = (uv[:, 1] >= -80) & (uv[:, 1] <= img_h + 80)
+        if not np.any(in_x & in_y):
+            continue
+        flat = [round(float(v), 1) for pt in uv for v in pt]
+        out.append([b_idx, flat])
+    return out
+
+
 def _load_scene_gt(pack_id: str, scene_id: str) -> dict[str, Any]:
+    cache_key = (pack_id, scene_id)
+    if cache_key in _SCENE_GT_CACHE:
+        return _SCENE_GT_CACHE[cache_key]
+
     root = _pack_root(pack_id)
     ann_path = root / "teacher" / scene_id / "annotations" / "default.json"
     if not ann_path.exists():
@@ -149,12 +237,45 @@ def _load_scene_gt(pack_id: str, scene_id: str) -> dict[str, Any]:
     data = json.loads(ann_path.read_text(encoding="utf-8"))
     labels = [l["name"] for l in data["categories"]["label"]["labels"]]
     img_root = root / "teacher" / scene_id / "related_images" / "default"
-    rel_base = (root / "teacher" / scene_id / "related_images" / "default").relative_to(REPO_ROOT).as_posix()
+    rel_base = img_root.relative_to(REPO_ROOT).as_posix()
+
+    # Load config to map scene_id -> nuscenes_name & compute exact 3D->2D projection per camera
+    cfg_p = root / "config_used.yaml"
+    cfg = yaml.safe_load((cfg_p if cfg_p.exists() else BASE_CONFIG_PATH).read_text(encoding="utf-8"))
+    nusc_name = None
+    for sc in cfg.get("scenes", []):
+        if sc["id"] == scene_id:
+            nusc_name = sc["nuscenes_name"]
+            break
+    if nusc_name is None and scene_id.startswith("scene_"):
+        nusc_name = scene_id.replace("_", "-")
+
+    sample_tokens: list[str] = []
+    nusc = None
+    try:
+        dr = Path(cfg["paths"]["nuscenes_dataroot"])
+        if not dr.is_absolute():
+            dr = (REPO_ROOT / dr).resolve()
+        nusc = _get_nusc(dr, cfg["paths"].get("nuscenes_version", "v1.0-mini"))
+        if nusc is not None and nusc_name:
+            rec = next((s for s in nusc.scene if s["name"] == nusc_name), None)
+            if rec:
+                tok = rec["first_sample_token"]
+                while tok:
+                    sample_tokens.append(tok)
+                    tok = nusc.get("sample", tok)["next"]
+    except Exception:
+        nusc = None
+
+    # Preferred 6-cam display order (top row: front, bottom row: back)
+    cam_order = ["CAM_FRONT_LEFT.jpg", "CAM_FRONT.jpg", "CAM_FRONT_RIGHT.jpg", "CAM_BACK_LEFT.jpg", "CAM_BACK.jpg", "CAM_BACK_RIGHT.jpg"]
+
     frames = []
-    for item in data["items"]:
+    for f_idx, item in enumerate(data["items"]):
         fid = item["id"]
         fdir = img_root / fid
-        cams = sorted(p.name for p in fdir.iterdir() if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png"}) if fdir.exists() else []
+        raw_cams = sorted(p.name for p in fdir.iterdir() if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png"}) if fdir.exists() else []
+        cams = sorted(raw_cams, key=lambda c: (cam_order.index(c) if c in cam_order else 99, c))
         boxes = []
         for a in item.get("annotations", []):
             if a.get("type") != "cuboid_3d":
@@ -164,8 +285,29 @@ def _load_scene_gt(pack_id: str, scene_id: str) -> dict[str, Any]:
             scl = [round(v, 2) for v in a["scale"]]
             tid = (a.get("attributes") or {}).get("track_id", -1)
             boxes.append([labels[a["label_id"]], int(tid), pos[0], pos[1], pos[2], scl[0], scl[1], scl[2], rot[0], rot[1], rot[2]])
-        frames.append({"id": fid, "cams": cams, "boxes": boxes})
-    return {"pack_id": pack_id, "scene_id": scene_id, "img_base_url": f"/files/{rel_base}", "labels": labels, "frames": frames}
+
+        proj_by_cam: dict[str, list[list[Any]]] = {}
+        if nusc is not None and f_idx < len(sample_tokens):
+            sample = nusc.get("sample", sample_tokens[f_idx])
+            lidar_sd = nusc.get("sample_data", sample["data"]["LIDAR_TOP"])
+            for cfile in cams:
+                ch = "CAM_FRONT" if cfile.lower().startswith("image_") else Path(cfile).stem
+                if ch in sample["data"]:
+                    cam_sd = nusc.get("sample_data", sample["data"][ch])
+                    r_rel, t_rel, k_mat = _lidar_to_cam(nusc, lidar_sd, cam_sd)
+                    proj_by_cam[cfile] = _project_boxes_for_cam(boxes, r_rel, t_rel, k_mat)
+
+        frames.append({"id": fid, "cams": cams, "boxes": boxes, "proj": proj_by_cam})
+
+    res = {
+        "pack_id": pack_id,
+        "scene_id": scene_id,
+        "img_base_url": f"/files/{rel_base}",
+        "labels": labels,
+        "frames": frames,
+    }
+    _SCENE_GT_CACHE[cache_key] = res
+    return res
 
 
 def _status_payload() -> dict[str, Any]:
@@ -388,20 +530,21 @@ UI_HTML = r"""<!DOCTYPE html>
           <option value="track">Màu theo Track ID</option>
         </select>
         <label style="font-size:13px;"><input type="checkbox" id="vTrails" checked onchange="drawViewer()" /> Quỹ đạo Track</label>
+        <label style="font-size:13px; color:var(--green); font-weight:700;"><input type="checkbox" id="vProj3D" checked onchange="drawViewer()" /> Chiếu 3D Box lên ảnh Camera (6-Cam)</label>
         <span id="vFrameText" style="color:var(--cyan); font-weight:700;">—</span>
         <input type="range" id="vSlider" min="0" max="38" value="0" style="flex:1; min-width:150px;" oninput="vSet(+this.value)" />
       </div>
-      <div class="grid2" style="align-items:start;">
+      <div style="display:grid; grid-template-columns: 1fr 1.65fr; gap:16px; align-items:start;">
         <div>
-          <h3>🛰️ Bản đồ BEV 3D GT thật (Click box để soi Euler [rx,ry,rz])</h3>
+          <h3>🛰️ Bản đồ BEV 3D GT thật (Click box để soi trên BEV &amp; 6 Cam)</h3>
           <canvas id="bev" width="680" height="680"></canvas>
+          <div style="background:var(--panel2); padding:10px 12px; border-radius:10px; font-size:12.5px; margin-top:10px;" id="vBoxInfo">
+            Click vào bất kỳ 3D cuboid nào trên bản đồ BEV để soi tọa độ, Euler &amp; làm nổi bật trên ảnh Camera.
+          </div>
         </div>
         <div>
-          <h3>📷 Ảnh Camera thật đồng bộ theo đúng Frame</h3>
-          <div id="camGrid" class="grid2" style="gap:8px; margin-bottom:12px;"></div>
-          <div style="background:var(--panel2); padding:12px; border-radius:10px; font-size:13px;" id="vBoxInfo">
-            Click vào bất kỳ 3D cuboid nào trên bản đồ BEV để soi tọa độ &amp; góc xoay.
-          </div>
+          <h3>📷 Ảnh Camera thật + Chiếu 3D Cuboid trực tiếp (1-Cam hoặc 6-Cam 360°)</h3>
+          <div id="camGrid" style="display:grid; gap:8px;"></div>
         </div>
       </div>
     </div>
@@ -661,16 +804,104 @@ function vStep(d){ if(!vData) return; vSet((vIdx + d + vData.frames.length) % vD
 function toggleVPlay(){ vPlaying = !vPlaying; document.getElementById('vPlayBtn').textContent = vPlaying ? '⏸ Dừng' : '▶ Phát'; if(vPlaying) vTimer = setInterval(()=>vStep(1), 320); else clearInterval(vTimer); }
 function w2c(x, y, W, H){ return [W/2 + (x/58)*(W/2-22), H/2 - (y/58)*(H/2-22)]; }
 
+const BOX_EDGES = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+const IMG_CACHE = {};
+
+function drawCamWith3D(canvas, imgUrl, camName, fr, mode, show3D){
+  const render = (img) => {
+    const cw = canvas.width, ch = canvas.height;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.drawImage(img, 0, 0, cw, ch);
+    const sx = cw / (img.naturalWidth || 1600);
+    const sy = ch / (img.naturalHeight || 900);
+
+    if(show3D && fr.proj && fr.proj[camName]){
+      for(const [bIdx, flat] of fr.proj[camName]){
+        const b = fr.boxes[bIdx];
+        if(!b) continue;
+        const cls = b[0], tid = b[1];
+        const sel = (vSelTrack !== null && tid === vSelTrack);
+        const col = sel ? '#ffffff' : (mode === 'track' ? trackCol(tid) : (COLORS[cls] || '#38bdf8'));
+
+        const pts = [];
+        for(let i = 0; i < 8; i++) pts.push([flat[i*2] * sx, flat[i*2+1] * sy]);
+
+        // Translucent front face (0-1-2-3)
+        ctx.fillStyle = col;
+        ctx.globalAlpha = sel ? 0.32 : 0.16;
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        ctx.lineTo(pts[1][0], pts[1][1]);
+        ctx.lineTo(pts[2][0], pts[2][1]);
+        ctx.lineTo(pts[3][0], pts[3][1]);
+        ctx.closePath();
+        ctx.fill();
+
+        // 12 wireframe edges
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = sel ? 2.8 : 1.5;
+        ctx.beginPath();
+        for(const [a, c] of BOX_EDGES){
+          ctx.moveTo(pts[a][0], pts[a][1]);
+          ctx.lineTo(pts[c][0], pts[c][1]);
+        }
+        ctx.stroke();
+
+        // Label tag on top corner
+        let minY = 9999, topX = 0;
+        for(const [px, py] of pts){ if(py < minY){ minY = py; topX = px; } }
+        if(topX > 0 && topX < cw && minY > 0 && minY < ch){
+          const tag = `${cls}#${tid}`;
+          ctx.font = sel ? 'bold 12px Consolas' : 'bold 10px Consolas';
+          const tw = ctx.measureText(tag).width + 6;
+          ctx.fillStyle = 'rgba(7,11,20,0.78)';
+          ctx.fillRect(topX - 2, Math.max(0, minY - 14), tw, 14);
+          ctx.fillStyle = col;
+          ctx.fillText(tag, topX + 1, Math.max(11, minY - 3));
+        }
+      }
+    }
+    // Camera name badge
+    ctx.fillStyle = 'rgba(7,11,20,0.82)';
+    ctx.fillRect(6, 6, ctx.measureText(camName.replace('.jpg','')).width + 18, 20);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 11px Consolas';
+    ctx.fillText(camName.replace('.jpg',''), 12, 20);
+  };
+
+  if(IMG_CACHE[imgUrl] && IMG_CACHE[imgUrl].complete){
+    render(IMG_CACHE[imgUrl]);
+  } else {
+    const im = IMG_CACHE[imgUrl] || new Image();
+    im.onload = () => render(im);
+    im.src = imgUrl;
+    IMG_CACHE[imgUrl] = im;
+  }
+}
+
 function drawViewer(){
   if(!vData || !vData.frames) return;
   const fr = vData.frames[vIdx];
-  document.getElementById('vFrameText').textContent = `${fr.id} (${vIdx+1}/${vData.frames.length}) · ${fr.boxes.length} boxes`;
+  const mode = document.getElementById('vColor').value;
+  const show3D = document.getElementById('vProj3D').checked;
+  document.getElementById('vFrameText').textContent = `${fr.id} (${vIdx+1}/${vData.frames.length}) · ${fr.boxes.length} boxes · ${fr.cams.length} cam`;
+
   const cg = document.getElementById('camGrid');
-  cg.style.gridTemplateColumns = fr.cams.length > 1 ? '1fr 1fr 1fr' : '1fr';
-  cg.innerHTML = fr.cams.map(c => `<div><img class="cam-img" src="${vData.img_base_url}/${fr.id}/${c}" /><div class="muted" style="text-align:center; font-size:11px;">${c}</div></div>`).join('');
+  cg.style.gridTemplateColumns = fr.cams.length > 1 ? 'repeat(3, 1fr)' : '1fr';
+  const cw = fr.cams.length > 1 ? 480 : 960;
+  const ch = fr.cams.length > 1 ? 270 : 540;
+  if(cg.dataset.cams !== fr.cams.join(',')){
+    cg.dataset.cams = fr.cams.join(',');
+    cg.innerHTML = fr.cams.map((c, idx) => `<canvas id="camCv_${idx}" width="${cw}" height="${ch}" class="cam-img"></canvas>`).join('');
+  }
+  fr.cams.forEach((c, idx) => {
+    const cvCam = document.getElementById(`camCv_${idx}`);
+    if(cvCam) drawCamWith3D(cvCam, `${vData.img_base_url}/${fr.id}/${c}`, c, fr, mode, show3D);
+  });
 
   const cv = document.getElementById('bev'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
-  const mode = document.getElementById('vColor').value;
   ctx.clearRect(0,0,W,H);
   ctx.strokeStyle = 'rgba(56,189,248,0.14)';
   for(const r of [15,30,45,58]){ const px = (r/58)*(W/2-22); ctx.beginPath(); ctx.arc(W/2,H/2,px,0,Math.PI*2); ctx.stroke(); }
