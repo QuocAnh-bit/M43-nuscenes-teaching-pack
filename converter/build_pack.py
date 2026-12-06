@@ -427,6 +427,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Audit built student/teacher ZIP packs (TC-12) and export data_pack/MANIFEST.json (T19)",
     )
     parser.add_argument(
+        "--multi-cam",
+        action="store_true",
+        help="Export all 6 nuScenes cameras (T29/T30) instead of single CAM_FRONT",
+    )
+    parser.add_argument(
         "--verify",
         action="store_true",
         help="Explicitly run converter/verify_gt.py after build (now enabled by default unless --no-verify)",
@@ -442,10 +447,21 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv or sys.argv[1:])
     config = load_and_validate_config(args.config)
+    if args.multi_cam:
+        config["sensors"]["camera_channels"] = [
+            "CAM_FRONT",
+            "CAM_FRONT_LEFT",
+            "CAM_FRONT_RIGHT",
+            "CAM_BACK",
+            "CAM_BACK_LEFT",
+            "CAM_BACK_RIGHT",
+        ]
+    cams = config["sensors"].get("camera_channels", [config["sensors"].get("camera_channel", "CAM_FRONT")])
     print(
         f"[PASS TC-01] Loaded {args.config}: "
         f"{len(config['scenes'])} scenes, "
         f"{len(config['classes'])} classes, "
+        f"cams={len(cams)}, "
         f"min_lidar_pts={config['filtering']['min_lidar_pts']}"
     )
     if args.test_packaging:

@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>M43 — nuScenes-mini → 3D Annotation Teaching Pack | Demo Slides</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --card: #131b31;
+    --card2: #192340;
+    --border: #263459;
+    --text: #e6edf7;
+    --muted: #93a4c4;
+    --accent: #38bdf8;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --purple: #a78bfa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .deck {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+  .slide {
+    position: absolute;
+    inset: 0;
+    padding: 36px 56px 64px;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    gap: 18px;
+    animation: fadeIn 0.25s ease;
+  }
+  .slide.active { display: flex; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+  .tag {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.14);
+    color: var(--accent);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    width: fit-content;
+  }
+  h1 { font-size: 42px; line-height: 1.18; font-weight: 800; }
+  h2 { font-size: 30px; line-height: 1.25; font-weight: 750; color: #f8fafc; }
+  h3 { font-size: 18px; font-weight: 700; color: var(--accent); margin-bottom: 6px; }
+  p, li { font-size: 16px; line-height: 1.55; color: var(--text); }
+  .muted { color: var(--muted); }
+  .accent { color: var(--accent); }
+  .green { color: var(--green); font-weight: 700; }
+  .red { color: var(--red); font-weight: 700; }
+  .amber { color: var(--amber); font-weight: 700; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 20px;
+  }
+  .kpi-num { font-size: 34px; font-weight: 800; margin: 4px 0; }
+  ul { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--card);
+    border-radius: 12px;
+    overflow: hidden;
+    font-size: 15px;
+  }
+  th, td {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+  }
+  th { background: var(--card2); color: var(--accent); font-weight: 700; }
+  tr:last-child td { border-bottom: none; }
+
+  .img-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .img-box img {
+    width: 100%;
+    max-height: 280px;
+    object-fit: contain;
+    border-radius: 8px;
+    background: #060913;
+  }
+  .img-cap { font-size: 13px; color: var(--muted); text-align: center; }
+
+  .flow {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+  }
+  .flow-step {
+    background: linear-gradient(180deg, var(--card2), var(--card));
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--accent);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .badge-pass { background: rgba(52,211,153,0.16); color: var(--green); padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 13px; }
+  .badge-fail { background: rgba(248,113,113,0.16); color: var(--red); padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 13px; }
+  code {
+    background: rgba(56,189,248,0.12);
+    color: #bae6fd;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: Consolas, monospace;
+    font-size: 14px;
+  }
+
+  .bar {
+    height: 48px;
+    background: #080c18;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .bar-btns { display: flex; gap: 8px; align-items: center; }
+  .btn {
+    background: var(--card2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 14px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .progress { height: 3px; background: var(--border); width: 100%; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--green)); transition: width 0.25s; }
+</style>
+</head>
+<body>
+<div class="progress"><div class="progress-fill" id="pfill"></div></div>
+<div class="deck" id="deck">
+
+  <!-- SLIDE 1: TITLE -->
+  <section class="slide active">
+    <span class="tag">AI20K Build Phase · Cohort 5 · Đề tài M43</span>
+    <h1>nuScenes-mini → <span class="accent">3D Annotation Teaching Pack</span><br/>cho CVAT (Datumaro 3D 1.0)</h1>
+    <p class="muted" style="font-size:19px; max-width:900px;">
+      Hệ thống chuyển đổi dữ liệu LiDAR + Camera, đóng gói tách biệt Student / Teacher (0 lộ đáp án), tự động kiểm chứng GT fidelity &lt; 1% và chấm bài học viên tự động bằng 3D/BEV IoU.
+    </p>
+    <div class="grid4" style="margin-top:12px;">
+      <div class="card"><div class="muted">Tiến độ &amp; Kiểm thử</div><div class="kpi-num green">14/14 PASS</div><div class="muted">0 lỗi Blocker · 0 conflict</div></div>
+      <div class="card"><div class="muted">GT Fidelity (Pilot)</div><div class="kpi-num accent">0.00% / 0.51%</div><div class="muted">JSON / sau CVAT (&lt; 1%)</div></div>
+      <div class="card"><div class="muted">Tracking liên tục</div><div class="kpi-num" style="color:var(--purple)">170 tracks</div><div class="muted">72 + 98 CUBOID TRACK</div></div>
+      <div class="card"><div class="muted">Build 1 lệnh sạch</div><div class="kpi-num amber">12.7 giây</div><div class="muted">4 ZIP chính thức + SHA-256</div></div>
+    </div>
+    <div class="card" style="padding:12px 18px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; font-size:14px;">
+      <span><strong>TV1 Dương Quốc Anh</strong> (Lead &amp; Tích hợp)</span>
+      <span><strong>TV2 Trương Duy Anh</strong> (Dữ liệu &amp; Media)</span>
+      <span><strong>TV3 Nguyễn Bình Anh</strong> (Lõi 3D &amp; Converter)</span>
+      <span><strong>TV4 Hà Tiến Trịnh</strong> (QA &amp; Metrics)</span>
+      <span><strong>TV5 Lê Hoàng Đức</strong> (Tài liệu &amp; UX)</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 2: ARCHITECTURE -->
+  <section class="slide">
+    <span class="tag">Kiến trúc &amp; Quy trình 4 bước</span>
+    <h2>Pipeline End-to-End chạy bằng 1 lệnh duy nhất</h2>
+    <div class="flow">
+      <div class="flow-step">
+        <h3>1. Media &amp; LiDAR (TV2)</h3>
+        <p><code>lidar_media.py</code></p>
+        <ul>
+          <li>Đọc <code>.pcd.bin</code> (5 kênh) → <code>.pcd</code> PCL binary (4 kênh <code>x,y,z,intensity</code>)</li>
+          <li>Đồng bộ 1-1 ảnh <code>CAM_FRONT</code> (hoặc <strong>6 góc cam</strong> <code>--multi-cam</code>)</li>
+          <li>Nén JPEG giữ 1600×900, 0 orphan</li>
+        </ul>
+      </div>
+      <div class="flow-step" style="border-top-color:var(--purple)">
+        <h3>2. Lõi 3D &amp; GT (TV3)</h3>
+        <p><code>convert_annotations.py</code></p>
+        <ul>
+          <li>Biến đổi <code>Global → Ego → LIDAR_TOP</code></li>
+          <li>Xuất đủ 3 góc Euler <code>[rx, ry, rz]</code> chuẩn <code>Rx·Ry·Rz</code></li>
+          <li>Lọc <code>≥ 5</code> điểm, <code>≤ 60 m</code>, ánh xạ <code>attributes.track_id</code></li>
+        </ul>
+      </div>
+      <div class="flow-step" style="border-top-color:var(--green)">
+        <h3>3. Đóng gói tách biệt (TV1)</h3>
+        <p><code>build_pack.py</code></p>
+        <ul>
+          <li><strong>Student ZIP:</strong> CVAT Upload (<code>0</code> file GT — kiểm chứng <code>TC-12</code>)</li>
+          <li><strong>Teacher ZIP:</strong> Datumaro 3D 1.0 đầy đủ đáp án</li>
+          <li>Xuất <code>build_summary.json</code> &amp; <code>MANIFEST.json</code> (SHA-256)</li>
+        </ul>
+      </div>
+      <div class="flow-step" style="border-top-color:var(--amber)">
+        <h3>4. QA &amp; Chấm bài (TV4)</h3>
+        <p><code>verify_gt.py</code> &amp; <code>grade_student.py</code></p>
+        <ul>
+          <li>Tự động chạy <code>verify_gt.py</code> sau build (exit 1 nếu sai số ≥ 1%)</li>
+          <li>Import CVAT 2.81.0 + Visual QC</li>
+          <li>Chấm bài học viên 3D/BEV IoU, Yaw, ID switches</li>
+        </ul>
+      </div>
+    </div>
+    <div class="card" style="font-size:15px;">
+      <strong>Lệnh tái lập toàn bộ từ đầu:</strong> <code>python converter/build_pack.py</code> &nbsp;|&nbsp;
+      <strong>Kiểm chứng bàn giao:</strong> <code>python converter/build_pack.py --audit-packs</code> &nbsp;|&nbsp;
+      <strong>Bật 6 camera:</strong> <code>python converter/build_pack.py --multi-cam</code>
+    </div>
+  </section>
+
+  <!-- SLIDE 3: DATASET & CLASSES -->
+  <section class="slide">
+    <span class="tag">Dữ liệu &amp; Chuẩn hóa</span>
+    <h2>Tuyển chọn 2 Scenes tiêu biểu &amp; Gom 23 → 6 Class chuẩn</h2>
+    <div class="grid2">
+      <div class="card">
+        <h3>2 Scenes giảng dạy từ nuScenes-mini</h3>
+        <table>
+          <thead><tr><th>Scene</th><th>Độ khó</th><th>Frames</th><th>Box GT</th><th>Tracks</th></tr></thead>
+          <tbody>
+            <tr><td><code>scene_01_easy</code> (scene-0061)</td><td><span class="badge-pass">Easy</span></td><td>39</td><td>687</td><td>72</td></tr>
+            <tr><td><code>scene_02_hard</code> (scene-0103)</td><td><span class="badge-fail">Hard</span></td><td>40</td><td>956</td><td>98</td></tr>
+            <tr><td><strong>Tổng cộng</strong></td><td>—</td><td><strong>79</strong></td><td><strong>1.643</strong></td><td><strong>170</strong></td></tr>
+          </tbody>
+        </table>
+        <ul style="margin-top:12px;">
+          <li><strong>Scene 1:</strong> Ban ngày, đường thẳng, đủ 6/6 class — học viên làm quen vẽ 3D cuboid &amp; chỉnh Yaw.</li>
+          <li><strong>Scene 2:</strong> Giao lộ đông đúc, che khuất nhiều — luyện giữ <code>track_id</code> &amp; bật <code>Outside</code> (phím <code>O</code>).</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Chuẩn hóa Class &amp; Bộ lọc chất lượng (<code>config.yaml</code>)</h3>
+        <ul>
+          <li><strong>6 class chuẩn (0-based <code>label_id</code>):</strong> <code>car</code>, <code>truck</code>, <code>bus</code>, <code>pedestrian</code>, <code>motorcycle</code>, <code>bicycle</code>.</li>
+          <li>Gộp hợp lý: <code>ambulance/police → car</code>; <code>construction/trailer → truck</code>; <code>adult/child/worker/stroller/wheelchair → pedestrian</code>.</li>
+          <li>Loại bỏ nhóm tĩnh gây nhiễu bài tập (<code>barrier</code>, <code>trafficcone</code>, <code>debris</code>).</li>
+          <li><strong>Bộ lọc:</strong> <code>min_lidar_pts = 5</code>, <code>max_distance_m = 60.0 m</code> → loại sạch box rỗng ở quá xa.</li>
+          <li><strong>Chống lộ đáp án (<code>TC-12</code>):</strong> <code>student.zip</code> kiểm tra tự động 0 file <code>annotations/</code> &amp; <code>*.json</code>.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 4: BASELINE BUGS -> PILOT FIXES -->
+  <section class="slide">
+    <span class="tag">Bước ngoặt kỹ thuật: Baseline → Pilot</span>
+    <h2>Phát hiện &amp; xử lý triệt để 2 lỗi gốc ở Baseline (<code>BUG-05</code> &amp; <code>BUG-06</code>)</h2>
+    <div class="grid2">
+      <div class="img-box">
+        <img src="../qa/t11_baseline/BUG_track_id_mat_scene02_f20_cuboid_shape.jpg" alt="Baseline BUG-05" />
+        <div class="img-cap"><span class="badge-fail">Baseline (T11) — BUG-05</span> Đặt <code>track_id</code> trong <code>group</code> → CVAT bỏ qua, 100% box biến thành <code>CUBOID SHAPE</code> (<strong>0 track</strong>)</div>
+      </div>
+      <div class="img-box">
+        <img src="../qa/t11_baseline/FIX_track_id_attr_scene02_98_tracks.jpg" alt="Pilot FIX BUG-05" />
+        <div class="img-cap"><span class="badge-pass">Pilot (T14/T18) — ĐÃ FIX</span> Chuyển sang <code>attributes.track_id</code> + <code>keyframe=true</code> → CVAT dựng đủ <strong>98 CUBOID TRACK</strong></div>
+      </div>
+    </div>
+    <div class="card" style="font-size:15px;">
+      <strong><code>BUG-06</code> (Sai số điểm <code>2.59%</code> → <code>0.00%</code>):</strong> Bản Baseline chỉ xuất <code>[0, 0, yaw]</code> bỏ mất góc nghiêng <code>pitch/roll</code> (tới 5.8°). Ở <code>T13</code>, TV3 giải tích chính xác quy ước Euler <code>R = Rx(rx)·Ry(ry)·Rz(rz)</code> của CVAT (sai số toán học <code>&lt; 5e-14</code>), kéo sai số điểm LiDAR từ <span class="red">2.59% (FAIL)</span> xuống <span class="green">0.00% JSON / 0.51% sau CVAT (PASS)</span>.
+    </div>
+  </section>
+
+  <!-- SLIDE 5: KPI TABLE -->
+  <section class="slide">
+    <span class="tag">Đo lường định lượng (Checkpoint GĐ2 → GĐ3)</span>
+    <h2>Bảng so sánh KPI: Baseline (<code>T11</code>) → Pilot (<code>T18</code> / <code>T19</code>)</h2>
+    <table>
+      <thead>
+        <tr><th>Chỉ số KPI</th><th>Mục tiêu Pilot</th><th>Baseline (T11)</th><th>Pilot Chính thức (T18 / T19)</th><th>Kết quả</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Import <code>student/</code></strong></td>
+          <td>100% frame + ảnh, 0 lộ GT</td>
+          <td>100% (79 frame)</td>
+          <td><strong>100%</strong> — 79/79 frame + 79 ảnh <code>CAM_FRONT</code>, <strong>0 lộ GT</strong></td>
+          <td><span class="badge-pass">ĐẠT</span></td>
+        </tr>
+        <tr>
+          <td><strong>Import <code>teacher/</code></strong></td>
+          <td>100%, 0 lỗi schema</td>
+          <td>100%, 0 track</td>
+          <td><strong>100%</strong> — import nguyên ZIP Datumaro 3D 1.0, <strong>1.643/1.643 box</strong></td>
+          <td><span class="badge-pass">ĐẠT</span></td>
+        </tr>
+        <tr>
+          <td><strong>GT Fidelity (định lượng)</strong></td>
+          <td>Sai số số điểm <code>&lt; 1%</code></td>
+          <td><span class="red">2.59% (Chưa đạt)</span></td>
+          <td><span class="green">0.00%</span> (JSON) / <span class="green">0.51%</span> (sau CVAT); tâm ≤ 0.83 cm, góc ≤ 0.48°</td>
+          <td><span class="badge-pass">ĐẠT</span></td>
+        </tr>
+        <tr>
+          <td><strong>Duy trì <code>track_id</code></strong></td>
+          <td>100% giữ ID xuyên frame</td>
+          <td><span class="red">0 track (Chưa đạt)</span></td>
+          <td><span class="green">72 + 98 tracks</span> (0 gộp/tách instance), đủ 3 góc <code>rx/ry/rz</code></td>
+          <td><span class="badge-pass">ĐẠT</span></td>
+        </tr>
+        <tr>
+          <td><strong>Đồng bộ &amp; Tái lập</strong></td>
+          <td>1 lệnh chạy sạch, 0 orphan</td>
+          <td>Chưa tối ưu</td>
+          <td><code>max_ts_delta ≤ 40.14 ms</code>, 4 ZIP ~20 MB, build sạch <strong>12.7s</strong></td>
+          <td><span class="badge-pass">ĐẠT</span></td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="muted" style="font-size:14px;">* Lưu ý kỹ thuật phát hiện tại T18: CVAT 2.81.0 làm tròn tọa độ/góc 2 chữ số thập phân khi import (<code>BUG-07</code>), nên box người đi bộ ít điểm (<code>&lt; 20</code> điểm) cần chấm bằng dung sai tuyệt đối <code>±2</code> điểm hoặc dùng 3D/BEV IoU.</p>
+  </section>
+
+  <!-- SLIDE 6: VISUAL QC PILOT -->
+  <section class="slide">
+    <span class="tag">Bằng chứng Visual QC trên CVAT 2.81.0 (T18)</span>
+    <h2>Box 3D ôm khít Point Cloud, khớp ảnh 2D &amp; giữ Track xuyên suốt</h2>
+    <div class="grid3">
+      <div class="img-box">
+        <img src="../qa/t18_pilot/QC_scene01_f00_truck_track4_om_khit.jpg" alt="Scene 1 frame 0" />
+        <div class="img-cap"><strong>Scene 1 — Frame 0:</strong> Xe tải <code>truck#4</code> ôm khít 3 góc nhìn Top/Side/Front &amp; khớp <code>CAM_FRONT</code></div>
+      </div>
+      <div class="img-box">
+        <img src="../qa/t18_pilot/QC_scene01_f15_truck_track4_giu_track.jpg" alt="Scene 1 frame 15" />
+        <div class="img-cap"><strong>Scene 1 — Frame 15:</strong> Sau 15 frame di chuyển, xe tải vẫn giữ nguyên <strong><code>track 4</code></strong></div>
+      </div>
+      <div class="img-box">
+        <img src="../qa/t18_pilot/QC_scene02_f20_98_cuboid_track_cam_front.jpg" alt="Scene 2 frame 20" />
+        <div class="img-cap"><strong>Scene 2 — Frame 20:</strong> Giao lộ đông đúc hiển thị đủ <strong>98 CUBOID TRACK</strong> + ảnh liên kết</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 7: EXTENSIONS -->
+  <section class="slide">
+    <span class="tag">Giá trị gia tăng — 3 Tính năng Mở rộng (T29–T32)</span>
+    <h2>Từ gói dữ liệu → Hệ thống Giảng dạy, Review &amp; Chấm điểm khép kín</h2>
+    <div class="grid2">
+      <div class="img-box">
+        <img src="../qa/t31_bug15_retest/QC_scene_01_easy_frame_000000_projection.jpg" alt="Preview QA Scene 1" />
+        <div class="img-cap"><strong><code>T31 preview_qa.py</code> (TV3):</strong> Chiếu 3D box lên <code>CAM_FRONT</code> (sai số <code>0.033 px</code>) + BEV, xuất PNG/GIF/MP4 demo</div>
+      </div>
+      <div class="img-box">
+        <img src="../qa/t31_bug15_retest/QC_scene_02_hard_frame_000023_projection.jpg" alt="Preview QA Scene 2" />
+        <div class="img-cap"><strong><code>T31</code> Scene 2 Hard:</strong> Đã qua QA độc lập đối chiếu <code>nuscenes-devkit</code> (khớp 6.789 cặp đỉnh)</div>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h3><code>T32 grade_student.py</code> — Chấm bài tự động (TV4)</h3>
+        <p>Đọc trực tiếp ZIP export Datumaro 3D từ CVAT, tính <strong>3D/BEV IoU</strong>, <strong>P/R/F1 theo class</strong>, sai góc Yaw (lệch 90°/ngược 180°), <strong>ID switches (CLEAR-MOT)</strong>, tự quy điểm Scene 1 về thang 100 &amp; xuất <code>grading_report.md</code>. <strong>22/22 test PASS</strong> (chỉ dùng <code>numpy</code>).</p>
+      </div>
+      <div class="card">
+        <h3><code>T29–T30</code> — Multi-Camera 6 góc nhìn (TV2 + TV1)</h3>
+        <p>Hỗ trợ xuất cả <strong>6 camera nuScenes</strong> (<code>CAM_FRONT</code>, <code>FRONT_LEFT/RIGHT</code>, <code>BACK</code>, <code>BACK_LEFT/RIGHT</code>) chỉ với 1 cờ <code>--multi-cam</code>, mặc định giữ 1-cam <code>CAM_FRONT</code> (~20 MB/ZIP) để import CVAT nhanh nhất.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 8: DOCS & UX -->
+  <section class="slide">
+    <span class="tag">Tài liệu giảng dạy &amp; Kiểm thử UX (GĐ4)</span>
+    <h2>Trọn bộ <code>instructions/</code> — Sẵn sàng cho học viên &amp; giảng viên</h2>
+    <div class="grid3">
+      <div class="card">
+        <h3><code>student_guide.md</code></h3>
+        <ul>
+          <li>Hướng dẫn từng bước kèm <strong>7 ảnh chụp CVAT thật</strong>.</li>
+          <li>File <code>instructions/data/label.json</code> dán vào <code>Raw</code> tạo 6 nhãn trong 5 giây.</li>
+          <li>Quy tắc vẽ cuboid, chỉnh Yaw, xử lý che khuất &amp; bật <strong>Outside (phím O)</strong> cho track ngắt.</li>
+          <li>Hướng dẫn nộp bài chuẩn <code>Datumaro 3D 1.0</code>.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><code>teacher_guide.md</code></h3>
+        <ul>
+          <li>Quy trình chuẩn: tạo task bằng <code>*_student.zip</code> → Upload annotations từ <code>*_teacher.zip</code>.</li>
+          <li>Bảng rubric chấm điểm 6 tiêu chí + quy đổi Scene 1 (85% → 100%).</li>
+          <li>Kết hợp đối chiếu song song CVAT &amp; chạy lệnh chấm tự động <code>grade_student.py</code>.</li>
+          <li>Ghi chú dung sai <code>±2</code> điểm cho box <code>&lt; 20</code> điểm.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>QA &amp; Tái lập (<code>T23</code>, <code>T25</code>)</h3>
+        <ul>
+          <li>14/14 Test Case lõi <strong>PASS (100%)</strong>.</li>
+          <li>Rà soát chéo toàn bộ tài liệu vs 4 ZIP chính thức (4/4 SHA-256 khớp).</li>
+          <li>Kiểm chứng tải lại từ Drive, giải nén &amp; check 0 GT leak thành công 100%.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 9: LIVE DEMO & Q&A -->
+  <section class="slide">
+    <span class="tag">Kịch bản Demo 10 phút &amp; Phân công Q&amp;A (T28)</span>
+    <h2>Lộ trình trình bày trước Hội đồng / Mentor</h2>
+    <table>
+      <thead><tr><th>Thời lượng</th><th>Nội dung Demo</th><th>Phụ trách</th><th>Chủ đề Q&amp;A kỹ thuật</th></tr></thead>
+      <tbody>
+        <tr><td><strong>0:00 – 2:00</strong></td><td>Giới thiệu bài toán M43, kiến trúc 4 bước &amp; quy trình quản trị Git/Sheet (0 conflict)</td><td><strong>TV1</strong> (Quốc Anh)</td><td>Config, đóng gói tách Student/Teacher, chống lộ GT</td></tr>
+        <tr><td><strong>2:00 – 4:00</strong></td><td>Chạy trực tiếp 1 lệnh <code>build_pack.py</code> + demo tính năng <code>--multi-cam</code> 6 góc</td><td><strong>TV2</strong> (Duy Anh)</td><td>Convert <code>.pcd.bin → .pcd</code>, đồng bộ timestamp, nén JPEG</td></tr>
+        <tr><td><strong>4:00 – 6:00</strong></td><td>Trình chiếu GIF/MP4 <code>preview_qa.py</code> &amp; giải thích fix <code>BUG-05</code>, <code>BUG-06</code>, <code>BUG-15</code></td><td><strong>TV3</strong> (Bình Anh)</td><td>Biến đổi Global→Ego→LiDAR, Euler <code>Rx·Ry·Rz</code>, phép chiếu 3D→2D</td></tr>
+        <tr><td><strong>6:00 – 8:00</strong></td><td>Demo CVAT 2.81.0 (Student vs Teacher) &amp; chạy <code>grade_student.py</code> xuất bảng điểm</td><td><strong>TV4</strong> (Tiến Trịnh)</td><td>GT fidelity <code>&lt; 1%</code>, CVAT rounding <code>BUG-07</code>, 3D/BEV IoU &amp; MOTA</td></tr>
+        <tr><td><strong>8:00 – 10:00</strong></td><td>Trình bày trải nghiệm học viên <code>student_guide.md</code>, bảng KPI &amp; tổng kết bàn giao</td><td><strong>TV5</strong> (Hoàng Đức)</td><td>UX thực hành CVAT, quy tắc <code>Outside</code>, rubric giảng dạy</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- SLIDE 10: HANDOVER -->
+  <section class="slide">
+    <span class="tag">Bàn giao chính thức · Hạn nộp 13/12/2026</span>
+    <h2>Tổng kết &amp; Liên kết Sản phẩm M43</h2>
+    <div class="grid2">
+      <div class="card">
+        <h3>Liên kết chính thức</h3>
+        <ul>
+          <li><strong>GitHub Repo:</strong> <code>github.com/QuocAnh-bit/M43-nuscenes-teaching-pack</code></li>
+          <li><strong>Drive 4 ZIP Chính thức (T19):</strong> Thư mục <code>M43-T19-Official-Teaching-Pack</code> (đủ 4 ZIP + <code>MANIFEST.json</code> SHA-256)</li>
+          <li><strong>Drive Demo 3D+BEV (T31):</strong> Thư mục <code>M43-T31-Preview-QA</code> (PNG/GIF/MP4 2 scenes)</li>
+          <li><strong>Google Sheet Quản trị:</strong> 10 tab phân công, QA bug log, test cases &amp; KPI</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Điểm nhấn hoàn thiện</h3>
+        <ul>
+          <li><span class="green">100% KPI Pilot đạt chuẩn</span> (Import 100%, sai số <code>0.51% &lt; 1%</code>, 170 tracks liên tục).</li>
+          <li><span class="green">1 lệnh duy nhất</span> dựng toàn bộ gói + kiểm chứng tự động trong <strong>12.7 giây</strong>.</li>
+          <li><span class="green">Khép kín dạy &amp; chấm:</span> Đủ gói Student/Teacher, tài liệu 9 ảnh thật, <code>preview_qa.py</code>, <code>grade_student.py</code> và hỗ trợ 6 góc camera.</li>
+        </ul>
+      </div>
+    </div>
+    <p style="text-align:center; font-size:22px; font-weight:700; color:var(--accent); margin-top:8px;">
+      Cảm ơn Mentor &amp; Hội đồng đã lắng nghe — Sẵn sàng Demo &amp; Q&amp;A!
+    </p>
+  </section>
+
+</div>
+<div class="bar">
+  <div><strong>M43</strong> — nuScenes-mini → 3D Annotation Teaching Pack</div>
+  <div class="bar-btns">
+    <button class="btn" onclick="go(-1)">← Trước</button>
+    <span id="counter" style="min-width:64px; text-align:center;">1 / 10</span>
+    <button class="btn" onclick="go(1)">Tiếp →</button>
+    <button class="btn" onclick="toggleFS()">⛶ Toàn màn hình</button>
+  </div>
+</div>
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  let idx = 0;
+  function render() {
+    slides.forEach((s, i) => s.classList.toggle('active', i === idx));
+    document.getElementById('counter').textContent = `${idx + 1} / ${slides.length}`;
+    document.getElementById('pfill').style.width = `${((idx + 1) / slides.length) * 100}%`;
+  }
+  function go(d) { idx = Math.max(0, Math.min(slides.length - 1, idx + d)); render(); }
+  function toggleFS() {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+    else document.exitFullscreen();
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') go(1);
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(-1);
+    if (e.key === 'Home') { idx = 0; render(); }
+    if (e.key === 'End') { idx = slides.length - 1; render(); }
+  });
+  render();
+</script>
+</body>
+</html>

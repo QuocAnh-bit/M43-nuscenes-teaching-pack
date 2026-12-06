@@ -156,33 +156,58 @@ def optimize_camera_image(
     return {"raw_bytes": raw_bytes, "out_bytes": raw_bytes}
 
 
+ALL_NUSCENES_CAMERAS = (
+    "CAM_FRONT",
+    "CAM_FRONT_LEFT",
+    "CAM_FRONT_RIGHT",
+    "CAM_BACK",
+    "CAM_BACK_LEFT",
+    "CAM_BACK_RIGHT",
+)
+
+
+def get_camera_channels(sensors_cfg: dict[str, Any]) -> list[str]:
+    """Return ordered list of camera channels to export (T29: supports 1-cam or 6-cam)."""
+    channels = sensors_cfg.get("camera_channels")
+    if isinstance(channels, (list, tuple)) and len(channels) > 0:
+        return [str(c) for c in channels]
+    return [str(sensors_cfg.get("camera_channel", "CAM_FRONT"))]
+
+
 def verify_scene_media_sync(out_dir: Path, frames: list[dict[str, Any]]) -> dict[str, Any]:
-    """Verify 100% 1-1 sync between exported `.pcd` and `image_0.jpg` with zero orphan files (T16)."""
+    """Verify 100% 1-to-N sync between exported `.pcd` and camera `.jpg` files with zero orphans (T16/T29)."""
     out_dir = Path(out_dir)
     pcd_dir = out_dir / "point_clouds" / "default"
     img_root = out_dir / "related_images" / "default"
 
     expected_names = [f["frame_name"] for f in frames]
     pcd_files = sorted(pcd_dir.glob("*.pcd")) if pcd_dir.exists() else []
-    img_files = sorted(img_root.glob("*/image_0.jpg")) if img_root.exists() else []
+    img_files = sorted(p for p in img_root.glob("*/*") if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png"}) if img_root.exists() else []
 
     pcd_names = [p.stem for p in pcd_files]
-    img_names = [p.parent.name for p in img_files]
+    img_frame_dirs = sorted({p.parent.name for p in img_files})
 
     if not expected_names:
         raise AssertionError(f"No frames exported in {out_dir}")
     if pcd_names != expected_names:
         raise AssertionError(f"PCD file list mismatch in {pcd_dir}: {len(pcd_names)} vs {len(expected_names)}")
-    if img_names != expected_names:
-        raise AssertionError(f"Image file list mismatch in {img_root}: {len(img_names)} vs {len(expected_names)}")
+    if img_frame_dirs != expected_names:
+        raise AssertionError(f"Image frame list mismatch in {img_root}: {len(img_frame_dirs)} vs {len(expected_names)}")
+
+    cams_per_frame = len(frames[0].get("camera_channels", ["CAM_FRONT"]))
+    expected_img_total = len(expected_names) * cams_per_frame
+    if len(img_files) != expected_img_total:
+        raise AssertionError(
+            f"Image count mismatch in {img_root}: {len(img_files)} != {expected_img_total} ({cams_per_frame} cams/frame)"
+        )
 
     # Ensure zero orphan files inside point_clouds/ or related_images/
     all_pcd_entries = [p for p in (out_dir / "point_clouds").rglob("*") if p.is_file()]
     all_img_entries = [p for p in (out_dir / "related_images").rglob("*") if p.is_file()]
     if len(all_pcd_entries) != len(expected_names):
         raise AssertionError(f"Orphan files detected in point_clouds/: {len(all_pcd_entries)} != {len(expected_names)}")
-    if len(all_img_entries) != len(expected_names):
-        raise AssertionError(f"Orphan files detected in related_images/: {len(all_img_entries)} != {len(expected_names)}")
+    if len(all_img_entries) != expected_img_total:
+        raise AssertionError(f"Orphan files detected in related_images/: {len(all_img_entries)} != {expected_img_total}")
 
     for p in pcd_files + img_files:
         if p.stat().st_size <= 0:
@@ -195,6 +220,7 @@ def verify_scene_media_sync(out_dir: Path, frames: list[dict[str, Any]]) -> dict
 
     return {
         "frames": len(frames),
+        "cams_per_frame": cams_per_frame,
         "pcd_count": len(pcd_files),
         "img_count": len(img_files),
         "max_lidar_cam_delta_ms": round(max_delta_ms, 2),
@@ -235,7 +261,8 @@ def export_scene_media(
 
     sensors_cfg = config["sensors"]
     lidar_channel = sensors_cfg.get("lidar_channel", "LIDAR_TOP")
-    camera_channel = sensors_cfg.get("camera_channel", "CAM_FRONT")
+    camera_channels = get_camera_channels(sensors_cfg)
+    primary_cam = camera_channels[0]
     frame_template = sensors_cfg.get("frame_name_template", "frame_{index:06d}")
     jpeg_quality = sensors_cfg.get("jpeg_quality", DEFAULT_JPEG_QUALITY)
 
@@ -264,10 +291,7 @@ def export_scene_media(
 
         sample = nusc.get("sample", sample_token)
         lidar_token = sample["data"][lidar_channel]
-        camera_token = sample["data"][camera_channel]
-
         lidar_sd = nusc.get("sample_data", lidar_token)
-        camera_sd = nusc.get("sample_data", camera_token)
 
         frame_name = frame_template.format(index=idx)
 
@@ -276,13 +300,27 @@ def export_scene_media(
         dst_pcd_path = pcd_dir / f"{frame_name}.pcd"
         pcd_stats = convert_pcd_bin_to_pcd(src_lidar_path, dst_pcd_path)
 
-        # T08 + T16: Extract & optimize synced CAM_FRONT image from the exact same keyframe sample
-        src_cam_path = dataroot / camera_sd["filename"]
+        # T08 + T16 + T29: Extract & optimize 1 or N synced camera images from the exact same keyframe sample
         dst_cam_dir = img_root / frame_name
-        dst_cam_path = dst_cam_dir / "image_0.jpg"
-        img_stats = optimize_camera_image(src_cam_path, dst_cam_path, jpeg_quality=jpeg_quality)
+        image_relpaths: list[str] = []
+        raw_img_total = 0
+        opt_img_total = 0
+        max_delta_ms = 0.0
+        primary_cam_token = sample["data"][primary_cam]
 
-        delta_ms = abs(int(lidar_sd["timestamp"]) - int(camera_sd["timestamp"])) / 1000.0
+        for cam_ch in camera_channels:
+            cam_token = sample["data"][cam_ch]
+            cam_sd = nusc.get("sample_data", cam_token)
+            src_cam_path = dataroot / cam_sd["filename"]
+            out_name = "image_0.jpg" if len(camera_channels) == 1 else f"{cam_ch}.jpg"
+            dst_cam_path = dst_cam_dir / out_name
+            img_stats = optimize_camera_image(src_cam_path, dst_cam_path, jpeg_quality=jpeg_quality)
+            raw_img_total += img_stats["raw_bytes"]
+            opt_img_total += img_stats["out_bytes"]
+            delta_ms = abs(int(lidar_sd["timestamp"]) - int(cam_sd["timestamp"])) / 1000.0
+            if delta_ms > max_delta_ms:
+                max_delta_ms = delta_ms
+            image_relpaths.append(dst_cam_path.relative_to(out_dir).as_posix())
 
         frames.append(
             {
@@ -290,14 +328,16 @@ def export_scene_media(
                 "frame_name": frame_name,
                 "sample_token": sample_token,
                 "lidar_token": lidar_token,
-                "camera_token": camera_token,
+                "camera_token": primary_cam_token,
+                "camera_channels": list(camera_channels),
                 "timestamp": int(sample["timestamp"]),
-                "lidar_cam_delta_ms": round(delta_ms, 2),
+                "lidar_cam_delta_ms": round(max_delta_ms, 2),
                 "pcd_relpath": dst_pcd_path.relative_to(out_dir).as_posix(),
-                "image_relpath": dst_cam_path.relative_to(out_dir).as_posix(),
+                "image_relpath": image_relpaths[0],
+                "image_relpaths": image_relpaths,
                 "num_points": pcd_stats["valid_points"],
-                "raw_image_bytes": img_stats["raw_bytes"],
-                "opt_image_bytes": img_stats["out_bytes"],
+                "raw_image_bytes": raw_img_total,
+                "opt_image_bytes": opt_img_total,
             }
         )
 

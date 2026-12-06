@@ -10,6 +10,7 @@ Bộ công cụ & gói dữ liệu giảng dạy gán nhãn **3D Cuboid trên d�
   - Hướng dẫn học viên (vẽ 3D cuboid & giữ `track_id`): [instructions/student_guide.md](instructions/student_guide.md)
   - Hướng dẫn giảng viên (import đáp án & chấm bài): [instructions/teacher_guide.md](instructions/teacher_guide.md)
   - Quy cách bàn giao gói dữ liệu: [data_pack/README.md](data_pack/README.md)
+  - Slide demo báo cáo Baseline → Pilot (`T27`): [docs/M43_Demo_Slides.html](docs/M43_Demo_Slides.html) *(mở trực tiếp bằng trình duyệt)*
 
 ## 2. Chạy lại toàn bộ pipeline bằng 1 lệnh duy nhất (`TC-14`)
 
