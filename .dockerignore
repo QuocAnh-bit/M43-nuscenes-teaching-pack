@@ -1,0 +1,10 @@
+.git
+.gitignore
+data/
+data_pack/
+docs/*.mp4
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/

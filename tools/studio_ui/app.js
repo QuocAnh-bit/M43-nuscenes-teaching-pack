@@ -1,0 +1,866 @@
+/* M43 Studio v2 Frontend — Clean Modular App */
+const COLORS = {
+  car: '#38bdf8', truck: '#fbbf24', bus: '#34d399',
+  pedestrian: '#c084fc', motorcycle: '#fb7185', bicycle: '#a3e635'
+};
+const BOX_EDGES = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+const IMG_CACHE = {};
+
+let ALL_PACKS = [];
+let ALL_ADAPTERS = [];
+let ACTIVE_PACK_ID = 'default';
+let ACTIVE_ADAPTER = 'nuscenes';
+
+let vData = null, vIdx = 0, vPlaying = false, vTimer = null, vSelTrack = null, vRendered = [];
+let ACTIVE_DIFF = null; // { id, pack_id, scene_id, title, ref_label, cmp_label, frames }
+
+function trackCol(t){ return `hsl(${(Math.abs(t)*53)%360}, 85%, 62%)`; }
+function pct(v){ return (v === null || v === undefined) ? '—' : `${(v * 100).toFixed(1)}%`; }
+
+function setBtnLoading(btn, loading, text){
+  if(!btn) return;
+  if(loading){
+    if(!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner"></span>${text}`;
+  } else {
+    btn.disabled = false;
+    if(btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+  }
+}
+
+/* --- SIDEBAR NAVIGATION --- */
+function openTab(tabId){
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === tabId));
+  if(tabId === 't-viewer' && !vData) loadScene();
+}
+document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => openTab(b.dataset.tab)));
+
+function switchGradeSub(mode){
+  document.getElementById('stSingle').classList.toggle('active', mode === 'single');
+  document.getElementById('stBatch').classList.toggle('active', mode === 'batch');
+  document.getElementById('gradeSinglePane').style.display = mode === 'single' ? 'grid' : 'none';
+  document.getElementById('gradeBatchPane').style.display = mode === 'batch' ? 'block' : 'none';
+}
+
+/* --- STATUS, ADAPTERS & PACKS --- */
+function getActivePack(){
+  return ALL_PACKS.find(p => p.id === ACTIVE_PACK_ID) || ALL_PACKS[0];
+}
+
+function renderAdapters(){
+  const wrap = document.getElementById('adapterGrid');
+  wrap.innerHTML = ALL_ADAPTERS.map(a => `
+    <div class="adapter-card ${a.id === ACTIVE_ADAPTER ? 'active' : ''}" onclick="selectAdapter('${a.id}')">
+      <div class="a-title">${a.id === 'nuscenes' ? '🚗' : (a.id === 'kitti' ? '🛣️' : '📡')} ${a.name}</div>
+      <div class="a-desc">${a.description}</div>
+    </div>
+  `).join('');
+  const cur = ALL_ADAPTERS.find(a => a.id === ACTIVE_ADAPTER);
+  if(cur){
+    document.getElementById('dsPath').value = cur.default_path;
+    document.getElementById('dsVer').style.display = (ACTIVE_ADAPTER === 'nuscenes') ? 'inline-block' : 'none';
+    document.getElementById('wrapMultiCam').style.display = (ACTIVE_ADAPTER === 'nuscenes') ? 'inline-flex' : 'none';
+  }
+}
+
+function selectAdapter(id){
+  ACTIVE_ADAPTER = id;
+  renderAdapters();
+  document.getElementById('sceneScanWrap').innerHTML = '<div class="muted" style="padding:12px;">Bấm <strong>🔍 Quét dữ liệu</strong> để nạp danh sách scene từ nguồn này.</div>';
+}
+
+function populatePackSelectors(){
+  const sel = document.getElementById('activePackSelect');
+  sel.innerHTML = ALL_PACKS.map(p => `<option value="${p.id}" ${p.id===ACTIVE_PACK_ID?'selected':''}>${p.label} (${p.student_zips.length} đề)</option>`).join('');
+  document.getElementById('packCount').textContent = ALL_PACKS.length;
+
+  document.getElementById('allPacksWrap').innerHTML = `<table>
+    <thead><tr><th>Tên Bộ Đề</th><th>Thư mục</th><th>Gói ZIP</th><th></th></tr></thead>
+    <tbody>${ALL_PACKS.map(p => `<tr style="${p.id===ACTIVE_PACK_ID?'background:rgba(56,189,248,0.1);':''}">
+      <td><strong>${p.label}</strong></td>
+      <td><code>${p.rel_root}</code></td>
+      <td>${p.student_zips.length} stu / ${p.teacher_zips.length} tea</td>
+      <td><button class="btn sm ${p.id===ACTIVE_PACK_ID?'primary':''}" onclick="selectPack('${p.id}')">${p.id===ACTIVE_PACK_ID?'✔ Đang chọn':'Chọn'}</button></td>
+    </tr>`).join('')}</tbody></table>`;
+
+  renderActivePackDetails();
+}
+
+function selectPack(pid){
+  ACTIVE_PACK_ID = pid;
+  document.getElementById('activePackSelect').value = pid;
+  populatePackSelectors();
+  if(document.getElementById('t-viewer').classList.contains('active')) loadScene();
+}
+function onPackChange(){ selectPack(document.getElementById('activePackSelect').value); }
+
+function renderActivePackDetails(){
+  const p = getActivePack();
+  if(!p) return;
+  document.getElementById('activePackMeta').textContent = `${p.rel_root}/ · ${p.student_zips.length} Student · ${p.teacher_zips.length} Teacher`;
+
+  const sceneIds = (p.teacher_zips.length ? p.teacher_zips.map(z => z.replace(/_teacher\.zip$/, '')) : p.student_zips.map(z => z.replace(/_student\.zip$/, '')));
+  const optHtml = sceneIds.map(s => `<option value="${s}">${s}</option>`).join('');
+  document.getElementById('cvatScene').innerHTML = optHtml;
+  document.getElementById('vScene').innerHTML = optHtml;
+  document.getElementById('consScene').innerHTML = optHtml;
+
+  const teaHtml = p.teacher_zips.map(z => `<option value="${z}">${z}</option>`).join('');
+  document.getElementById('teacherSelect').innerHTML = teaHtml;
+  document.getElementById('batchTeacherSelect').innerHTML = teaHtml;
+
+  if(p.manifest && p.manifest.packs){
+    document.getElementById('packTableWrap').innerHTML = `<table>
+      <thead><tr><th>Gói ZIP</th><th>Frames / Ảnh</th><th>Size</th><th>SHA-256</th><th>Tải</th></tr></thead>
+      <tbody>${p.manifest.packs.map(x => `<tr>
+        <td><code>${x.scene_id}_${x.role}.zip</code></td>
+        <td>${x.pcd_count} / ${x.image_count}</td>
+        <td>${x.size_mb} MB</td>
+        <td><code>${x.sha256.slice(0,10)}...</code></td>
+        <td><a class="btn sm" href="/files/${x.file.replace(/\\/g,'/')}" download>⬇</a></td>
+      </tr>`).join('')}</tbody></table>`;
+  } else {
+    const zlist = [...p.student_zips.map(z => `student/${z}`), ...p.teacher_zips.map(z => `teacher/${z}`)];
+    document.getElementById('packTableWrap').innerHTML = zlist.length
+      ? zlist.map(z => `<div style="margin-bottom:4px;"><code>${p.rel_root}/${z}</code> <a class="btn sm" href="/files/${p.rel_root}/${z}" download>⬇</a></div>`).join('')
+      : '<span class="muted">Bộ đề này chưa có file ZIP.</span>';
+  }
+}
+
+async function refreshStatus(selectId){
+  const res = await fetch('/api/status');
+  const st = await res.json();
+  document.getElementById('envBadge').innerHTML = st.in_docker
+    ? '<span style="color:var(--cyan);font-weight:700;">🐳 Đang chạy trong Docker</span>'
+    : '<span style="color:var(--green);font-weight:700;">💻 Chạy Local Python</span>';
+  const ns = document.getElementById('nuscStatus');
+  ns.textContent = st.nuscenes_ready ? '✔ nuScenes-mini sẵn sàng' : '⚠ Chưa có data/nuScenes-mini';
+  ALL_ADAPTERS = st.adapters || [];
+  ALL_PACKS = st.packs || [];
+  if(selectId){
+    ACTIVE_PACK_ID = selectId;
+  } else if(ACTIVE_PACK_ID === 'default' && ALL_PACKS.some(p => p.id === 'Demo_6Cam_Full')){
+    ACTIVE_PACK_ID = 'Demo_6Cam_Full';
+  }
+  renderAdapters();
+  populatePackSelectors();
+}
+
+/* --- SECTION 1: SCAN & BUILD --- */
+async function scanDataset(){
+  const btn = document.getElementById('btnScan');
+  setBtnLoading(btn, true, 'Đang quét...');
+  const wrap = document.getElementById('sceneScanWrap');
+  wrap.innerHTML = '<div class="muted" style="padding:12px;"><span class="spinner"></span>Đang quét nguồn dữ liệu...</div>';
+  try {
+    const res = await fetch('/api/dataset/scan', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        adapter: ACTIVE_ADAPTER,
+        dataroot: document.getElementById('dsPath').value.trim(),
+        version: document.getElementById('dsVer').value.trim()
+      })
+    });
+    const d = await res.json();
+    if(!d.ok){ wrap.innerHTML = `<div style="padding:12px; color:var(--red);">✘ ${d.error}</div>`; return; }
+    wrap.innerHTML = `<table>
+      <thead><tr><th>Chọn</th><th>Scene / Đoạn</th><th>Frames</th><th>Nhãn / Điều kiện</th><th>Mô tả</th></tr></thead>
+      <tbody>${d.scenes.map((s,i) => `<tr>
+        <td><input type="checkbox" class="sc-chk" value="${s.name}" ${i<2?'checked':''} /></td>
+        <td><code>${s.name}</code></td>
+        <td>${s.nbr_samples}</td>
+        <td><span style="color:var(--amber); font-size:12px;">${s.tags}</span></td>
+        <td class="muted">${s.description}</td>
+      </tr>`).join('')}</tbody></table>`;
+  } finally { setBtnLoading(btn, false); }
+}
+
+async function runBuildPackSet(){
+  const selected = Array.from(document.querySelectorAll('.sc-chk:checked')).map(el => el.value);
+  const packName = document.getElementById('newPackName').value.trim() || `${ACTIVE_ADAPTER}_${new Date().toISOString().slice(11,19).replace(/:/g,'')}`;
+  const body = {
+    adapter: ACTIVE_ADAPTER,
+    pack_name: packName,
+    dataroot: document.getElementById('dsPath').value.trim(),
+    version: document.getElementById('dsVer').value.trim(),
+    selected_scenes: selected,
+    max_keyframes: +document.getElementById('optMaxKf').value || 40,
+    min_lidar_pts: +document.getElementById('optMinPts').value || 5,
+    max_distance_m: +document.getElementById('optMaxDist').value || 60,
+    multi_cam: document.getElementById('optMultiCam').checked,
+    verify: document.getElementById('optVerify').checked
+  };
+  const btn = document.getElementById('btnBuild');
+  const log = document.getElementById('buildLog');
+  document.getElementById('buildLogBox').open = true;
+  setBtnLoading(btn, true, 'Đang đóng gói...');
+  let sec = 0;
+  log.textContent = `⏳ Đang đóng gói bộ đề mới [${packName}] từ nguồn ${ACTIVE_ADAPTER} (0s)...`;
+  const tm = setInterval(() => { sec++; log.textContent = `⏳ Đang đóng gói bộ đề mới [${packName}] (${sec}s)... không ghi đè bộ cũ...`; }, 1000);
+  try {
+    const res = await fetch('/api/build_pack_set', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    const d = await res.json();
+    log.textContent = `[pack=${d.pack_id || ''}] [exit=${d.returncode}] (${sec}s)\n${d.stdout || ''}${d.stderr ? '\n--- STDERR ---\n' + d.stderr : ''}`;
+    if(d.ok && d.pack_id){
+      document.getElementById('newPackName').value = '';
+      await refreshStatus(d.pack_id);
+    }
+  } catch(e){ log.textContent = '✘ Lỗi: ' + e; }
+  finally { clearInterval(tm); setBtnLoading(btn, false); }
+}
+
+async function runSelfTest(){
+  const log = document.getElementById('buildLog');
+  document.getElementById('buildLogBox').open = true;
+  log.textContent = '⏳ Đang chạy Self-Test (0 GT Leak)...';
+  const res = await fetch('/api/selftest', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
+  const d = await res.json();
+  log.textContent = `[exit=${d.returncode}]\n${d.stdout || ''}${d.stderr || ''}`;
+}
+
+/* --- SECTION 2: CVAT LOCAL & ONLINE --- */
+function setCvatPreset(mode){
+  document.getElementById('cvatUrl').value = (mode === 'online') ? 'https://app.cvat.ai' : 'http://localhost:8080';
+  document.getElementById('btnPresetLocal').className = (mode === 'local') ? 'btn sm primary' : 'btn sm';
+  document.getElementById('btnPresetOnline').className = (mode === 'online') ? 'btn sm primary' : 'btn sm';
+}
+
+function cvatCreds(){
+  return {
+    pack_id: ACTIVE_PACK_ID,
+    base_url: document.getElementById('cvatUrl').value.trim(),
+    username: document.getElementById('cvatUser').value.trim(),
+    password: document.getElementById('cvatPass').value,
+    api_token: document.getElementById('cvatToken').value.trim()
+  };
+}
+
+function renderCvatTasks(tasks){
+  const btnBatch = document.getElementById('btnCvatBatch');
+  if(!tasks || !tasks.length){
+    document.getElementById('cvatTaskTable').innerHTML = '<span class="muted">Chưa có Task nào trên CVAT.</span>';
+    btnBatch.style.display = 'none';
+    return;
+  }
+  btnBatch.style.display = 'inline-flex';
+  document.getElementById('cvatTaskTable').innerHTML = `<table>
+    <thead><tr><th><input type="checkbox" onchange="document.querySelectorAll('.cvat-t-chk').forEach(c=>c.checked=this.checked)" /></th><th>ID</th><th>Tên Task</th><th>Frames</th><th>Thao tác</th></tr></thead>
+    <tbody>${tasks.map(t => `<tr>
+      <td><input type="checkbox" class="cvat-t-chk" value="${t.id}" /></td>
+      <td><strong>#${t.id}</strong></td>
+      <td>${t.name}</td>
+      <td>${t.size}</td>
+      <td style="white-space:nowrap;">
+        <a class="btn sm" href="${t.url}" target="_blank">🔗 Mở</a>
+        <button class="btn green sm" onclick="cvatGradeTask(${t.id}, '${t.name.replace(/'/g,'')}')">🎓 Chấm</button>
+      </td>
+    </tr>`).join('')}</tbody></table>`;
+}
+
+async function cvatConnect(){
+  const log = document.getElementById('cvatLog'), msg = document.getElementById('cvatConnMsg'), btn = document.getElementById('btnCvatConn');
+  const creds = cvatCreds();
+  setBtnLoading(btn, true, 'Đang kết nối...');
+  let sec = 0;
+  msg.innerHTML = `<span style="color:var(--cyan);font-weight:700;"><span class="spinner"></span>Đang kết nối tới ${creds.base_url} (0s)...</span>`;
+  log.textContent = `⏳ Đang đăng nhập & tải danh sách Task từ ${creds.base_url}...`;
+  const tm = setInterval(() => { sec++; msg.innerHTML = `<span style="color:var(--cyan);font-weight:700;"><span class="spinner"></span>Đang kết nối tới ${creds.base_url} (${sec}s)...</span>`; }, 1000);
+  try {
+    const res = await fetch('/api/cvat/connect', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(creds) });
+    const d = await res.json();
+    if(d.ok){
+      msg.innerHTML = `<span style="color:var(--green);font-weight:700;">✔ Đã kết nối ${d.base_url} (${d.tasks.length} Task)</span>`;
+      log.textContent = `✔ Kết nối CVAT thành công (${sec}s)! Đã tải ${d.tasks.length} Task.`;
+      renderCvatTasks(d.tasks);
+    } else {
+      msg.innerHTML = `<span style="color:var(--red);">✘ ${d.error}</span>`;
+      log.textContent = '✘ ' + d.error;
+    }
+  } catch(e){ msg.innerHTML = `<span style="color:var(--red);">✘ ${e}</span>`; log.textContent = '✘ ' + e; }
+  finally { clearInterval(tm); setBtnLoading(btn, false); }
+}
+
+async function cvatAssignStudent(){
+  const log = document.getElementById('cvatLog'), btn = document.getElementById('btnAssignStu');
+  setBtnLoading(btn, true, 'Đang tạo Task...');
+  let sec = 0;
+  const tm = setInterval(() => { sec++; log.textContent = `⏳ Đang tạo Task Student & upload ZIP (${sec}s)...`; }, 1000);
+  try {
+    const payload = Object.assign(cvatCreds(), { scene_id: document.getElementById('cvatScene').value, student_name: document.getElementById('cvatStudentName').value.trim() || 'HocVien' });
+    const res = await fetch('/api/cvat/assign_student', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    const d = await res.json();
+    log.textContent = d.ok ? `✔ ĐÃ GIAO BÀI (${sec}s)!\n• Task #${d.task_id}: ${d.task_name}\n• Link: ${d.url}` : ('✘ ' + d.error);
+    if(d.tasks) renderCvatTasks(d.tasks);
+  } catch(e){ log.textContent = '✘ ' + e; }
+  finally { clearInterval(tm); setBtnLoading(btn, false); }
+}
+
+async function cvatCreateTeacher(){
+  const log = document.getElementById('cvatLog'), btn = document.getElementById('btnCreateTea');
+  setBtnLoading(btn, true, 'Đang tạo Đáp Án...');
+  let sec = 0;
+  const tm = setInterval(() => { sec++; log.textContent = `⏳ Đang tạo Task Đáp Án & nạp GT 3D (${sec}s)...`; }, 1000);
+  try {
+    const payload = Object.assign(cvatCreds(), { scene_id: document.getElementById('cvatScene').value });
+    const res = await fetch('/api/cvat/create_teacher', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    const d = await res.json();
+    log.textContent = d.ok ? `✔ ĐÃ TẠO TASK ĐÁP ÁN (${sec}s)!\n• Task #${d.task_id}: ${d.task_name}\n• Link: ${d.url}` : ('✘ ' + d.error);
+    if(d.tasks) renderCvatTasks(d.tasks);
+  } catch(e){ log.textContent = '✘ ' + e; }
+  finally { clearInterval(tm); setBtnLoading(btn, false); }
+}
+
+async function cvatCreateQaPair(){
+  const log = document.getElementById('cvatLog'), btn = document.getElementById('btnCreatePair');
+  setBtnLoading(btn, true, 'Đang tạo cặp A+B...');
+  let sec = 0;
+  const tm = setInterval(() => { sec++; log.textContent = `⏳ Đang nhân bản 2 Task độc lập cho Người A & B (${sec}s)...`; }, 1000);
+  try {
+    const payload = Object.assign(cvatCreds(), {
+      scene_id: document.getElementById('cvatScene').value,
+      annotator_a: document.getElementById('qaNameA').value.trim() || 'NguoiA',
+      annotator_b: document.getElementById('qaNameB').value.trim() || 'NguoiB'
+    });
+    const res = await fetch('/api/cvat/create_qa_pair', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    const d = await res.json();
+    if(d.ok){
+      log.textContent = `✔ ĐÃ TẠO CẶP TASK QA CHÉO (${sec}s)!\n` + d.created.map(c => `• ${c.who}: Task #${c.task_id} -> ${c.url}`).join('\n');
+      if(d.tasks) renderCvatTasks(d.tasks);
+    } else { log.textContent = '✘ ' + d.error; }
+  } catch(e){ log.textContent = '✘ ' + e; }
+  finally { clearInterval(tm); setBtnLoading(btn, false); }
+}
+
+async function cvatGradeTask(taskId, taskName){
+  const log = document.getElementById('cvatLog'), out = document.getElementById('cvatGradeOut');
+  let sec = 0;
+  out.innerHTML = `<div class="alert-cyan"><span class="spinner"></span>Đang xuất bài từ CVAT Task #${taskId} &amp; chấm tự động...</div>`;
+  const tm = setInterval(() => { sec++; log.textContent = `⏳ Đang kéo & chấm Task #${taskId} (${sec}s)...`; }, 1000);
+  try {
+    const payload = Object.assign(cvatCreds(), { task_id: taskId, scene_id: document.getElementById('cvatScene').value });
+    const res = await fetch('/api/cvat/grade_task', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    const d = await res.json();
+    if(d.ok){
+      const sc = d.report_json?.score_100;
+      log.textContent = `✔ ĐÃ CHẤM XONG TASK #${taskId} (${sec}s) — ĐIỂM: ${sc !== undefined ? sc.toFixed(1) + '/100' : 'OK'}`;
+      out.innerHTML = renderGradeCardHtml(d, `KẾT QUẢ CHẤM TASK #${taskId} — ${taskName || ''}`, taskName || `Task #${taskId}`);
+    } else {
+      log.textContent = '✘ ' + (d.error || d.stderr);
+      out.innerHTML = `<div class="alert-red">✘ ${d.error || d.stderr}</div>`;
+    }
+  } catch(e){ log.textContent = '✘ ' + e; }
+  finally { clearInterval(tm); }
+}
+
+async function cvatBatchGrade(){
+  const tids = Array.from(document.querySelectorAll('.cvat-t-chk:checked')).map(c => +c.value);
+  if(!tids.length){ alert('Hãy tích chọn ít nhất 1 Task trong bảng để chấm hàng loạt!'); return; }
+  const btn = document.getElementById('btnCvatBatch'), out = document.getElementById('cvatGradeOut');
+  setBtnLoading(btn, true, `Đang chấm ${tids.length} Task...`);
+  out.innerHTML = `<div class="alert-cyan"><span class="spinner"></span>Đang kéo &amp; chấm ${tids.length} Task từ CVAT + Quét chống chép bài...</div>`;
+  try {
+    const payload = Object.assign(cvatCreds(), { task_ids: tids, scene_id: document.getElementById('cvatScene').value });
+    const res = await fetch('/api/cvat/batch_grade', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    const d = await res.json();
+    out.innerHTML = d.ok ? renderBatchHtml(d) : `<div class="alert-red">✘ ${d.error}</div>`;
+  } finally { setBtnLoading(btn, false); }
+}
+
+/* --- SECTION 3: EXECUTIVE SCORECARD, CERTIFICATE PDF & BATCH GRADING --- */
+function printCertificate(studentName, score, f1, iou, yaw, certStatus){
+  const w = window.open('', '_blank', 'width=860,height=640');
+  const today = new Date().toLocaleDateString('vi-VN');
+  const pass = score >= 85;
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Phiếu Đánh Giá M43 — ${studentName}</title>
+  <style>
+    body{font-family:'Segoe UI',sans-serif;background:#f8fafc;color:#0f172a;padding:36px;}
+    .cert{max-width:740px;margin:0 auto;background:#fff;border:6px double ${pass?'#059669':'#0284c7'};border-radius:16px;padding:34px 40px;box-shadow:0 10px 30px rgba(0,0,0,.08);}
+    .top{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #e2e8f0;padding-bottom:14px;margin-bottom:20px;}
+    h1{margin:0;font-size:22px;color:#0f172a;} .sub{font-size:13px;color:#64748b;}
+    .badge{padding:6px 14px;border-radius:999px;font-weight:800;font-size:13px;background:${pass?'#d1fae5':'#fef3c7'};color:${pass?'#065f46':'#92400e'};}
+    .score{font-size:52px;font-weight:900;color:${pass?'#059669':'#0284c7'};margin:12px 0;}
+    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0;}
+    .box{background:#f1f5f9;border-radius:10px;padding:12px;text-align:center;}
+    .box .v{font-size:20px;font-weight:800;color:#0f172a;} .box .l{font-size:12px;color:#64748b;}
+    .foot{display:flex;justify-content:space-between;margin-top:28px;padding-top:14px;border-top:1px solid #e2e8f0;font-size:12.5px;color:#475569;}
+    @media print { .no-print{display:none;} body{background:#fff;padding:0;} .cert{box-shadow:none;} }
+  </style></head><body>
+  <div class="cert">
+    <div class="top">
+      <div><h1>PHIẾU ĐÁNH GIÁ &amp; CHỨNG NHẬN GÁN NHÃN 3D LIDAR</h1><div class="sub">Hệ thống M43 Studio · Chuẩn CVAT Datumaro 3D 1.0</div></div>
+      <div class="badge">${certStatus}</div>
+    </div>
+    <p style="font-size:15px;">Học viên / Ứng viên: <strong style="font-size:18px;">${studentName}</strong></p>
+    <div class="score">${Number(score).toFixed(1)} <span style="font-size:22px;color:#64748b;">/ 100 điểm</span></div>
+    <div class="grid">
+      <div class="box"><div class="v">${f1}</div><div class="l">Độ chính xác F1</div></div>
+      <div class="box"><div class="v">${iou}</div><div class="l">3D IoU trung bình</div></div>
+      <div class="box"><div class="v">${yaw}</div><div class="l">Sai số hướng Yaw TB</div></div>
+    </div>
+    <p style="font-size:13.5px;color:#334155;">${pass
+      ? '✔ Đủ điều kiện cấp chứng nhận thực hành gán nhãn 3D LiDAR (đạt ngưỡng ≥ 85/100) và tham gia dự án gán nhãn dữ liệu thực tế.'
+      : '⚠ Cần xem lại các khung hình sai lệch trên Visual Diff (6 Camera) và thực hành bổ sung trước khi cấp chứng nhận.'}</p>
+    <div class="foot">
+      <div>Ngày cấp: <strong>${today}</strong></div>
+      <div>Xác thực tự động bởi <strong>M43 Auto-Grader (T32)</strong></div>
+    </div>
+  </div>
+  <div class="no-print" style="text-align:center;margin-top:18px;">
+    <button onclick="window.print()" style="padding:10px 22px;background:#0284c7;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;">🖨️ In / Lưu thành PDF</button>
+  </div></body></html>`);
+  w.document.close();
+}
+
+function renderGradeCardHtml(d, title, studentName){
+  const r = d.report_json;
+  if(!r){
+    return `<pre class="term">${(d.report_md || d.stdout || '').replace(/</g,'&lt;')}</pre>`;
+  }
+  const sc = Number(r.score_100 ?? 0);
+  const scCol = sc >= 85 ? 'var(--green)' : (sc >= 65 ? 'var(--amber)' : 'var(--red)');
+  const rank = sc >= 85 ? '🏆 ĐẠT CHỨNG CHỈ (≥85)' : (sc >= 65 ? '🟡 ĐẠT CƠ BẢN' : '🔴 CẦN VẼ LẠI');
+  const sName = (studentName || 'HocVien').replace(/'/g, '');
+
+  const rubricRows = (r.rubric || []).map(item => {
+    const ratio = item.ratio;
+    const barW = ratio === null || ratio === undefined ? 0 : Math.min(100, Math.round(ratio * 100));
+    const barCol = barW >= 85 ? '#34d399' : (barW >= 60 ? '#fbbf24' : '#f87171');
+    return `<tr>
+      <td><strong>${item.criterion}</strong></td>
+      <td class="muted">${item.weight}%</td>
+      <td style="min-width:120px;">${ratio === null ? '<span class="muted">Quy đổi</span>' : `
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div style="flex:1;height:8px;background:#1e293b;border-radius:99px;overflow:hidden;"><div style="width:${barW}%;height:100%;background:${barCol};"></div></div>
+          <span style="font-weight:700;color:${barCol};min-width:44px;text-align:right;">${pct(ratio)}</span>
+        </div>`}</td>
+      <td style="font-weight:800;text-align:right;">${item.points === null ? '—' : item.points.toFixed(2)}</td>
+    </tr>`;
+  }).join('');
+
+  const classRows = Object.entries(r.per_class || {})
+    .filter(([, c]) => (c.gt || 0) > 0 || (c.pred || 0) > 0)
+    .map(([name, c]) => `<tr>
+      <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${COLORS[name]||'#38bdf8'};margin-right:6px;"></span><strong>${name}</strong></td>
+      <td>${c.gt}</td><td>${c.pred}</td><td style="color:var(--green);font-weight:700;">${c.tp}</td><td>${pct(c.f1)}</td>
+    </tr>`).join('');
+
+  const worstRows = (r.worst_pairs || []).slice(0, 8).map(w => {
+    const gLbl = w.gt_label || w.gt_class || '—';
+    const sLbl = w.st_label || w.st_class || '—';
+    const tid = (w.gt_track !== undefined && w.gt_track !== null) ? ` <span class="muted">#${w.gt_track}</span>` : '';
+    const dot = `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${COLORS[gLbl]||'#38bdf8'};margin-right:6px;"></span>`;
+    const jump = d.diff_id ? `class="clickable" title="Bấm để soi frame này trên 6 Camera" onclick="openVisualDiff('${d.diff_id}', '${w.frame}')"` : '';
+    return `<tr ${jump}>
+      <td><code>${w.frame}</code></td>
+      <td>${dot}<strong>${gLbl}</strong>${tid}${w.class_ok ? '' : ` → <span style="color:var(--red);font-weight:700;">${sLbl}</span>`}</td>
+      <td style="color:${w.iou_ok?'var(--green)':'var(--red)'};font-weight:700;">${(w.iou_3d ?? 0).toFixed(2)}</td>
+      <td style="color:${(w.yaw_err_deg??0)<=15?'var(--green)':'var(--amber)'};">${(w.yaw_err_deg ?? 0).toFixed(1)}°</td>
+      <td>${((w.bottom_dz_m ?? 0)*100).toFixed(0)} cm</td>
+    </tr>`;
+  }).join('');
+
+  return `
+    <div style="background:linear-gradient(135deg,#0f1c34,#111d36);border:1px solid ${scCol};border-radius:12px;padding:14px 16px;margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div>
+          <div class="muted" style="font-size:11.5px;text-transform:uppercase;">${title}</div>
+          <div style="display:flex;align-items:baseline;gap:10px;margin-top:4px;">
+            <span style="font-size:34px;font-weight:900;color:${scCol};line-height:1;">${sc.toFixed(1)}<span style="font-size:16px;color:var(--muted);"> / 100</span></span>
+            <span style="font-size:11.5px;font-weight:800;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,0.08);color:${scCol};">${rank}</span>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          ${d.diff_id ? `<button class="btn primary sm" onclick="openVisualDiff('${d.diff_id}')">🔍 Soi Visual Diff (6-Cam)</button>` : ''}
+          <button class="btn amber sm" onclick="printCertificate('${sName}', ${sc}, '${pct(r.f1)}', '${r.mean_iou_3d ?? '—'}', '${r.yaw_err_deg?.mean ?? '—'}°', '${rank}')">🖨️ In Chứng Chỉ PDF</button>
+          <a class="btn green sm" href="${d.md_url}" download>⬇ .md</a>
+          <a class="btn sm" href="${d.json_url}" download>⬇ .json</a>
+        </div>
+      </div>
+      <div class="grid4" style="margin-top:12px;">
+        <div class="kpi-card"><div class="k-lbl">Hộp 3D (HV / GT)</div><div class="k-val">${r.student_boxes}/${r.gt_boxes}</div><div class="k-sub">TP ${r.tp} · FP ${r.fp} · FN ${r.fn}</div></div>
+        <div class="kpi-card"><div class="k-lbl">Độ chuẩn F1</div><div class="k-val" style="color:var(--cyan);">${pct(r.f1)}</div><div class="k-sub">P ${pct(r.precision)} · R ${pct(r.recall)}</div></div>
+        <div class="kpi-card"><div class="k-lbl">3D IoU &amp; Yaw TB</div><div class="k-val" style="color:var(--green);">${r.mean_iou_3d ?? '—'}</div><div class="k-sub">Yaw TB: ${r.yaw_err_deg?.mean ?? '—'}°</div></div>
+        <div class="kpi-card"><div class="k-lbl">Frames &amp; IDSW</div><div class="k-val" style="color:var(--amber);">${r.frames_with_student_boxes}/${r.frames_graded}</div><div class="k-sub">IDSW: ${r.tracking?.id_switches ?? 0}</div></div>
+      </div>
+    </div>
+    <div style="margin-bottom:12px;"><h3>📋 Điểm từng tiêu chí Rubric</h3>
+      <table><thead><tr><th>Tiêu chí</th><th>Trọng số</th><th>Tỷ lệ đạt</th><th style="text-align:right;">Điểm</th></tr></thead><tbody>${rubricRows}</tbody></table>
+    </div>
+    ${classRows ? `<div style="margin-bottom:12px;"><h3>🏷️ Theo từng lớp vật thể</h3>
+      <table><thead><tr><th>Class</th><th>GT</th><th>Học viên</th><th>TP</th><th>F1</th></tr></thead><tbody>${classRows}</tbody></table></div>` : ''}
+    ${worstRows ? `<div style="margin-bottom:10px;"><h3>⚠️ Top hộp sai nhiều nhất ${d.diff_id ? '<span class="muted" style="font-weight:400;">(bấm vào dòng để soi trên 6 Camera)</span>' : ''}</h3>
+      <table><thead><tr><th>Frame</th><th>Nhãn (GT → HV)</th><th>3D IoU</th><th>Lệch Yaw</th><th>Lệch đáy</th></tr></thead><tbody>${worstRows}</tbody></table></div>` : ''}
+    <details class="log-box"><summary>📄 Xem báo cáo Markdown gốc</summary><pre class="term">${(d.report_md||'').replace(/</g,'&lt;')}</pre></details>
+  `;
+}
+
+function renderBatchHtml(d){
+  const plagHtml = (d.plagiarism_alerts && d.plagiarism_alerts.length)
+    ? `<div class="alert-red"><strong>🚨 CẢNH BÁO CHỐNG CHÉP BÀI (${d.plagiarism_alerts.length} cặp trùng khớp &gt;99.5%):</strong><br/>` +
+      d.plagiarism_alerts.map(p => `• <strong>${p.student_a}</strong> ↔ <strong>${p.student_b}</strong>: giống nhau <strong>${p.similarity_pct}%</strong> (${p.matched_boxes} hộp 3D trùng khít)`).join('<br/>') + `</div>`
+    : `<div class="alert-cyan">✔ Đã quét chéo toàn bộ bài nộp: <strong>0 cặp nghi vấn sao chép bài!</strong></div>`;
+
+  const missedTxt = (d.common_errors?.top_missed_classes || []).map(x => `${x.class} (${x.missed})`).join(', ') || 'Không đáng kể';
+  return `
+    ${plagHtml}
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+        <h3 style="margin:0;">🏆 Bảng Xếp Hạng Lớp (${d.count} học viên)</h3>
+        <a class="btn green" href="${d.csv_url}" download>⬇ Xuất Bảng Điểm Excel (.csv)</a>
+      </div>
+      <div class="grid4" style="margin-bottom:14px;">
+        <div class="kpi-card"><div class="k-lbl">Điểm TB Cả Lớp</div><div class="k-val" style="color:var(--cyan);">${d.avg_score}</div><div class="k-sub">Thang điểm 100</div></div>
+        <div class="kpi-card"><div class="k-lbl">Đạt Chứng Chỉ (≥85)</div><div class="k-val" style="color:var(--green);">${d.cert_passed} / ${d.count}</div><div class="k-sub">${d.count ? Math.round(d.cert_passed*100/d.count) : 0}% lớp đạt</div></div>
+        <div class="kpi-card"><div class="k-lbl">Lỗi Sai Hướng / Sai Nhãn</div><div class="k-val" style="color:var(--amber);">${d.common_errors.yaw_error_rate_pct}% / ${d.common_errors.class_error_rate_pct}%</div><div class="k-sub">Tỷ lệ trên tổng hộp khớp</div></div>
+        <div class="kpi-card"><div class="k-lbl">Lớp Hay Bị Vẽ Sót Nhất</div><div class="k-val" style="font-size:14px;color:var(--red);">${missedTxt}</div><div class="k-sub">Gợi ý giảng viên nhấn mạnh</div></div>
+      </div>
+      <table>
+        <thead><tr><th>Hạng</th><th>Học viên / File</th><th>Điểm</th><th>Xếp loại</th><th>F1</th><th>3D IoU</th><th>Yaw TB</th><th>In Phiếu</th></tr></thead>
+        <tbody>${(d.rows || []).map((r, i) => `<tr>
+          <td><strong>#${i+1}</strong></td>
+          <td><strong>${r.student}</strong></td>
+          <td style="font-weight:900;color:${r.score_100>=85?'var(--green)':(r.score_100>=65?'var(--amber)':'var(--red)')};">${r.score_100.toFixed(1)}</td>
+          <td><span class="pill ${r.score_100>=85?'':'amber'}">${r.cert}</span></td>
+          <td>${pct(r.f1)}</td>
+          <td>${r.mean_iou_3d ?? '—'}</td>
+          <td>${r.mean_yaw_deg ?? '—'}°</td>
+          <td><button class="btn sm" onclick="printCertificate('${r.student.replace(/'/g,'')}', ${r.score_100}, '${pct(r.f1)}', '${r.mean_iou_3d ?? '—'}', '${r.mean_yaw_deg ?? '—'}°', '${r.cert}')">🖨️ PDF</button></td>
+        </tr>`).join('')}</tbody>
+      </table>
+    </div>
+  `;
+}
+
+async function runGradeTests(){
+  const log = document.getElementById('gradeLog');
+  log.textContent = '⏳ Đang chạy 22/22 test...';
+  const res = await fetch('/api/run_grade_tests', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
+  const d = await res.json();
+  log.textContent = `[exit=${d.returncode}]\n${d.stdout || ''}${d.stderr || ''}`;
+}
+
+async function runRealGrade(){
+  const f = document.getElementById('studentFile').files[0];
+  if(!f){ alert('Hãy chọn file .zip hoặc .json bài làm học viên!'); return; }
+  const btn = document.getElementById('btnGrade'), log = document.getElementById('gradeLog');
+  setBtnLoading(btn, true, 'Đang chấm bài...');
+  try {
+    const fd = new FormData();
+    fd.append('student_file', f);
+    fd.append('pack_id', ACTIVE_PACK_ID);
+    fd.append('teacher_zip', document.getElementById('teacherSelect').value);
+    fd.append('only_annotated', document.getElementById('optOnlyAnn').checked ? '1' : '0');
+    const res = await fetch('/api/grade', { method:'POST', body: fd });
+    const d = await res.json();
+    log.textContent = `[exit=${d.returncode}]\n${d.stdout || ''}${d.stderr || ''}`;
+    document.getElementById('gradeReportWrap').innerHTML = renderGradeCardHtml(d, `KẾT QUẢ CHẤM FILE: ${f.name}`, f.name);
+  } finally { setBtnLoading(btn, false); }
+}
+
+async function runBatchGrade(){
+  const files = document.getElementById('batchFiles').files;
+  if(!files.length){ alert('Hãy chọn ít nhất 1 file bài làm học viên (.zip / .json)!'); return; }
+  const btn = document.getElementById('btnBatchGrade'), wrap = document.getElementById('batchResultWrap');
+  setBtnLoading(btn, true, `Đang chấm ${files.length} bài...`);
+  wrap.innerHTML = `<div class="alert-cyan"><span class="spinner"></span>Đang chấm ${files.length} bài học viên &amp; chạy kiểm tra chống chép bài...</div>`;
+  try {
+    const fd = new FormData();
+    for(const f of files) fd.append('student_files', f);
+    fd.append('pack_id', ACTIVE_PACK_ID);
+    fd.append('teacher_zip', document.getElementById('batchTeacherSelect').value);
+    const res = await fetch('/api/batch_grade', { method:'POST', body: fd });
+    const d = await res.json();
+    wrap.innerHTML = d.ok ? renderBatchHtml(d) : `<div class="alert-red">✘ ${d.error}</div>`;
+  } finally { setBtnLoading(btn, false); }
+}
+
+/* --- SECTION 4: BRANCH 2 CROSS-QA & CONSENSUS GT --- */
+async function runConsensusQa(){
+  const fa = document.getElementById('consFileA').files[0];
+  const fb = document.getElementById('consFileB').files[0];
+  if(!fa || !fb){ alert('Hãy chọn đủ cả 2 file: Người A và Người B!'); return; }
+  const btn = document.getElementById('btnRunCons'), wrap = document.getElementById('consensusResultWrap');
+  setBtnLoading(btn, true, 'Đang QA chéo & hợp nhất...');
+  wrap.innerHTML = `<div class="alert-cyan"><span class="spinner"></span>Đang so khớp 3D IoU giữa Người A &amp; Người B và hợp nhất Consensus GT...</div>`;
+  try {
+    const fd = new FormData();
+    fd.append('file_a', fa);
+    fd.append('file_b', fb);
+    fd.append('pack_id', ACTIVE_PACK_ID);
+    fd.append('scene_id', document.getElementById('consScene').value || 'scene_01_easy');
+    fd.append('iou_agree', document.getElementById('consIou').value);
+    fd.append('yaw_agree', document.getElementById('consYaw').value);
+    const res = await fetch('/api/consensus_qa', { method:'POST', body: fd });
+    const d = await res.json();
+    if(!d.ok){ wrap.innerHTML = `<div class="alert-red">✘ ${d.error}</div>`; return; }
+
+    const confRows = (d.conflicts || []).map(c => `<tr class="clickable" onclick="openVisualDiff('${d.diff_id}', '${c.frame}')">
+      <td><code>${c.frame}</code></td>
+      <td><strong>${c.label_a}</strong> vs <strong>${c.label_b}</strong></td>
+      <td style="color:var(--red);font-weight:700;">${c.iou_3d}</td>
+      <td style="color:var(--amber);">${c.yaw_err_deg}°</td>
+      <td class="muted">${c.reason}</td>
+    </tr>`).join('');
+
+    wrap.innerHTML = `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+          <h3 style="margin:0;">🤝 Kết Quả QA Chéo: ${d.file_a} ↔ ${d.file_b}</h3>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn primary sm" onclick="openVisualDiff('${d.diff_id}')">🔍 Soi Visual Diff (A vs B trên 6-Cam)</button>
+            <a class="btn green sm" href="${d.consensus_zip_url}" download>⬇ Tải Consensus GT (.zip Train AI)</a>
+            <a class="btn sm" href="${d.consensus_json_url}" download>⬇ consensus_gt.json</a>
+          </div>
+        </div>
+        <div class="grid4" style="margin-bottom:14px;">
+          <div class="kpi-card"><div class="k-lbl">Độ Đồng Thuận (Agreement F1)</div><div class="k-val" style="color:var(--green);">${pct(d.agreement_f1)}</div><div class="k-sub">Consensus Rate: ${pct(d.consensus_rate)}</div></div>
+          <div class="kpi-card"><div class="k-lbl">🟢 Chốt Tự Động → Consensus GT</div><div class="k-val" style="color:var(--cyan);">${d.agreed_boxes} box</div><div class="k-sub">3D Box Fusion đã hợp nhất</div></div>
+          <div class="kpi-card"><div class="k-lbl">🟡 Mâu Thuẫn Cần Duyệt</div><div class="k-val" style="color:var(--amber);">${d.conflict_boxes} box</div><div class="k-sub">Lệch nhãn: ${d.class_mismatches} · IoU TB ${d.mean_iou_3d}</div></div>
+          <div class="kpi-card"><div class="k-lbl">🔴 Chỉ 1 Người Vẽ (Sót/Thừa)</div><div class="k-val" style="color:var(--red);">${d.only_a_boxes} A / ${d.only_b_boxes} B</div><div class="k-sub">Yaw lệch TB: ${d.mean_yaw_err_deg}°</div></div>
+        </div>
+        <h3>🟡 Danh Sách Hộp Mâu Thuẫn Cần Reviewer Chốt <span class="muted" style="font-weight:400;">(bấm vào dòng để soi trên 6 Camera)</span></h3>
+        ${confRows ? `<table><thead><tr><th>Frame</th><th>Nhãn (A vs B)</th><th>3D IoU</th><th>Lệch Yaw</th><th>Lý do mâu thuẫn</th></tr></thead><tbody>${confRows}</tbody></table>`
+          : '<div class="alert-cyan">✔ Không có hộp mâu thuẫn nào — 2 người vẽ đồng thuận tuyệt đối!</div>'}
+      </div>
+    `;
+  } finally { setBtnLoading(btn, false); }
+}
+
+/* --- SECTION 5: LIVE 6-CAM VIEWER & VISUAL DIFF --- */
+async function openVisualDiff(diffId, jumpFrameId){
+  const res = await fetch(`/api/diff?id=${encodeURIComponent(diffId)}`);
+  const d = await res.json();
+  if(!d.ok){ alert(d.error || 'Không tải được Visual Diff'); return; }
+  ACTIVE_DIFF = d;
+  if(d.pack_id && d.pack_id !== ACTIVE_PACK_ID){
+    ACTIVE_PACK_ID = d.pack_id;
+    populatePackSelectors();
+  }
+  const vSel = document.getElementById('vScene');
+  if(d.scene_id && Array.from(vSel.options).some(o => o.value === d.scene_id)) vSel.value = d.scene_id;
+  openTab('t-viewer');
+  await loadScene(jumpFrameId);
+}
+
+function clearVisualDiff(){
+  ACTIVE_DIFF = null;
+  document.getElementById('diffBanner').style.display = 'none';
+  drawViewer();
+}
+
+async function loadScene(jumpFrameId){
+  const sid = document.getElementById('vScene').value;
+  if(!sid) return;
+  const res = await fetch(`/api/scene?pack=${encodeURIComponent(ACTIVE_PACK_ID)}&id=${encodeURIComponent(sid)}`);
+  vData = await res.json();
+  if(vData.error){ document.getElementById('vBoxInfo').textContent = vData.error; return; }
+  vIdx = 0; vSelTrack = null;
+  if(jumpFrameId){
+    const found = vData.frames.findIndex(f => f.id === jumpFrameId);
+    if(found >= 0) vIdx = found;
+  }
+  document.getElementById('vSlider').max = Math.max(0, vData.frames.length - 1);
+  document.getElementById('vSlider').value = vIdx;
+  drawViewer();
+}
+
+function vSet(i){ if(!vData) return; vIdx = Math.max(0, Math.min(vData.frames.length-1, i)); document.getElementById('vSlider').value = vIdx; drawViewer(); }
+function vStep(d){ if(!vData) return; vSet((vIdx + d + vData.frames.length) % vData.frames.length); }
+function toggleVPlay(){ vPlaying = !vPlaying; document.getElementById('vPlayBtn').textContent = vPlaying ? '⏸ Dừng' : '▶ Phát'; if(vPlaying) vTimer = setInterval(()=>vStep(1), 320); else clearInterval(vTimer); }
+function w2c(x, y, W, H){ return [W/2 + (x/58)*(W/2-22), H/2 - (y/58)*(H/2-22)]; }
+
+function drawProjectedWireframe(ctx, flat, sx, sy, col, dashed, lw, tag){
+  const pts = [];
+  for(let i = 0; i < 8; i++) pts.push([flat[i*2] * sx, flat[i*2+1] * sy]);
+  ctx.save();
+  if(dashed) ctx.setLineDash([5, 4]);
+  ctx.fillStyle = col;
+  ctx.globalAlpha = dashed ? 0.08 : 0.16;
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[1][0], pts[1][1]);
+  ctx.lineTo(pts[2][0], pts[2][1]); ctx.lineTo(pts[3][0], pts[3][1]);
+  ctx.closePath(); ctx.fill();
+
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = col;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  for(const [a, c] of BOX_EDGES){ ctx.moveTo(pts[a][0], pts[a][1]); ctx.lineTo(pts[c][0], pts[c][1]); }
+  ctx.stroke();
+  ctx.restore();
+
+  if(tag){
+    let minY = 9999, topX = 0;
+    for(const [px, py] of pts){ if(py < minY){ minY = py; topX = px; } }
+    if(topX > 0 && topX < ctx.canvas.width && minY > 0 && minY < ctx.canvas.height){
+      ctx.font = 'bold 10px Consolas';
+      const tw = ctx.measureText(tag).width + 6;
+      ctx.fillStyle = 'rgba(7,11,20,0.8)';
+      ctx.fillRect(topX - 2, Math.max(0, minY - 14), tw, 14);
+      ctx.fillStyle = col;
+      ctx.fillText(tag, topX + 1, Math.max(11, minY - 3));
+    }
+  }
+}
+
+function drawCamWith3D(canvas, imgUrl, camName, fr, mode, show3D, diffFrame){
+  const render = (img) => {
+    const cw = canvas.width, ch = canvas.height;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.drawImage(img, 0, 0, cw, ch);
+    const sx = cw / (img.naturalWidth || 1600);
+    const sy = ch / (img.naturalHeight || 900);
+
+    if(show3D){
+      if(diffFrame){
+        // Reference / Teacher GT (dashed green)
+        for(const [bIdx, flat] of (diffFrame.ref_proj?.[camName] || [])){
+          const b = diffFrame.ref[bIdx];
+          if(b) drawProjectedWireframe(ctx, flat, sx, sy, '#34d399', true, 1.5, null);
+        }
+        // Student / Annotator B (cyan if OK/agreed, bright red if error/conflict/FP)
+        for(const [bIdx, flat] of (diffFrame.cmp_proj?.[camName] || [])){
+          const b = diffFrame.cmp[bIdx];
+          if(!b) continue;
+          const bad = (b[11] === 'err' || b[11] === 'conflict' || b[11] === 'fp' || b[11] === 'only_b');
+          drawProjectedWireframe(ctx, flat, sx, sy, bad ? '#f87171' : '#38bdf8', false, bad ? 2.4 : 1.5, bad ? `!${b[0]}` : `${b[0]}#${b[1]}`);
+        }
+      } else if(fr.proj && fr.proj[camName]){
+        for(const [bIdx, flat] of fr.proj[camName]){
+          const b = fr.boxes[bIdx];
+          if(!b) continue;
+          const sel = (vSelTrack !== null && b[1] === vSelTrack);
+          const col = sel ? '#ffffff' : (mode === 'track' ? trackCol(b[1]) : (COLORS[b[0]] || '#38bdf8'));
+          drawProjectedWireframe(ctx, flat, sx, sy, col, false, sel ? 2.8 : 1.5, `${b[0]}#${b[1]}`);
+        }
+      }
+    }
+    const cname = camName.replace('.jpg','');
+    ctx.font = 'bold 11px Consolas';
+    ctx.fillStyle = 'rgba(7,11,20,0.82)';
+    ctx.fillRect(6, 6, ctx.measureText(cname).width + 16, 20);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillText(cname, 12, 20);
+  };
+
+  if(IMG_CACHE[imgUrl] && IMG_CACHE[imgUrl].complete) render(IMG_CACHE[imgUrl]);
+  else {
+    const im = IMG_CACHE[imgUrl] || new Image();
+    im.onload = () => render(im);
+    im.src = imgUrl;
+    IMG_CACHE[imgUrl] = im;
+  }
+}
+
+function drawViewer(){
+  if(!vData || !vData.frames || !vData.frames.length) return;
+  const fr = vData.frames[vIdx];
+  const mode = document.getElementById('vColor').value;
+  const show3D = document.getElementById('vProj3D').checked;
+  const diffFrame = (ACTIVE_DIFF && ACTIVE_DIFF.frames) ? ACTIVE_DIFF.frames[fr.id] : null;
+
+  const banner = document.getElementById('diffBanner');
+  if(ACTIVE_DIFF){
+    banner.style.display = 'flex';
+    document.getElementById('diffBannerText').innerHTML = `<strong>🔍 ${ACTIVE_DIFF.title}</strong> &nbsp;|&nbsp; <span style="color:var(--green);">┄ Nét đứt xanh: ${ACTIVE_DIFF.ref_label}</span> &nbsp;·&nbsp; <span style="color:var(--cyan);">▬ Xanh dương: Khớp</span> &nbsp;·&nbsp; <span style="color:var(--red);font-weight:700;">▬ Đỏ đậm: Sai lệch / Mâu thuẫn / Vẽ thừa</span>`;
+  } else {
+    banner.style.display = 'none';
+  }
+
+  document.getElementById('vFrameText').textContent = `${fr.id} (${vIdx+1}/${vData.frames.length}) · ${fr.boxes.length} boxes · ${fr.cams.length} cam`;
+
+  const cg = document.getElementById('camGrid');
+  cg.style.gridTemplateColumns = fr.cams.length > 1 ? 'repeat(3, 1fr)' : '1fr';
+  const cw = fr.cams.length > 1 ? 480 : 960;
+  const ch = fr.cams.length > 1 ? 270 : 540;
+  if(cg.dataset.cams !== fr.cams.join(',')){
+    cg.dataset.cams = fr.cams.join(',');
+    cg.innerHTML = fr.cams.map((c, idx) => `<canvas id="camCv_${idx}" width="${cw}" height="${ch}" class="cam-img"></canvas>`).join('');
+  }
+  fr.cams.forEach((c, idx) => {
+    const cvCam = document.getElementById(`camCv_${idx}`);
+    if(cvCam) drawCamWith3D(cvCam, `${vData.img_base_url}/${fr.id}/${c}`, c, fr, mode, show3D, diffFrame);
+  });
+
+  // BEV canvas
+  const cv = document.getElementById('bev'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle = 'rgba(56,189,248,0.14)';
+  for(const r of [15,30,45,58]){ const px = (r/58)*(W/2-22); ctx.beginPath(); ctx.arc(W/2,H/2,px,0,Math.PI*2); ctx.stroke(); }
+  ctx.fillStyle = '#fff'; ctx.fillRect(W/2-4, H/2-9, 8, 18);
+
+  const scPx = (W/2-22)/58;
+  vRendered = [];
+  if(diffFrame){
+    for(const b of diffFrame.ref){
+      const [cls,tid,x,y,z,l,w,h,rx,ry,rz] = b;
+      const [cx,cy] = w2c(x,y,W,H);
+      const bw = Math.max(6, l*scPx), bh = Math.max(4, w*scPx);
+      ctx.save(); ctx.translate(cx,cy); ctx.rotate(-rz); ctx.setLineDash([4,3]);
+      ctx.strokeStyle = '#34d399'; ctx.lineWidth = 1.6; ctx.strokeRect(-bw/2,-bh/2,bw,bh);
+      ctx.restore();
+    }
+    for(const b of diffFrame.cmp){
+      const [cls,tid,x,y,z,l,w,h,rx,ry,rz,st] = b;
+      const [cx,cy] = w2c(x,y,W,H);
+      const bw = Math.max(6, l*scPx), bh = Math.max(4, w*scPx);
+      const bad = (st === 'err' || st === 'conflict' || st === 'fp' || st === 'only_b');
+      const col = bad ? '#f87171' : '#38bdf8';
+      ctx.save(); ctx.translate(cx,cy); ctx.rotate(-rz);
+      ctx.fillStyle = col; ctx.globalAlpha = bad ? 0.35 : 0.18; ctx.fillRect(-bw/2,-bh/2,bw,bh);
+      ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = bad ? 2.6 : 1.5; ctx.strokeRect(-bw/2,-bh/2,bw,bh);
+      ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(bw/2+6,0); ctx.stroke();
+      ctx.restore();
+      if(bad){ ctx.fillStyle = '#fecaca'; ctx.font = 'bold 11px Consolas'; ctx.fillText(`!${cls}`, cx+5, cy-5); }
+      vRendered.push({cx,cy,r:Math.max(12,Math.hypot(bw,bh)/2),b});
+    }
+    return;
+  }
+
+  if(document.getElementById('vTrails').checked){
+    const tm = {};
+    for(let f=Math.max(0,vIdx-8); f<=vIdx; f++) for(const b of vData.frames[f].boxes) (tm[b[1]] = tm[b[1]] || []).push([b[2],b[3],b[0]]);
+    for(const [tid, pts] of Object.entries(tm)){
+      if(pts.length < 2) continue;
+      ctx.strokeStyle = mode==='track' ? trackCol(+tid) : (COLORS[pts[0][2]] || '#38bdf8');
+      ctx.globalAlpha = (+tid === vSelTrack) ? 0.95 : 0.35;
+      ctx.lineWidth = (+tid === vSelTrack) ? 3 : 1.5;
+      ctx.beginPath();
+      pts.forEach((p,i)=>{ const [px,py]=w2c(p[0],p[1],W,H); if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py); });
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  for(const b of fr.boxes){
+    const [cls,tid,x,y,z,l,w,h,rx,ry,rz] = b;
+    const [cx,cy] = w2c(x,y,W,H);
+    const col = mode==='track' ? trackCol(tid) : (COLORS[cls] || '#38bdf8');
+    const sel = tid === vSelTrack;
+    ctx.save(); ctx.translate(cx,cy); ctx.rotate(-rz);
+    const bw = Math.max(6, l*scPx), bh = Math.max(4, w*scPx);
+    ctx.fillStyle = col; ctx.globalAlpha = sel ? 0.45 : 0.22; ctx.fillRect(-bw/2,-bh/2,bw,bh);
+    ctx.globalAlpha = 1; ctx.strokeStyle = sel ? '#fff' : col; ctx.lineWidth = sel ? 2.6 : 1.6; ctx.strokeRect(-bw/2,-bh/2,bw,bh);
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(bw/2+6,0); ctx.stroke();
+    ctx.restore();
+    if(sel || cls==='truck' || cls==='bus'){ ctx.fillStyle='#f8fafc'; ctx.font='bold 11px Consolas'; ctx.fillText(`${cls}#${tid}`, cx+5, cy-5); }
+    vRendered.push({cx,cy,r:Math.max(12,Math.hypot(bw,bh)/2),b});
+  }
+}
+
+document.getElementById('bev').addEventListener('click', e => {
+  const rect = e.target.getBoundingClientRect();
+  const mx = (e.clientX-rect.left)*(e.target.width/rect.width);
+  const my = (e.clientY-rect.top)*(e.target.height/rect.height);
+  let best = null, bd = 999;
+  for(const it of vRendered){ const d = Math.hypot(mx-it.cx, my-it.cy); if(d < it.r+8 && d < bd){ best = it; bd = d; } }
+  if(!best) return;
+  const [cls,tid,x,y,z,l,w,h,rx,ry,rz] = best.b;
+  vSelTrack = tid;
+  document.getElementById('vBoxInfo').innerHTML = `<strong>${cls} #${tid}</strong> | Tâm: <code>(${x}, ${y}, ${z})m</code> | Kích thước: <code>${l}×${w}×${h}m</code> | Euler: <code>[${rx}, ${ry}, ${rz}]</code> (Yaw ${(rz*180/Math.PI).toFixed(1)}°)`;
+  drawViewer();
+});
+
+refreshStatus().then(() => scanDataset());

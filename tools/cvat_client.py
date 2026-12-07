@@ -40,14 +40,35 @@ def _multipart_body(fields: dict[str, str], files: list[tuple[str, str, bytes, s
 
 
 class CVATClient:
-    def __init__(self, base_url: str, username: str, password: str, timeout: int = 120) -> None:
-        self.base_url = base_url.rstrip("/")
+    def __init__(
+        self,
+        base_url: str,
+        username: str = "",
+        password: str = "",
+        api_token: str = "",
+        timeout: int = 120,
+    ) -> None:
+        raw_url = base_url.rstrip("/")
+        self.public_url = raw_url
+        # If running inside Docker and user typed localhost/127.0.0.1, route to host.docker.internal
+        parsed = urllib.parse.urlparse(raw_url)
+        host = (parsed.hostname or "").lower()
+        is_local = host in ("localhost", "127.0.0.1", "host.docker.internal")
+        if is_local and Path("/.dockerenv").exists() and host in ("localhost", "127.0.0.1"):
+            netloc = parsed.netloc.replace(host, "host.docker.internal", 1)
+            self.base_url = urllib.parse.urlunparse(parsed._replace(netloc=netloc)).rstrip("/")
+        else:
+            self.base_url = raw_url
+
         self.username = username
         self.password = password
         self.timeout = timeout
-        # Bypass system proxy for localhost/127.0.0.1
-        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        self.token: str | None = None
+        # Bypass system proxy only for localhost/Docker host; keep normal network for https://app.cvat.ai
+        if is_local:
+            self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        else:
+            self._opener = urllib.request.build_opener()
+        self.token: str | None = api_token.strip() or None
 
     def _req(
         self,
@@ -80,18 +101,24 @@ class CVATClient:
             raise RuntimeError(f"CVAT HTTP {exc.code} on {method} {path}: {err_body[:400]}") from exc
         except urllib.error.URLError as exc:
             raise RuntimeError(
-                f"Khong ket noi duoc toi CVAT tai {self.base_url} ({exc.reason}). "
-                f"Hay kiem tra CVAT local da khoi dong chua (docker compose up -d)."
+                f"Không kết nối được tới CVAT tại {self.public_url} ({exc.reason}). "
+                f"Hãy kiểm tra CVAT Local (docker compose up -d) hoặc mạng tới app.cvat.ai."
             ) from exc
 
     def login(self) -> dict[str, Any]:
+        if self.token:
+            # Verify token works with a quick /api/users/self call
+            _, me = self._req("GET", "/api/users/self")
+            if isinstance(me, dict) and me.get("username"):
+                self.username = me["username"]
+            return {"key": self.token, "user": self.username}
         payload = json.dumps({"username": self.username, "password": self.password}).encode("utf-8")
         _, data = self._req("POST", "/api/auth/login", body=payload, content_type="application/json")
         key = data.get("key") if isinstance(data, dict) else None
         if not key:
             raise RuntimeError(f"Dang nhap CVAT that bai: {data}")
         self.token = key
-        return {"ok": True, "base_url": self.base_url, "username": self.username}
+        return {"ok": True, "base_url": self.public_url, "username": self.username}
 
     def list_tasks(self, page_size: int = 30) -> list[dict[str, Any]]:
         _, data = self._req("GET", f"/api/tasks?page_size={page_size}&ordering=-id")
@@ -103,7 +130,7 @@ class CVATClient:
                 "status": t.get("status", ""),
                 "size": t.get("size", 0),
                 "dimension": t.get("dimension", ""),
-                "url": f"{self.base_url}/tasks/{t['id']}",
+                "url": f"{self.public_url}/tasks/{t['id']}",
             }
             for t in results
         ]
@@ -148,7 +175,7 @@ class CVATClient:
             if int(task_info.get("size", 0)) > 0:
                 break
             time.sleep(1.5)
-        return {"http_status": status, "task_id": task_id, "url": f"{self.base_url}/tasks/{task_id}"}
+        return {"http_status": status, "task_id": task_id, "url": f"{self.public_url}/tasks/{task_id}"}
 
     def upload_teacher_annotations(
         self, task_id: int, teacher_zip: Path, fmt: str = "Datumaro 3D 1.0", wait_sec: int = 120

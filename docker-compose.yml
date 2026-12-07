@@ -1,0 +1,14 @@
+services:
+  m43-studio:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: m43-studio
+    ports:
+      - "8765:8765"
+    volumes:
+      - ./data:/app/data
+      - ./data_pack:/app/data_pack
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

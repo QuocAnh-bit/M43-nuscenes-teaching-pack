@@ -6,6 +6,7 @@
   "host_permissions": [
     "http://localhost:8080/*",
     "http://127.0.0.1:8080/*",
+    "https://app.cvat.ai/*",
     "http://localhost:8765/*",
     "http://127.0.0.1:8765/*"
   ],
@@ -13,7 +14,8 @@
     {
       "matches": [
         "http://localhost:8080/*",
-        "http://127.0.0.1:8080/*"
+        "http://127.0.0.1:8080/*",
+        "https://app.cvat.ai/*"
       ],
       "js": ["content.js"],
       "run_at": "document_idle"
