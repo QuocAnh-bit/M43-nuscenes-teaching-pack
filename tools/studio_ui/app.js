@@ -10,8 +10,9 @@ let ALL_PACKS = [];
 let ALL_ADAPTERS = [];
 let ACTIVE_PACK_ID = 'default';
 let ACTIVE_ADAPTER = 'nuscenes';
+const SCAN_CACHE = {};
 
-let vData = null, vIdx = 0, vPlaying = false, vTimer = null, vSelTrack = null, vRendered = [];
+let vData = null, vIdx = 0, vPlaying = false, vTimer = null, vSelTrack = null, vRendered = [], vLoadSeq = 0;
 let ACTIVE_DIFF = null; // { id, pack_id, scene_id, title, ref_label, cmp_label, frames }
 
 function trackCol(t){ return `hsl(${(Math.abs(t)*53)%360}, 85%, 62%)`; }
@@ -68,7 +69,11 @@ function renderAdapters(){
 function selectAdapter(id){
   ACTIVE_ADAPTER = id;
   renderAdapters();
-  document.getElementById('sceneScanWrap').innerHTML = '<div class="muted" style="padding:12px;">Bấm <strong>🔍 Quét dữ liệu</strong> để nạp danh sách scene từ nguồn này.</div>';
+  if(SCAN_CACHE[id]){
+    document.getElementById('sceneScanWrap').innerHTML = SCAN_CACHE[id];
+  } else {
+    document.getElementById('sceneScanWrap').innerHTML = '<div class="muted" style="padding:12px;">Bấm <strong>🔍 Quét dữ liệu</strong> để nạp danh sách scene từ nguồn này.</div>';
+  }
 }
 
 function populatePackSelectors(){
@@ -77,12 +82,12 @@ function populatePackSelectors(){
   document.getElementById('packCount').textContent = ALL_PACKS.length;
 
   document.getElementById('allPacksWrap').innerHTML = `<table>
-    <thead><tr><th>Tên Bộ Đề</th><th>Thư mục</th><th>Gói ZIP</th><th></th></tr></thead>
+    <thead><tr><th>Tên Bộ Đề</th><th>Thư mục</th><th class="nowrap">Gói ZIP</th><th></th></tr></thead>
     <tbody>${ALL_PACKS.map(p => `<tr style="${p.id===ACTIVE_PACK_ID?'background:rgba(56,189,248,0.1);':''}">
       <td><strong>${p.label}</strong></td>
-      <td><code>${p.rel_root}</code></td>
-      <td>${p.student_zips.length} stu / ${p.teacher_zips.length} tea</td>
-      <td><button class="btn sm ${p.id===ACTIVE_PACK_ID?'primary':''}" onclick="selectPack('${p.id}')">${p.id===ACTIVE_PACK_ID?'✔ Đang chọn':'Chọn'}</button></td>
+      <td><code class="path-cell" title="${p.rel_root}">${p.rel_root}</code></td>
+      <td class="nowrap">${p.student_zips.length} stu / ${p.teacher_zips.length} tea</td>
+      <td class="nowrap"><button class="btn sm ${p.id===ACTIVE_PACK_ID?'primary':''}" onclick="selectPack('${p.id}')">${p.id===ACTIVE_PACK_ID?'✔ Đang chọn':'Chọn'}</button></td>
     </tr>`).join('')}</tbody></table>`;
 
   renderActivePackDetails();
@@ -105,7 +110,7 @@ function renderActivePackDetails(){
   const optHtml = sceneIds.map(s => `<option value="${s}">${s}</option>`).join('');
   document.getElementById('cvatScene').innerHTML = optHtml;
   document.getElementById('vScene').innerHTML = optHtml;
-  document.getElementById('consScene').innerHTML = optHtml;
+  document.getElementById('consScene').innerHTML = `<option value="">(Không chọn — chỉ QA hộp 3D)</option>` + optHtml;
 
   const teaHtml = p.teacher_zips.map(z => `<option value="${z}">${z}</option>`).join('');
   document.getElementById('teacherSelect').innerHTML = teaHtml;
@@ -165,15 +170,17 @@ async function scanDataset(){
     });
     const d = await res.json();
     if(!d.ok){ wrap.innerHTML = `<div style="padding:12px; color:var(--red);">✘ ${d.error}</div>`; return; }
-    wrap.innerHTML = `<table>
-      <thead><tr><th>Chọn</th><th>Scene / Đoạn</th><th>Frames</th><th>Nhãn / Điều kiện</th><th>Mô tả</th></tr></thead>
+    const html = `<table>
+      <thead><tr><th>Chọn</th><th class="nowrap">Scene / Đoạn</th><th class="nowrap">Frames</th><th>Nhãn / Điều kiện</th><th>Mô tả</th></tr></thead>
       <tbody>${d.scenes.map((s,i) => `<tr>
         <td><input type="checkbox" class="sc-chk" value="${s.name}" ${i<2?'checked':''} /></td>
-        <td><code>${s.name}</code></td>
-        <td>${s.nbr_samples}</td>
-        <td><span style="color:var(--amber); font-size:12px;">${s.tags}</span></td>
+        <td class="nowrap"><code>${s.name}</code></td>
+        <td class="nowrap">${s.nbr_samples}</td>
+        <td class="nowrap"><span style="color:var(--amber); font-size:12px;">${s.tags}</span></td>
         <td class="muted">${s.description}</td>
       </tr>`).join('')}</tbody></table>`;
+    SCAN_CACHE[ACTIVE_ADAPTER] = html;
+    wrap.innerHTML = html;
   } finally { setBtnLoading(btn, false); }
 }
 
@@ -284,11 +291,17 @@ async function cvatConnect(){
 
 async function cvatAssignStudent(){
   const log = document.getElementById('cvatLog'), btn = document.getElementById('btnAssignStu');
+  const stuName = document.getElementById('cvatStudentName').value.trim();
+  if(!stuName){
+    log.textContent = '⚠ Hãy nhập Tên học viên / Mã lớp trước khi tạo Task giao bài (vd: NguyenVanA).';
+    document.getElementById('cvatStudentName').focus();
+    return;
+  }
   setBtnLoading(btn, true, 'Đang tạo Task...');
   let sec = 0;
   const tm = setInterval(() => { sec++; log.textContent = `⏳ Đang tạo Task Student & upload ZIP (${sec}s)...`; }, 1000);
   try {
-    const payload = Object.assign(cvatCreds(), { scene_id: document.getElementById('cvatScene').value, student_name: document.getElementById('cvatStudentName').value.trim() || 'HocVien' });
+    const payload = Object.assign(cvatCreds(), { scene_id: document.getElementById('cvatScene').value, student_name: stuName });
     const res = await fetch('/api/cvat/assign_student', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
     const d = await res.json();
     log.textContent = d.ok ? `✔ ĐÃ GIAO BÀI (${sec}s)!\n• Task #${d.task_id}: ${d.task_name}\n• Link: ${d.url}` : ('✘ ' + d.error);
@@ -356,8 +369,9 @@ async function cvatGradeTask(taskId, taskName){
 
 async function cvatBatchGrade(){
   const tids = Array.from(document.querySelectorAll('.cvat-t-chk:checked')).map(c => +c.value);
-  if(!tids.length){ alert('Hãy tích chọn ít nhất 1 Task trong bảng để chấm hàng loạt!'); return; }
-  const btn = document.getElementById('btnCvatBatch'), out = document.getElementById('cvatGradeOut');
+  const out = document.getElementById('cvatGradeOut');
+  if(!tids.length){ out.innerHTML = '<div class="alert-red">⚠ Hãy tích chọn ít nhất 1 Task trong bảng phía trên để chấm hàng loạt.</div>'; return; }
+  const btn = document.getElementById('btnCvatBatch');
   setBtnLoading(btn, true, `Đang chấm ${tids.length} Task...`);
   out.innerHTML = `<div class="alert-cyan"><span class="spinner"></span>Đang kéo &amp; chấm ${tids.length} Task từ CVAT + Quét chống chép bài...</div>`;
   try {
@@ -543,7 +557,9 @@ async function runGradeTests(){
 
 async function runRealGrade(){
   const f = document.getElementById('studentFile').files[0];
-  if(!f){ alert('Hãy chọn file .zip hoặc .json bài làm học viên!'); return; }
+  const errBox = document.getElementById('gradeErrBox');
+  errBox.innerHTML = '';
+  if(!f){ errBox.innerHTML = '<div class="alert-red" style="margin-top:6px;">⚠ Hãy chọn file .zip hoặc .json bài làm học viên trước khi chấm.</div>'; return; }
   const btn = document.getElementById('btnGrade'), log = document.getElementById('gradeLog');
   setBtnLoading(btn, true, 'Đang chấm bài...');
   try {
@@ -561,8 +577,9 @@ async function runRealGrade(){
 
 async function runBatchGrade(){
   const files = document.getElementById('batchFiles').files;
-  if(!files.length){ alert('Hãy chọn ít nhất 1 file bài làm học viên (.zip / .json)!'); return; }
-  const btn = document.getElementById('btnBatchGrade'), wrap = document.getElementById('batchResultWrap');
+  const wrap = document.getElementById('batchResultWrap');
+  if(!files.length){ wrap.innerHTML = '<div class="alert-red">⚠ Hãy chọn ít nhất 1 file bài làm học viên (.zip / .json) để chấm cả lớp.</div>'; return; }
+  const btn = document.getElementById('btnBatchGrade');
   setBtnLoading(btn, true, `Đang chấm ${files.length} bài...`);
   wrap.innerHTML = `<div class="alert-cyan"><span class="spinner"></span>Đang chấm ${files.length} bài học viên &amp; chạy kiểm tra chống chép bài...</div>`;
   try {
@@ -580,8 +597,9 @@ async function runBatchGrade(){
 async function runConsensusQa(){
   const fa = document.getElementById('consFileA').files[0];
   const fb = document.getElementById('consFileB').files[0];
-  if(!fa || !fb){ alert('Hãy chọn đủ cả 2 file: Người A và Người B!'); return; }
-  const btn = document.getElementById('btnRunCons'), wrap = document.getElementById('consensusResultWrap');
+  const wrap = document.getElementById('consensusResultWrap');
+  if(!fa || !fb){ wrap.innerHTML = '<div class="alert-red">⚠ Hãy chọn đủ cả 2 file bài vẽ độc lập: Người A và Người B (.zip / .json).</div>'; return; }
+  const btn = document.getElementById('btnRunCons');
   setBtnLoading(btn, true, 'Đang QA chéo & hợp nhất...');
   wrap.innerHTML = `<div class="alert-cyan"><span class="spinner"></span>Đang so khớp 3D IoU giữa Người A &amp; Người B và hợp nhất Consensus GT...</div>`;
   try {
@@ -653,10 +671,16 @@ function clearVisualDiff(){
 async function loadScene(jumpFrameId){
   const sid = document.getElementById('vScene').value;
   if(!sid) return;
+  const mySeq = ++vLoadSeq;
+  vSelTrack = null;
+  document.getElementById('vFrameText').textContent = `⏳ Đang tải ${ACTIVE_PACK_ID} / ${sid}...`;
+  document.getElementById('vBoxInfo').textContent = 'Click vào bất kỳ hộp 3D nào trên BEV để soi tọa độ, kích thước, Euler và làm nổi bật trên 6 Camera.';
   const res = await fetch(`/api/scene?pack=${encodeURIComponent(ACTIVE_PACK_ID)}&id=${encodeURIComponent(sid)}`);
-  vData = await res.json();
+  const d = await res.json();
+  if(mySeq !== vLoadSeq) return; // Discard stale response
+  vData = d;
   if(vData.error){ document.getElementById('vBoxInfo').textContent = vData.error; return; }
-  vIdx = 0; vSelTrack = null;
+  vIdx = 0;
   if(jumpFrameId){
     const found = vData.frames.findIndex(f => f.id === jumpFrameId);
     if(found >= 0) vIdx = found;
@@ -763,11 +787,14 @@ function drawViewer(){
   const diffFrame = (ACTIVE_DIFF && ACTIVE_DIFF.frames) ? ACTIVE_DIFF.frames[fr.id] : null;
 
   const banner = document.getElementById('diffBanner');
+  const hint = document.getElementById('diffHintBanner');
   if(ACTIVE_DIFF){
     banner.style.display = 'flex';
+    if(hint) hint.style.display = 'none';
     document.getElementById('diffBannerText').innerHTML = `<strong>🔍 ${ACTIVE_DIFF.title}</strong> &nbsp;|&nbsp; <span style="color:var(--green);">┄ Nét đứt xanh: ${ACTIVE_DIFF.ref_label}</span> &nbsp;·&nbsp; <span style="color:var(--cyan);">▬ Xanh dương: Khớp</span> &nbsp;·&nbsp; <span style="color:var(--red);font-weight:700;">▬ Đỏ đậm: Sai lệch / Mâu thuẫn / Vẽ thừa</span>`;
   } else {
     banner.style.display = 'none';
+    if(hint) hint.style.display = 'flex';
   }
 
   document.getElementById('vFrameText').textContent = `${fr.id} (${vIdx+1}/${vData.frames.length}) · ${fr.boxes.length} boxes · ${fr.cams.length} cam`;

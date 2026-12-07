@@ -47,15 +47,15 @@ ADAPTER_CATALOG: list[AdapterInfo] = [
     AdapterInfo(
         id="kitti",
         name="KITTI 3D Object Detection",
-        description="Cắm trực tiếp thư mục KITTI (`velodyne/*.bin`, `image_2/*.png`, `label_2/*.txt`, `calib/*.txt`) sang Datumaro 3D 1.0.",
+        description="Cắm trực tiếp thư mục KITTI (velodyne/*.bin, image_2/, label_2/, calib/) sang Datumaro 3D 1.0.",
         has_gt=True,
         default_path="./data/kitti",
         supported_modes=["1-cam"],
     ),
     AdapterInfo(
         id="custom_pcd",
-        name="Dữ liệu LiDAR riêng / ROS2 (.pcd / .bin)",
-        description="Thư mục mây điểm `.pcd`/`.bin` + ảnh camera tự quay (chưa có nhãn GT) để giao 2 người vẽ QA chéo & tạo Consensus GT.",
+        name="Dữ liệu LiDAR riêng / ROS2",
+        description="Thư mục mây điểm .pcd / .bin + ảnh camera tự quay (chưa có nhãn GT) cho Nhánh 2 QA chéo & Consensus GT.",
         has_gt=False,
         default_path="./data/custom_raw",
         supported_modes=["student-only"],

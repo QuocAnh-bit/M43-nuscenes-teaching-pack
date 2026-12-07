@@ -75,8 +75,8 @@
 
             <h3>⚙️ Bước 2: Đặt Tên &amp; Đóng Gói Thành Bộ Riêng</h3>
             <div class="row">
-              <input type="text" id="newPackName" placeholder="Tên bộ đề mới (vd: De_Thi_K26_6Cam)" style="flex:1; min-width:200px;" />
-              <label id="wrapMultiCam" style="font-size:13px;"><input type="checkbox" id="optMultiCam" checked /> Đủ 6 Camera 360°</label>
+              <input type="text" id="newPackName" placeholder="Tên bộ đề mới (vd: De_Thi_K26)" style="flex:1; min-width:190px;" />
+              <label id="wrapMultiCam" class="nowrap" style="font-size:13px;"><input type="checkbox" id="optMultiCam" checked /> Đủ 6 Camera 360°</label>
             </div>
 
             <details class="adv-box">
@@ -100,10 +100,10 @@
           </div>
 
           <div class="card">
-            <h3>📚 Kho Bộ Đề Hiện Có (<span id="packCount">0</span> bộ)</h3>
-            <div id="allPacksWrap" class="muted" style="margin-bottom:14px;">Đang tải...</div>
+            <h3>📚 Kho Bộ Đề Hiện Có (<span id="packCount">0</span>&nbsp;bộ)</h3>
+            <div id="allPacksWrap" class="table-wrap muted" style="margin-bottom:14px;">Đang tải...</div>
             <h3>📦 Các file ZIP trong Bộ đề đang chọn</h3>
-            <div id="packTableWrap" class="muted">Đang tải...</div>
+            <div id="packTableWrap" class="table-wrap muted">Đang tải...</div>
           </div>
         </div>
       </section>
@@ -127,16 +127,18 @@
               <button class="btn primary" id="btnCvatConn" onclick="cvatConnect()">🔌 Kết nối</button>
             </div>
             <div class="row">
-              <input type="text" id="cvatUser" placeholder="Username" style="flex:1; min-width:120px;" />
-              <input type="password" id="cvatPass" placeholder="Password" style="flex:1; min-width:120px;" />
-              <input type="password" id="cvatToken" placeholder="Hoặc API Token (CVAT Online)" style="flex:1.2; min-width:150px;" />
+              <input type="text" id="cvatUser" placeholder="Username" style="flex:1; min-width:110px;" />
+              <input type="password" id="cvatPass" placeholder="Password" style="flex:1; min-width:110px;" />
+            </div>
+            <div class="row">
+              <input type="password" id="cvatToken" placeholder="Hoặc dán API Token (dùng cho CVAT Online app.cvat.ai)" style="width:100%;" />
             </div>
             <p class="muted" id="cvatConnMsg" style="margin-bottom:14px;">Chọn Local hoặc Online, nhập tài khoản (hoặc API Token) rồi bấm <strong>Kết nối</strong>.</p>
 
             <h3>2. Giao Bài / Tạo Cặp QA Chéo Từ Bộ Đề Đang Chọn</h3>
             <div class="row">
-              <select id="cvatScene" style="min-width:180px;"></select>
-              <input type="text" id="cvatStudentName" placeholder="Tên học viên / Mã lớp (vd: NguyenVanA)" style="flex:1; min-width:150px;" />
+              <select id="cvatScene" style="min-width:155px;"></select>
+              <input type="text" id="cvatStudentName" placeholder="Tên học viên / lớp (vd: NguyenVanA)" style="flex:1; min-width:180px;" />
             </div>
             <div class="row">
               <button class="btn primary" id="btnAssignStu" onclick="cvatAssignStudent()">🚀 Giao Bài 1 Học Viên (0 GT)</button>
@@ -179,7 +181,7 @@
         <!-- Single Grade -->
         <div id="gradeSinglePane" class="grid2">
           <div class="card">
-            <h3>📤 Nạp Bài Học Viên (<code>Datumaro 3D 1.0</code> .zip / .json)</h3>
+            <h3>📤 Nạp Bài Học Viên (Datumaro 3D 1.0 · .zip / .json)</h3>
             <div class="row">
               <input type="file" id="studentFile" accept=".zip,.json" style="width:100%;" />
             </div>
@@ -191,6 +193,7 @@
               <button class="btn primary" id="btnGrade" onclick="runRealGrade()">🎓 Chấm Bài Thật Ngay</button>
               <button class="btn" onclick="runGradeTests()">🧪 Chạy 22/22 Test Chấm Bài</button>
             </div>
+            <div id="gradeErrBox"></div>
             <details class="log-box">
               <summary>Xem log CLI chấm bài</summary>
               <pre class="term" id="gradeLog">Sẵn sàng chấm bài...</pre>
@@ -211,9 +214,11 @@
               <label class="muted">Đáp án Teacher: <select id="batchTeacherSelect"></select></label>
               <button class="btn green" id="btnBatchGrade" onclick="runBatchGrade()">🚀 Chấm Cả Lớp &amp; Xuất Excel</button>
             </div>
-            <p class="muted">Mẹo: Giữ phím <code>Ctrl</code> để chọn nhiều file <code>.zip</code> cùng lúc. Hệ thống sẽ tự xếp hạng, tổng hợp lỗi hay mắc nhất cả lớp và phát hiện nếu có 2 học viên sao chép bài (&gt;99.5% trùng khớp).</p>
+            <p class="muted">Mẹo: Giữ phím <code>Ctrl</code> để chọn nhiều file <code>.zip</code> cùng lúc. Hệ thống tự xếp hạng, tổng hợp lỗi hay mắc nhất cả lớp và phát hiện nếu có 2 học viên sao chép bài (&gt;99.5% trùng khớp).</p>
           </div>
-          <div id="batchResultWrap"></div>
+          <div id="batchResultWrap">
+            <div class="card muted">📊 Bảng xếp hạng cả lớp, cảnh báo chống chép bài và nút tải file Excel (.csv) sẽ hiển thị tại đây sau khi bấm <strong>Chấm Cả Lớp</strong>.</div>
+          </div>
         </div>
       </section>
 
@@ -228,11 +233,11 @@
           <h3>📤 Nạp 2 Bài Vẽ Độc Lập (Người A &amp; Người B)</h3>
           <div class="grid2">
             <div>
-              <label class="muted" style="display:block; margin-bottom:4px;">Bài vẽ <strong>Người A</strong> (<code>.zip</code> hoặc <code>.json</code>):</label>
+              <label class="muted" style="display:block; margin-bottom:4px;">Bài vẽ <strong>Người A</strong> (.zip hoặc .json):</label>
               <input type="file" id="consFileA" accept=".zip,.json" style="width:100%;" />
             </div>
             <div>
-              <label class="muted" style="display:block; margin-bottom:4px;">Bài vẽ <strong>Người B</strong> (<code>.zip</code> hoặc <code>.json</code>):</label>
+              <label class="muted" style="display:block; margin-bottom:4px;">Bài vẽ <strong>Người B</strong> (.zip hoặc .json):</label>
               <input type="file" id="consFileB" accept=".zip,.json" style="width:100%;" />
             </div>
           </div>
@@ -244,7 +249,9 @@
           </div>
         </div>
 
-        <div id="consensusResultWrap"></div>
+        <div id="consensusResultWrap">
+          <div class="card muted">🤝 Kết quả độ đồng thuận (Agreement F1), số hộp tự chốt vào <code>consensus_gt.zip</code> và danh sách hộp mâu thuẫn cần Reviewer duyệt sẽ hiển thị tại đây.</div>
+        </div>
       </section>
 
       <!-- SECTION 5: LIVE 6-CAM VIEWER & VISUAL DIFF -->
@@ -252,6 +259,14 @@
         <div class="page-head">
           <h2>🛰️ Kiểm Định Trực Quan — 3D BEV + 6 Camera &amp; Visual Diff</h2>
           <p>Soi độ khớp 3D–2D trên đủ 6 góc camera (<code>0.033 px</code>) hoặc chồng bài Học viên / Người B trực tiếp lên Đáp án Teacher / Người A để soi lỗi từng hộp.</p>
+        </div>
+
+        <div id="diffHintBanner" class="alert-cyan" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <div>💡 Đang xem <strong>Ground Truth gốc</strong>. Để bật chế độ <strong>Visual Diff</strong> (chồng hộp Học viên/Người B lên Đáp án/Người A), hãy chấm 1 bài ở Mục 3 hoặc chạy QA Chéo ở Mục 4 rồi bấm nút <em>Soi Visual Diff</em>.</div>
+          <div style="display:flex; gap:6px;">
+            <button class="btn sm primary" onclick="openTab('t-grade')">🎓 Sang Mục 3 Chấm Bài</button>
+            <button class="btn sm amber" onclick="openTab('t-consensus')">🤝 Sang Mục 4 QA Chéo</button>
+          </div>
         </div>
 
         <div id="diffBanner" class="alert-cyan" style="display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
