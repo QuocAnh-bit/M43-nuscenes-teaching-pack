@@ -60,5 +60,20 @@ M43-nuscenes-teaching-pack/
 ├── data_pack/                   # Nơi xuất 4 ZIP chính thức, build_summary.json & MANIFEST.json
 ├── samples/                     # Mẫu JSON Datumaro 3D chuẩn trích từ CVAT 2.81.0 (TV4)
 ├── qa/                          # Báo cáo & bằng chứng QA Baseline (T11), Pilot (T18), Docs (T23)
+├── submission/README.md         # README bài nộp chuẩn (lệnh chạy lại, phiên bản & bảng đóng góp)
+├── tools/                       # M43 Studio v2, CVAT Client (Local/Online), Extension 3D->2D
+├── Dockerfile                   # Đóng gói triển khai M43 Studio v2 bằng Docker
 └── requirements.txt             # Danh sách thư viện chuẩn để tái lập môi trường sạch
 ```
+
+## 5. Phiên bản & Đóng góp thành viên (`CVAT 2.81.0 · Datumaro 3D 1.0 · M43 Studio v2`)
+
+| Thành viên | Vai trò | Đóng góp |
+|---|---|---|
+| **TV1 — Dương Quốc Anh** | Lead & Tích hợp | Pipeline 1 lệnh (`build_pack.py`, `config.yaml`), đóng gói `T19` SHA-256, `M43 Studio v2` (Adapters, CVAT Local/Online, Chấm cả lớp & Chống chép bài, QA chéo Consensus GT, Visual Diff 6-Cam, Docker), quản lý Git & tài liệu demo. |
+| **TV2 — Trương Duy Anh** | Dữ liệu & Media | Chuyển đổi LiDAR `.pcd.bin` → `.pcd`, đồng bộ thời gian LiDAR ↔ Camera (1-cam & 6-cam), tối ưu nén JPEG `quality=80` (`lidar_media.py`, `T16`). |
+| **TV3 — Nguyễn Bình Anh** | Lõi 3D & Converter | Chuyển đổi tọa độ `Global → Ego → LiDAR` (`convert_annotations.py`), fix `BUG-05` (`72 + 98` tracks), fix `BUG-06` (Euler `Rx·Ry·Rz`), chiếu 3D lên camera + BEV `preview_qa.py` (`T31`, `0.033 px`). |
+| **TV4 — Hà Tiến Trịnh** | QA & Metrics | Kiểm định định lượng `verify_gt.py` (`0.00%` / `0.51%`), Baseline (`T11`) & Pilot QA (`T18`, 14/14 TC PASS), phát hiện `BUG-07`, công cụ chấm bài tự động `grade_student.py` (`T32`, 22/22 test PASS). |
+| **TV5 — Lê Hoàng Đức** | Tài liệu & UX | Trọn bộ `instructions/` (`student_guide.md`, `teacher_guide.md`, `label.json`, 9 ảnh CVAT `2.81.0` thực tế) & quy cách bàn giao `data_pack/README.md`. |
+
+Chi tiết README bài nộp & lệnh tái lập đầy đủ xem tại [submission/README.md](submission/README.md) và hướng dẫn demo tại [docs/HUONG_DAN_DEMO_M43_V2.md](docs/HUONG_DAN_DEMO_M43_V2.md).
