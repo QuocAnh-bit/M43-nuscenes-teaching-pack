@@ -6,36 +6,78 @@
   <title>M43 Studio v2 — Nền Tảng Đào Tạo, Chấm Thi & QA Chéo 3D LiDAR</title>
   <link rel="stylesheet" href="/ui/style.css" />
 </head>
-<body>
+<body class="role-student">
   <!-- LEFT SIDEBAR -->
   <aside class="sidebar">
     <div class="brand">
       <div class="logo">M43</div>
       <div>
-        <h1>M43 Studio v2</h1>
-        <p>3D LiDAR Training &amp; QA</p>
+        <h1>M43 Studio</h1>
+        <p id="roleSubTitle">Cổng Tự Học 3D (Học Viên)</p>
       </div>
     </div>
 
-    <div class="nav-group">Học Tập Dẫn Dắt (UX)</div>
-    <button class="nav-btn active" data-tab="t-learn">🧭 0. Lộ Trình Học 3D</button>
+    <!-- ROLE SWITCHER -->
+    <div class="role-switch" title="Chuyển nhanh giữa giao diện Học viên và Giảng viên">
+      <button class="role-btn student active" id="btnRoleStudent" onclick="setRole('student')">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        Học viên
+      </button>
+      <button class="role-btn teacher" id="btnRoleTeacher" onclick="setRole('teacher')">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20M12 16v4"/></svg>
+        Giảng viên
+      </button>
+    </div>
 
-    <div class="nav-group">Kho Dữ Liệu</div>
-    <button class="nav-btn" data-tab="t-packs">📦 1. Tạo &amp; Quản Lý Bộ Đề</button>
+    <!-- STUDENT NAVIGATION -->
+    <div class="student-only">
+      <div class="nav-group" style="color:var(--green);">Hành Trình Học Viên</div>
+      <button class="nav-btn active" data-tab="t-learn">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+        1. Lộ Trình &amp; Nhiệm Vụ
+      </button>
+      <button class="nav-btn" data-tab="t-grade">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>
+        2. Nộp Bài &amp; Gia Sư
+      </button>
+      <button class="nav-btn" data-tab="t-viewer">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+        3. Soi Lỗi 6-Cam (Diff)
+      </button>
+    </div>
 
-    <div class="nav-group">Nhánh 1 · Đào Tạo &amp; Chấm Thi</div>
-    <button class="nav-btn" data-tab="t-cvat">🔌 2. CVAT (Local / Online)</button>
-    <button class="nav-btn" data-tab="t-grade">🎓 3. Chấm Bài &amp; Xếp Hạng Lớp</button>
+    <!-- TEACHER / QA NAVIGATION -->
+    <div class="teacher-only">
+      <div class="nav-group">Đề Thi &amp; Giao Bài</div>
+      <button class="nav-btn" data-tab="t-packs">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg>
+        1. Tạo Bộ Đề Đa Nguồn
+      </button>
+      <button class="nav-btn" data-tab="t-cvat">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
+        2. CVAT (Local / Online)
+      </button>
 
-    <div class="nav-group">Nhánh 2 · Tạo GT Dữ Liệu Riêng</div>
-    <button class="nav-btn" data-tab="t-consensus">🤝 4. QA Chéo &amp; Consensus GT</button>
+      <div class="nav-group">Chấm Thi &amp; Tạo GT</div>
+      <button class="nav-btn" data-tab="t-grade">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+        3. Chấm Cả Lớp &amp; Đạo Bài
+      </button>
+      <button class="nav-btn" data-tab="t-consensus">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        4. QA Chéo &amp; Consensus GT
+      </button>
 
-    <div class="nav-group">Kiểm Định Trực Quan</div>
-    <button class="nav-btn" data-tab="t-viewer">🛰️ 5. Soi 6-Cam &amp; Visual Diff</button>
+      <div class="nav-group">Tiền Kiểm 3D</div>
+      <button class="nav-btn" data-tab="t-viewer">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+        5. Soi 6-Cam &amp; Visual Diff
+      </button>
+    </div>
 
     <div class="sidebar-foot">
-      <div id="envBadge">⏳ Đang kiểm tra hệ thống...</div>
-      <div style="margin-top:6px; opacity:.85;">M43 · Benchmark + Consensus + 6-Cam 0.033px</div>
+      <div id="envBadge">Đang kiểm tra hệ thống...</div>
+      <div style="margin-top:5px; opacity:.8;">M43 v2 · Guided Learning &amp; 3D QA</div>
     </div>
   </aside>
 
@@ -43,13 +85,18 @@
   <div class="main-wrap">
     <header class="topbar">
       <div class="pack-picker">
-        <span style="font-weight:700; color:var(--cyan); font-size:13px;">📦 Bộ đề đang chọn:</span>
-        <select id="activePackSelect" onchange="onPackChange()" style="min-width:230px; font-weight:700;"></select>
+        <span class="pill" id="roleTopBadge">CHẾ ĐỘ HỌC VIÊN</span>
+        <span style="font-weight:700; color:var(--muted); font-size:12.5px;">Bộ đề:</span>
+        <select id="activePackSelect" onchange="onPackChange()" style="min-width:210px; font-weight:600;"></select>
         <span id="activePackMeta" class="muted"></span>
       </div>
       <div style="display:flex; gap:8px; align-items:center;">
         <span class="pill" id="nuscStatus">Đang kiểm tra...</span>
-        <button class="btn sm" onclick="refreshStatus()">🔄 Làm mới</button>
+        <button class="btn sm" id="btnTheme" onclick="toggleTheme()" title="Chuyển Giao diện Sáng / Tối">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          Tối
+        </button>
+        <button class="btn sm" onclick="refreshStatus()">Làm mới</button>
       </div>
     </header>
 
@@ -57,137 +104,158 @@
       <!-- SECTION 0: GUIDED LEARNING HUB (STUDENT UX) -->
       <section id="t-learn" class="pane active">
         <div class="page-head">
-          <h2>🧭 Lộ Trình Tự Học Gán Nhãn 3D LiDAR (Guided Learning)</h2>
-          <p>Hành trình cầm tay chỉ việc cho người mới: <strong>Học quy tắc trực quan → Thực hành Game Tour 7 bước trong CVAT → Nộp bài nhận Gia Sư Dẫn Dắt → Soi Visual Diff 6-Cam → Nhận Chứng Chỉ PDF</strong>.</p>
+          <h2>
+            <svg class="ico" style="width:22px;height:22px;color:var(--green);" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+            Lộ Trình Tự Học Gán Nhãn 3D LiDAR (Guided Learning)
+          </h2>
+          <p>Hành trình từng bước dành cho người mới: <strong>Xem 4 quy tắc trực quan → Chơi Game Tour 7 bước trong CVAT → Nộp bài nhận Gia Sư Dẫn Dắt → Soi Visual Diff 6-Cam → Nhận Chứng Chỉ PDF</strong>.</p>
         </div>
 
-        <!-- Progress banner -->
-        <div class="card" style="background:linear-gradient(135deg,#0d1b34,#10233d); border-color:rgba(56,189,248,0.45);">
+        <!-- Hero Progress Banner -->
+        <div class="card hero">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
             <div>
-              <h3 style="margin:0; color:#f8fafc;">🎯 Tiến Độ Khóa Thực Hành 3D Annotator</h3>
-              <div class="muted" id="learnProgText">Hoàn thành 3 cấp độ dưới đây và đạt ≥ 85/100 điểm để mở khóa Chứng Chỉ!</div>
+              <h3 style="margin:0; font-size:16px;">Tiến Độ Khóa Thực Hành 3D Annotator</h3>
+              <div class="muted" id="learnProgText">Hoàn thành 3 cấp độ và đạt ≥ 85/100 điểm để mở khóa Chứng Chỉ thực hành!</div>
             </div>
             <span class="pill cyan" id="learnProgBadge">Cấp độ 1 / 3 · Sẵn sàng</span>
           </div>
-          <div style="height:10px; background:#091122; border-radius:99px; overflow:hidden; margin-bottom:14px;">
-            <div id="learnProgBar" style="width:25%; height:100%; background:linear-gradient(90deg,#38bdf8,#34d399); transition:width .4s;"></div>
+          <div style="height:9px; background:var(--border); border-radius:99px; overflow:hidden; margin-bottom:16px;">
+            <div id="learnProgBar" style="width:25%; height:100%; background:linear-gradient(90deg,#2563eb,#059669); transition:width .4s;"></div>
           </div>
 
           <div class="grid3">
-            <div class="kpi-card" style="border-color:rgba(56,189,248,0.45);">
+            <div class="kpi-card">
               <div style="display:flex; justify-content:space-between; align-items:center;">
                 <span class="pill cyan">Cấp 1 · Cơ bản</span>
-                <span class="muted">scene_01_easy</span>
+                <code>scene_01_easy</code>
               </div>
-              <div style="font-weight:800; font-size:14.5px; color:#f8fafc; margin:8px 0 4px;">Vẽ hộp 3D chuẩn &amp; Chạm đáy</div>
-              <p class="muted" style="margin-bottom:10px;">Làm quen 6 nhãn chuẩn, xoay góc nhìn LiDAR, chỉnh đáy chạm đất (≤ 20 cm) và hướng đầu xe (Yaw ≤ 15°).</p>
+              <div style="font-weight:800; font-size:14.5px; color:var(--text); margin:10px 0 4px;">Vẽ hộp 3D chuẩn &amp; Chạm mặt đường</div>
+              <p class="muted" style="margin-bottom:12px;">Làm quen 6 nhãn chuẩn, xoay mây điểm LiDAR, chỉnh đáy chạm đất (≤ 20 cm) và đúng hướng đầu xe (Yaw ≤ 15°).</p>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button class="btn sm primary" onclick="openTab('t-viewer')">👁 Xem mẫu 6-Cam</button>
-                <button class="btn sm" onclick="openTab('t-cvat')">🎮 Mở trên CVAT</button>
+                <a class="btn sm primary" href="http://localhost:8080" target="_blank">Bắt đầu Bài 1 trên CVAT</a>
+                <button class="btn sm" onclick="openTab('t-grade')">Nộp Bài 1</button>
               </div>
             </div>
 
-            <div class="kpi-card" style="border-color:rgba(251,191,36,0.4);">
+            <div class="kpi-card">
               <div style="display:flex; justify-content:space-between; align-items:center;">
                 <span class="pill amber">Cấp 2 · Tracking</span>
-                <span class="muted">scene_02_hard</span>
+                <code>scene_02_hard</code>
               </div>
-              <div style="font-weight:800; font-size:14.5px; color:#f8fafc; margin:8px 0 4px;">Giữ Track ID &amp; Phím O (Outside)</div>
-              <p class="muted" style="margin-bottom:10px;">Thực hành trên ngã tư đông (98 tracks): chuyển frame bằng <code>F/D</code>, bật <code>O</code> khi xe khuất để IDSW = 0.</p>
+              <div style="font-weight:800; font-size:14.5px; color:var(--text); margin:10px 0 4px;">Giữ Track ID &amp; Phím O (Outside)</div>
+              <p class="muted" style="margin-bottom:12px;">Thực hành ngã tư đông (98 tracks): chuyển frame bằng <code>F/D</code>, bật phím <code>O</code> khi xe khuất để IDSW = 0.</p>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button class="btn sm amber" onclick="openSceneInViewer('scene_02_hard')">🛰️ Soi giao lộ 98 tracks</button>
+                <a class="btn sm amber" href="http://localhost:8080" target="_blank">Bắt đầu Bài 2 trên CVAT</a>
               </div>
             </div>
 
-            <div class="kpi-card" id="level3Card" style="border-color:rgba(52,211,153,0.4);">
+            <div class="kpi-card" id="level3Card">
               <div style="display:flex; justify-content:space-between; align-items:center;">
                 <span class="pill">Cấp 3 · Chứng Chỉ</span>
-                <span class="muted">≥ 85 / 100 điểm</span>
+                <code>≥ 85 / 100</code>
               </div>
-              <div style="font-weight:800; font-size:14.5px; color:#f8fafc; margin:8px 0 4px;">Chấm Tự Động &amp; Gia Sư Sửa Lỗi</div>
-              <p class="muted" style="margin-bottom:10px;">Nộp bài → nhận <strong>Lời khuyên Gia sư</strong> → soi tận mắt lỗi trên <strong>Visual Diff 6-Cam</strong> → đạt ≥ 85 điểm nhận <strong>Chứng Chỉ PDF</strong>.</p>
+              <div style="font-weight:800; font-size:14.5px; color:var(--text); margin:10px 0 4px;">Chấm Tự Động &amp; Gia Sư Sửa Lỗi</div>
+              <p class="muted" style="margin-bottom:12px;">Nộp bài → nhận <strong>Lời khuyên Gia sư</strong> → soi lỗi trực tiếp trên <strong>Visual Diff 6-Cam</strong> → nhận <strong>Chứng Chỉ PDF</strong>.</p>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button class="btn sm green" onclick="openTab('t-grade')">🎓 Nộp Bài Chấm Ngay</button>
+                <button class="btn sm green" onclick="openTab('t-grade')">Nộp Bài Chấm Ngay</button>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- 4 Pitfall cards + Interactive Checklist -->
-        <div class="grid2">
-          <div class="card">
-            <h3>⚠️ 4 Bẫy Kinh Điển (Đúng vs Sai) — Xem 30 Giây Tránh Mất Điểm</h3>
-            <div class="grid2" style="gap:10px;">
-              <div class="kpi-card">
-                <div style="font-weight:800; color:var(--amber); margin-bottom:4px;">1. Xoay ngược đầu xe 180°</div>
-                <div class="muted"><span style="color:var(--green);">✔ Đúng:</span> Mũi tên hướng ra phía đầu xe chạy (mặt xanh).<br/><span style="color:var(--red);">✘ Sai:</span> Chỉ khớp khung ngoài nhưng mũi tên chĩa ngược (mất 20% điểm Yaw).</div>
+        <!-- 4 Real-Photo Pitfall Cards -->
+        <div class="card">
+          <h3>
+            <svg class="ico" style="color:var(--amber);" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            4 Bẫy Kinh Điển (Minh Họa Ảnh Thật CVAT — Bấm Vào Ảnh Để Phóng To)
+          </h3>
+          <div class="grid4">
+            <div class="pitfall-card">
+              <img class="pitfall-img" src="/files/instructions/images/direction.png" alt="Hướng đầu xe" onclick="openImgModal(this.src)" />
+              <div class="pitfall-body">
+                <div class="pitfall-title">1. Xoay đúng hướng đầu xe (Yaw)</div>
+                <div class="muted"><strong style="color:var(--green);">Đúng:</strong> Mũi tên chĩa đúng chiều xe chạy (sai ≤ 15°).<br/><strong style="color:var(--red);">Sai:</strong> Ngược đầu 180° làm mất 20% điểm Yaw.</div>
               </div>
-              <div class="kpi-card">
-                <div style="font-weight:800; color:var(--amber); margin-bottom:4px;">2. Hộp bay lơ lửng khỏi đất</div>
-                <div class="muted"><span style="color:var(--green);">✔ Đúng:</span> Soi khung <strong>Side &amp; Front</strong> kéo đáy chạm mặt đường (≤ 20 cm).<br/><span style="color:var(--red);">✘ Sai:</span> Chỉ nhìn khung Top làm hộp lơ lửng hoặc chìm xuống đất.</div>
+            </div>
+            <div class="pitfall-card">
+              <img class="pitfall-img" src="/files/instructions/images/box.png" alt="Chạm đáy mặt đường" onclick="openImgModal(this.src)" />
+              <div class="pitfall-body">
+                <div class="pitfall-title">2. Kéo đáy hộp chạm mặt đường</div>
+                <div class="muted"><strong style="color:var(--green);">Đúng:</strong> Soi khung Side &amp; Front kéo sát nền (≤ 20 cm).<br/><strong style="color:var(--red);">Sai:</strong> Hộp bay lơ lửng hoặc chìm dưới đường.</div>
               </div>
-              <div class="kpi-card">
-                <div style="font-weight:800; color:var(--amber); margin-bottom:4px;">3. Quên bấm phím O (Outside)</div>
-                <div class="muted"><span style="color:var(--green);">✔ Đúng:</span> Xe khuất → bấm <code>O</code> để ẩn từ frame đó.<br/><span style="color:var(--red);">✘ Sai:</span> Xóa cả Track (mất sạch các frame trước) hoặc để hộp "ma" trượt.</div>
+            </div>
+            <div class="pitfall-card">
+              <img class="pitfall-img" src="/files/qa/t18_pilot/QC_scene01_f15_truck_track4_giu_track.jpg" alt="Giữ Track ID" onclick="openImgModal(this.src)" />
+              <div class="pitfall-body">
+                <div class="pitfall-title">3. Giữ Track ID &amp; Phím O (Outside)</div>
+                <div class="muted"><strong style="color:var(--green);">Đúng:</strong> Chọn chế độ Track; xe khuất bấm <code>O</code>.<br/><strong style="color:var(--red);">Sai:</strong> Xóa cả Track làm mất toàn bộ frame trước.</div>
               </div>
-              <div class="kpi-card">
-                <div style="font-weight:800; color:var(--amber); margin-bottom:4px;">4. Nhầm nhãn hoặc bỏ sót người đi bộ</div>
-                <div class="muted"><span style="color:var(--green);">✔ Đúng:</span> Đối chiếu ảnh 6 Camera để phân biệt <code>truck/bus</code> và tìm cụm điểm nhỏ <code>pedestrian</code>.<br/><span style="color:var(--red);">✘ Sai:</span> Chỉ nhìn LiDAR không nhìn ảnh 2D.</div>
+            </div>
+            <div class="pitfall-card">
+              <img class="pitfall-img" src="/files/instructions/images/camera_compare.png" alt="Đối chiếu Camera" onclick="openImgModal(this.src)" />
+              <div class="pitfall-body">
+                <div class="pitfall-title">4. Đối chiếu 6 Camera thật</div>
+                <div class="muted"><strong style="color:var(--green);">Đúng:</strong> Nhìn ảnh 2D phân biệt <code>truck/bus/pedestrian</code>.<br/><strong style="color:var(--red);">Sai:</strong> Chỉ nhìn mây điểm dễ sót người đi bộ.</div>
               </div>
             </div>
           </div>
+        </div>
 
-          <div class="card">
-            <h3>✅ Checklist Tự Rà Soát Trước Khi Nộp Bài (Interactive)</h3>
-            <p class="muted" style="margin-bottom:10px;">Tích đủ 4 bước kiểm tra sau khi hoàn thành <strong>🎮 Game Tour 7 Bước</strong> trong CVAT:</p>
-            <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
-              <label class="kpi-card" style="cursor:pointer; display:flex; gap:9px; align-items:center;">
-                <input type="checkbox" class="learn-chk" onchange="updateLearnChecklist()" />
-                <span>Đã kiểm tra <strong>mũi tên đầu xe</strong> &amp; <strong>đáy hộp chạm mặt đường</strong> trên khung Side/Front.</span>
-              </label>
-              <label class="kpi-card" style="cursor:pointer; display:flex; gap:9px; align-items:center;">
-                <input type="checkbox" class="learn-chk" onchange="updateLearnChecklist()" />
-                <span>Đã dùng chế độ <strong>Track</strong> và bấm phím <code>O</code> (Outside) cho các vật thể rời khung hình.</span>
-              </label>
-              <label class="kpi-card" style="cursor:pointer; display:flex; gap:9px; align-items:center;">
-                <input type="checkbox" class="learn-chk" onchange="updateLearnChecklist()" />
-                <span>Đã bấm <code>Ctrl + S</code> lưu trong CVAT (và xem thử khung 3D chiếu lên ảnh camera bằng Extension).</span>
-              </label>
-              <label class="kpi-card" style="cursor:pointer; display:flex; gap:9px; align-items:center;">
-                <input type="checkbox" class="learn-chk" onchange="updateLearnChecklist()" />
-                <span>Đã xuất bài theo chuẩn <code>Datumaro 3D 1.0</code> (tắt <em>Save images</em>) hoặc chấm trực tiếp qua Mục 2.</span>
-              </label>
-            </div>
-            <div id="learnCheckMsg" class="muted" style="margin-bottom:8px;">Đã kiểm tra: <strong>0 / 4</strong> mục.</div>
-            <button class="btn green" id="btnLearnGoGrade" onclick="openTab('t-grade')">🎓 Sang Mục 3 Nộp Bài &amp; Nhận Nhận Xét Gia Sư</button>
+        <!-- Interactive Checklist -->
+        <div class="card">
+          <h3>
+            <svg class="ico" style="color:var(--green);" viewBox="0 0 24 24"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            Checklist Tự Rà Soát Trước Khi Nộp Bài
+          </h3>
+          <div class="grid2" style="gap:10px; margin-bottom:12px;">
+            <label class="kpi-card" style="cursor:pointer; display:flex; gap:10px; align-items:center;">
+              <input type="checkbox" class="learn-chk" onchange="updateLearnChecklist()" />
+              <span style="font-size:13px;">Đã kiểm tra <strong>mũi tên đầu xe</strong> &amp; <strong>đáy hộp chạm mặt đường</strong> trên Side/Front.</span>
+            </label>
+            <label class="kpi-card" style="cursor:pointer; display:flex; gap:10px; align-items:center;">
+              <input type="checkbox" class="learn-chk" onchange="updateLearnChecklist()" />
+              <span style="font-size:13px;">Đã dùng chế độ <strong>Track</strong> và bấm phím <code>O</code> (Outside) cho vật thể rời khung hình.</span>
+            </label>
+            <label class="kpi-card" style="cursor:pointer; display:flex; gap:10px; align-items:center;">
+              <input type="checkbox" class="learn-chk" onchange="updateLearnChecklist()" />
+              <span style="font-size:13px;">Đã bấm <code>Ctrl + S</code> lưu trong CVAT (và hoàn thành <strong>Game Tour 7 bước</strong>).</span>
+            </label>
+            <label class="kpi-card" style="cursor:pointer; display:flex; gap:10px; align-items:center;">
+              <input type="checkbox" class="learn-chk" onchange="updateLearnChecklist()" />
+              <span style="font-size:13px;">Đã xuất bài theo chuẩn <code>Datumaro 3D 1.0</code> (tắt <em>Save images</em>).</span>
+            </label>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div id="learnCheckMsg" class="muted">Đã kiểm tra: <strong>0 / 4</strong> mục.</div>
+            <button class="btn green" id="btnLearnGoGrade" onclick="openTab('t-grade')">Sang Bước 2: Nộp Bài &amp; Nhận Nhận Xét Gia Sư</button>
           </div>
         </div>
       </section>
 
-      <!-- SECTION 1: MULTI-DATASET ADAPTERS & PACK MANAGER -->
+      <!-- SECTION 1: MULTI-DATASET ADAPTERS & PACK MANAGER (TEACHER) -->
       <section id="t-packs" class="pane">
         <div class="page-head">
-          <h2>📦 Tạo Bộ Đề Từ Nhiều Nguồn Dữ Liệu (Không Ghi Đè)</h2>
+          <h2>Tạo Bộ Đề Từ Nhiều Nguồn Dữ Liệu (Không Ghi Đè)</h2>
           <p>Cắm trực tiếp nguồn <strong>nuScenes</strong>, <strong>KITTI 3D</strong> hoặc <strong>thư mục LiDAR riêng (.pcd/.bin chưa có GT)</strong> — mỗi bộ đề lưu tách riêng trong <code>data_pack/packs/</code>.</p>
         </div>
 
         <div class="grid2">
           <div class="card">
-            <h3>🔌 Bước 1: Chọn Nguồn Dữ Liệu (Plug-in Adapter)</h3>
+            <h3>Bước 1: Chọn Nguồn Dữ Liệu (Plug-in Adapter)</h3>
             <div id="adapterGrid" class="adapter-grid"></div>
 
             <div class="row">
               <input type="text" id="dsPath" value="./data/nuScenes-mini" style="flex:1; min-width:200px;" placeholder="Đường dẫn thư mục dữ liệu..." />
-              <input type="text" id="dsVer" value="v1.0-mini" style="width:115px;" title="Phiên bản nuScenes (v1.0-mini / v1.0-trainval)" />
-              <button class="btn primary" id="btnScan" onclick="scanDataset()">🔍 Quét dữ liệu</button>
+              <input type="text" id="dsVer" value="v1.0-mini" style="width:115px;" title="Phiên bản nuScenes" />
+              <button class="btn primary" id="btnScan" onclick="scanDataset()">Quét dữ liệu</button>
             </div>
 
-            <div id="sceneScanWrap" style="max-height:220px; overflow:auto; border:1px solid var(--border); border-radius:10px; margin-bottom:12px;">
+            <div id="sceneScanWrap" style="max-height:220px; overflow:auto; border:1px solid var(--border); border-radius:10px; margin-bottom:14px;">
               <div class="muted" style="padding:12px;">Bấm <strong>Quét dữ liệu</strong> để xem danh sách scene khả dụng.</div>
             </div>
 
-            <h3>⚙️ Bước 2: Đặt Tên &amp; Đóng Gói Thành Bộ Riêng</h3>
+            <h3>Bước 2: Đặt Tên &amp; Đóng Gói Thành Bộ Riêng</h3>
             <div class="row">
               <input type="text" id="newPackName" placeholder="Tên bộ đề mới (vd: De_Thi_K26)" style="flex:1; min-width:190px;" />
               <label id="wrapMultiCam" class="nowrap" style="font-size:13px;"><input type="checkbox" id="optMultiCam" checked /> Đủ 6 Camera 360°</label>
@@ -204,8 +272,8 @@
             </details>
 
             <div class="row">
-              <button class="btn green" id="btnBuild" onclick="runBuildPackSet()">🔨 Đóng Gói Bộ Đề Mới</button>
-              <button class="btn" onclick="runSelfTest()">✅ Self-Test (0 GT Leak)</button>
+              <button class="btn green" id="btnBuild" onclick="runBuildPackSet()">Đóng Gói Bộ Đề Mới</button>
+              <button class="btn" onclick="runSelfTest()">Self-Test (0 GT Leak)</button>
             </div>
             <details class="log-box" id="buildLogBox">
               <summary>Xem log đóng gói chi tiết</summary>
@@ -214,18 +282,18 @@
           </div>
 
           <div class="card">
-            <h3>📚 Kho Bộ Đề Hiện Có (<span id="packCount">0</span>&nbsp;bộ)</h3>
-            <div id="allPacksWrap" class="table-wrap muted" style="margin-bottom:14px;">Đang tải...</div>
-            <h3>📦 Các file ZIP trong Bộ đề đang chọn</h3>
+            <h3>Kho Bộ Đề Hiện Có (<span id="packCount">0</span>&nbsp;bộ)</h3>
+            <div id="allPacksWrap" class="table-wrap muted" style="margin-bottom:16px;">Đang tải...</div>
+            <h3>Các file ZIP trong Bộ đề đang chọn</h3>
             <div id="packTableWrap" class="table-wrap muted">Đang tải...</div>
           </div>
         </div>
       </section>
 
-      <!-- SECTION 2: CVAT LOCAL & ONLINE -->
+      <!-- SECTION 2: CVAT LOCAL & ONLINE (TEACHER) -->
       <section id="t-cvat" class="pane">
         <div class="page-head">
-          <h2>🔌 Kết Nối CVAT 1-Click (Hỗ Trợ Cả Local &amp; CVAT Online)</h2>
+          <h2>Kết Nối CVAT 1-Click (Local &amp; Online)</h2>
           <p>Giao bài học viên, tạo Task đáp án, <strong>tạo cặp Task QA chéo (Người A + B)</strong> và kéo bài về chấm tự động trực tiếp trên CVAT 2.81+.</p>
         </div>
 
@@ -233,12 +301,12 @@
           <div class="card">
             <h3>1. Đăng nhập CVAT</h3>
             <div class="row">
-              <button class="btn sm primary" id="btnPresetLocal" onclick="setCvatPreset('local')">💻 CVAT Local (localhost:8080)</button>
-              <button class="btn sm" id="btnPresetOnline" onclick="setCvatPreset('online')">☁️ CVAT Online (app.cvat.ai)</button>
+              <button class="btn sm primary" id="btnPresetLocal" onclick="setCvatPreset('local')">CVAT Local (localhost:8080)</button>
+              <button class="btn sm" id="btnPresetOnline" onclick="setCvatPreset('online')">CVAT Online (app.cvat.ai)</button>
             </div>
             <div class="row">
               <input type="text" id="cvatUrl" value="http://localhost:8080" style="flex:1; min-width:190px;" />
-              <button class="btn primary" id="btnCvatConn" onclick="cvatConnect()">🔌 Kết nối</button>
+              <button class="btn primary" id="btnCvatConn" onclick="cvatConnect()">Kết nối</button>
             </div>
             <div class="row">
               <input type="text" id="cvatUser" placeholder="Username" style="flex:1; min-width:110px;" />
@@ -249,19 +317,19 @@
             </div>
             <p class="muted" id="cvatConnMsg" style="margin-bottom:14px;">Chọn Local hoặc Online, nhập tài khoản (hoặc API Token) rồi bấm <strong>Kết nối</strong>.</p>
 
-            <h3>2. Giao Bài / Tạo Cặp QA Chéo Từ Bộ Đề Đang Chọn</h3>
+            <h3>2. Giao Bài / Tạo Cặp QA Chéo</h3>
             <div class="row">
               <select id="cvatScene" style="min-width:155px;"></select>
               <input type="text" id="cvatStudentName" placeholder="Tên học viên / lớp (vd: NguyenVanA)" style="flex:1; min-width:180px;" />
             </div>
             <div class="row">
-              <button class="btn primary" id="btnAssignStu" onclick="cvatAssignStudent()">🚀 Giao Bài 1 Học Viên (0 GT)</button>
-              <button class="btn green" id="btnCreateTea" onclick="cvatCreateTeacher()">📘 Tạo Task Đáp Án (Teacher)</button>
+              <button class="btn primary" id="btnAssignStu" onclick="cvatAssignStudent()">Giao Bài 1 Học Viên (0 GT)</button>
+              <button class="btn green" id="btnCreateTea" onclick="cvatCreateTeacher()">Tạo Task Đáp Án (Teacher)</button>
             </div>
-            <div class="row" style="padding-top:8px; border-top:1px dashed var(--border);">
+            <div class="row" style="padding-top:10px; border-top:1px dashed var(--border);">
               <input type="text" id="qaNameA" value="NguoiA" style="width:110px;" />
               <input type="text" id="qaNameB" value="NguoiB" style="width:110px;" />
-              <button class="btn amber" id="btnCreatePair" onclick="cvatCreateQaPair()">🤝 Tạo Cặp Task QA Chéo (A + B)</button>
+              <button class="btn amber" id="btnCreatePair" onclick="cvatCreateQaPair()">Tạo Cặp Task QA Chéo (A + B)</button>
             </div>
             <details class="log-box" open>
               <summary>Trạng thái thao tác CVAT</summary>
@@ -271,8 +339,8 @@
 
           <div class="card">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-              <h3 style="margin:0;">📋 Danh Sách Task Trên CVAT</h3>
-              <button class="btn green sm" id="btnCvatBatch" onclick="cvatBatchGrade()" style="display:none;">🏆 Chấm Hàng Loạt Task Đã Tích</button>
+              <h3 style="margin:0;">Danh Sách Task Trên CVAT</h3>
+              <button class="btn green sm" id="btnCvatBatch" onclick="cvatBatchGrade()" style="display:none;">Chấm Hàng Loạt Task Đã Tích</button>
             </div>
             <div id="cvatTaskTable" class="muted" style="max-height:280px; overflow:auto;">Kết nối CVAT bên trái để tải danh sách Task.</div>
             <div id="cvatGradeOut" style="margin-top:14px;"></div>
@@ -280,22 +348,22 @@
         </div>
       </section>
 
-      <!-- SECTION 3: SINGLE & BATCH CLASS GRADING -->
+      <!-- SECTION 3: GRADING (STUDENT SINGLE + TEACHER BATCH) -->
       <section id="t-grade" class="pane">
         <div class="page-head">
-          <h2>🎓 Nhánh 1 — Chấm Bài Tự Động, Xếp Hạng Lớp &amp; Chống Chép Bài</h2>
-          <p>Chấm chi tiết từng bài (có nút <strong>Soi Visual Diff 6-Cam</strong> &amp; <strong>In Chứng Chỉ PDF</strong>) hoặc chấm đồng loạt cả lớp + xuất bảng điểm Excel (<code>.csv</code>).</p>
+          <h2>Chấm Bài Tự Động, Gia Sư Dẫn Dắt &amp; Xếp Hạng Lớp</h2>
+          <p>Chấm chi tiết từng bài kèm <strong>Lời khuyên Gia sư</strong>, <strong>Visual Diff 6-Cam</strong> &amp; <strong>Chứng Chỉ PDF</strong> (chế độ Giảng viên có thêm Chấm cả lớp + Chống chép bài + Xuất Excel).</p>
         </div>
 
-        <div class="subtabs">
-          <button class="subtab active" id="stSingle" onclick="switchGradeSub('single')">📄 Chấm 1 Bài Chi Tiết</button>
-          <button class="subtab" id="stBatch" onclick="switchGradeSub('batch')">🏆 Chấm Cả Lớp + Chống Chép Bài + Xuất Excel</button>
+        <div class="subtabs teacher-only">
+          <button class="subtab active" id="stSingle" onclick="switchGradeSub('single')">Chấm 1 Bài Chi Tiết</button>
+          <button class="subtab" id="stBatch" onclick="switchGradeSub('batch')">Chấm Cả Lớp + Chống Chép Bài + Xuất Excel</button>
         </div>
 
         <!-- Single Grade -->
         <div id="gradeSinglePane" class="grid2">
           <div class="card">
-            <h3>📤 Nạp Bài Học Viên (Datumaro 3D 1.0 · .zip / .json)</h3>
+            <h3>Nạp Bài Làm (Datumaro 3D 1.0 · .zip / .json)</h3>
             <div class="row">
               <input type="file" id="studentFile" accept=".zip,.json" style="width:100%;" />
             </div>
@@ -304,8 +372,8 @@
               <label class="muted"><input type="checkbox" id="optOnlyAnn" /> Chỉ chấm frame đã vẽ</label>
             </div>
             <div class="row">
-              <button class="btn primary" id="btnGrade" onclick="runRealGrade()">🎓 Chấm Bài Thật Ngay</button>
-              <button class="btn" onclick="runGradeTests()">🧪 Chạy 22/22 Test Chấm Bài</button>
+              <button class="btn primary" id="btnGrade" onclick="runRealGrade()">Chấm Bài &amp; Nhận Nhận Xét Ngay</button>
+              <button class="btn teacher-only" onclick="runGradeTests()">Chạy 22/22 Test Chấm Bài</button>
             </div>
             <div id="gradeErrBox"></div>
             <details class="log-box">
@@ -314,37 +382,37 @@
             </details>
           </div>
           <div class="card">
-            <h3>📊 Bảng Điểm Chi Tiết</h3>
-            <div id="gradeReportWrap" class="muted">Chọn file bài làm bên trái rồi bấm <strong>Chấm Bài Thật Ngay</strong>.</div>
+            <h3>Bảng Điểm &amp; Nhận Xét Gia Sư</h3>
+            <div id="gradeReportWrap" class="muted">Chọn file bài làm bên trái rồi bấm <strong>Chấm Bài &amp; Nhận Nhận Xét Ngay</strong>.</div>
           </div>
         </div>
 
         <!-- Batch Class Grade -->
         <div id="gradeBatchPane" style="display:none;">
           <div class="card">
-            <h3>🏆 Chọn Nhiều Bài Học Viên Cùng Lúc (Chấm Cả Lớp + Quét Chép Bài)</h3>
+            <h3>Chọn Nhiều Bài Học Viên Cùng Lúc (Chấm Cả Lớp + Quét Chép Bài)</h3>
             <div class="row">
               <input type="file" id="batchFiles" accept=".zip,.json" multiple style="flex:1; min-width:240px;" />
               <label class="muted">Đáp án Teacher: <select id="batchTeacherSelect"></select></label>
-              <button class="btn green" id="btnBatchGrade" onclick="runBatchGrade()">🚀 Chấm Cả Lớp &amp; Xuất Excel</button>
+              <button class="btn green" id="btnBatchGrade" onclick="runBatchGrade()">Chấm Cả Lớp &amp; Xuất Excel</button>
             </div>
-            <p class="muted">Mẹo: Giữ phím <code>Ctrl</code> để chọn nhiều file <code>.zip</code> cùng lúc. Hệ thống tự xếp hạng, tổng hợp lỗi hay mắc nhất cả lớp và phát hiện nếu có 2 học viên sao chép bài (&gt;99.5% trùng khớp).</p>
+            <p class="muted">Giữ phím <code>Ctrl</code> chọn nhiều file <code>.zip</code>. Hệ thống tự xếp hạng, thống kê lỗi cả lớp và phát hiện nếu có 2 học viên sao chép bài (&gt;99.5% trùng khớp).</p>
           </div>
           <div id="batchResultWrap">
-            <div class="card muted">📊 Bảng xếp hạng cả lớp, cảnh báo chống chép bài và nút tải file Excel (.csv) sẽ hiển thị tại đây sau khi bấm <strong>Chấm Cả Lớp</strong>.</div>
+            <div class="card muted">Bảng xếp hạng cả lớp, cảnh báo chống chép bài và nút tải file Excel (.csv) sẽ hiển thị tại đây.</div>
           </div>
         </div>
       </section>
 
-      <!-- SECTION 4: BRANCH 2 CROSS-QA & CONSENSUS GT -->
+      <!-- SECTION 4: BRANCH 2 CROSS-QA & CONSENSUS GT (TEACHER) -->
       <section id="t-consensus" class="pane">
         <div class="page-head">
-          <h2>🤝 Nhánh 2 — QA Chéo 2 Người Vẽ &amp; Hợp Nhất Consensus GT (Không Cần GT Gốc)</h2>
-          <p>Dùng cho <strong>dữ liệu riêng mới quay chưa có nhãn</strong>: so sánh bài vẽ độc lập của Người A &amp; Người B, đo chỉ số đồng thuận chi tiết, tự hợp nhất hộp đồng thuận cao thành <code>consensus_gt.zip</code> để train AI và lọc riêng các hộp mâu thuẫn cho Reviewer duyệt.</p>
+          <h2>Nhánh 2 — QA Chéo 2 Người Vẽ &amp; Hợp Nhất Consensus GT</h2>
+          <p>Dùng cho <strong>dữ liệu riêng mới quay chưa có nhãn</strong>: so sánh bài vẽ độc lập của Người A &amp; Người B, đo chỉ số đồng thuận chi tiết, tự hợp nhất hộp đồng thuận cao thành <code>consensus_gt.zip</code> để train AI và lọc riêng hộp mâu thuẫn.</p>
         </div>
 
         <div class="card">
-          <h3>📤 Nạp 2 Bài Vẽ Độc Lập (Người A &amp; Người B)</h3>
+          <h3>Nạp 2 Bài Vẽ Độc Lập (Người A &amp; Người B)</h3>
           <div class="grid2">
             <div>
               <label class="muted" style="display:block; margin-bottom:4px;">Bài vẽ <strong>Người A</strong> (.zip hoặc .json):</label>
@@ -357,71 +425,90 @@
           </div>
           <div class="row" style="margin-top:12px;">
             <label class="muted">Scene đối chiếu 6-Cam (tùy chọn): <select id="consScene"></select></label>
-            <label class="muted">Ngưỡng 3D IoU đồng thuận: <input type="number" id="consIou" value="0.70" step="0.05" min="0.3" max="0.95" style="width:74px;" /></label>
-            <label class="muted">Ngưỡng lệch Yaw (°): <input type="number" id="consYaw" value="15" min="5" max="45" style="width:68px;" /></label>
-            <button class="btn amber" id="btnRunCons" onclick="runConsensusQa()">🤝 Chạy QA Chéo &amp; Tạo Consensus GT</button>
+            <label class="muted">Ngưỡng 3D IoU: <input type="number" id="consIou" value="0.70" step="0.05" min="0.3" max="0.95" style="width:74px;" /></label>
+            <label class="muted">Ngưỡng Yaw (°): <input type="number" id="consYaw" value="15" min="5" max="45" style="width:68px;" /></label>
+            <button class="btn amber" id="btnRunCons" onclick="runConsensusQa()">Chạy QA Chéo &amp; Tạo Consensus GT</button>
           </div>
         </div>
 
         <div id="consensusResultWrap">
-          <div class="card muted">🤝 Kết quả độ đồng thuận (Agreement F1), số hộp tự chốt vào <code>consensus_gt.zip</code> và danh sách hộp mâu thuẫn cần Reviewer duyệt sẽ hiển thị tại đây.</div>
+          <div class="card muted">Kết quả độ đồng thuận (Agreement F1), số hộp tự chốt vào <code>consensus_gt.zip</code> và danh sách hộp mâu thuẫn sẽ hiển thị tại đây.</div>
         </div>
       </section>
 
       <!-- SECTION 5: LIVE 6-CAM VIEWER & VISUAL DIFF -->
       <section id="t-viewer" class="pane">
         <div class="page-head">
-          <h2>🛰️ Kiểm Định Trực Quan — 3D BEV + 6 Camera &amp; Visual Diff</h2>
-          <p>Soi độ khớp 3D–2D trên đủ 6 góc camera (<code>0.033 px</code>) hoặc chồng bài Học viên / Người B trực tiếp lên Đáp án Teacher / Người A để soi lỗi từng hộp.</p>
+          <h2>Soi 3D BEV + 6 Camera &amp; Visual Diff (Zoom/Pan x12)</h2>
+          <p>Soi độ khớp 3D–2D trên đủ 6 góc camera (<code>0.033 px</code>) — cuộn chuột để zoom tại con trỏ, kéo để di chuyển, double-click để đặt lại.</p>
         </div>
 
+        <!-- Student Anti-GT-Leak Lock Gate (shown when student hasn't submitted yet) -->
+        <div id="studentViewerLock" class="card hero" style="display:none; text-align:center; padding:42px 24px;">
+          <div style="width:54px;height:54px;border-radius:14px;background:var(--amber-soft);color:var(--amber);display:grid;place-items:center;margin:0 auto 14px;">
+            <svg class="ico" style="width:26px;height:26px;" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <h3 style="justify-content:center; font-size:18px; margin-bottom:6px;">Đáp Án 6 Camera Đang Được Bảo Vệ (0 GT Leak)</h3>
+          <p class="muted" style="max-width:560px; margin:0 auto 18px; font-size:13.5px;">
+            Để đảm bảo công bằng khi thực hành, chế độ <strong>Học viên</strong> chỉ mở khóa tính năng <strong>Soi Lỗi Visual Diff (6 Camera)</strong> sau khi bạn đã <strong>nộp bài và chấm điểm</strong> ở Bước 2.
+          </p>
+          <button class="btn primary" onclick="openTab('t-grade')">Sang Bước 2: Nộp Bài Để Mở Khóa Soi Lỗi</button>
+        </div>
+
+        <div id="viewerMainWrap">
         <div id="diffHintBanner" class="alert-cyan" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <div>💡 Đang xem <strong>Ground Truth gốc</strong>. Để bật chế độ <strong>Visual Diff</strong> (chồng hộp Học viên/Người B lên Đáp án/Người A), hãy chấm 1 bài ở Mục 3 hoặc chạy QA Chéo ở Mục 4 rồi bấm nút <em>Soi Visual Diff</em>.</div>
+          <div>Đang xem <strong>Đáp án chuẩn 6 Camera</strong>. Để bật chế độ <strong>Visual Diff</strong> soi hộp học viên chồng lên đáp án, hãy chấm bài ở Mục 3 hoặc QA Chéo ở Mục 4!</div>
           <div style="display:flex; gap:6px;">
-            <button class="btn sm primary" onclick="openTab('t-grade')">🎓 Sang Mục 3 Chấm Bài</button>
-            <button class="btn sm amber" onclick="openTab('t-consensus')">🤝 Sang Mục 4 QA Chéo</button>
+            <button class="btn sm primary" onclick="openTab('t-grade')">Sang Chấm Bài</button>
+            <button class="btn sm amber teacher-only" onclick="openTab('t-consensus')">Sang QA Chéo</button>
           </div>
         </div>
 
         <div id="diffBanner" class="alert-cyan" style="display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
           <div id="diffBannerText"></div>
-          <button class="btn sm" onclick="clearVisualDiff()">✖ Tắt Visual Diff (Về xem GT gốc)</button>
+          <button class="btn sm teacher-only" onclick="clearVisualDiff()">Tắt Visual Diff (Về xem GT gốc)</button>
         </div>
 
         <div class="card">
           <div class="row">
             <select id="vScene" onchange="loadScene()"></select>
-            <button class="btn primary" id="vPlayBtn" onclick="toggleVPlay()">▶ Phát</button>
-            <button class="btn" onclick="vStep(-1)">⏮</button>
-            <button class="btn" onclick="vStep(1)">⏭</button>
+            <button class="btn primary" id="vPlayBtn" onclick="toggleVPlay()">Phát</button>
+            <button class="btn" onclick="vStep(-1)">Trước</button>
+            <button class="btn" onclick="vStep(1)">Sau</button>
             <select id="vColor" onchange="drawViewer()">
               <option value="class">Màu theo Class</option>
               <option value="track">Màu theo Track ID</option>
             </select>
             <label class="muted"><input type="checkbox" id="vTrails" checked onchange="drawViewer()" /> Quỹ đạo Track</label>
             <label style="font-size:12.5px; color:var(--green); font-weight:700;"><input type="checkbox" id="vProj3D" checked onchange="drawViewer()" /> Chiếu 3D lên 6 Camera</label>
+            <button class="btn sm" onclick="resetAllCamZoom()" title="Đưa tất cả camera về vừa khung">Reset zoom</button>
             <span id="vFrameText" style="color:var(--cyan); font-weight:700; font-size:12.5px;">—</span>
             <input type="range" id="vSlider" min="0" max="38" value="0" style="flex:1; min-width:140px;" oninput="vSet(+this.value)" />
           </div>
 
-          <div style="display:grid; grid-template-columns: 1fr 1.65fr; gap:16px; align-items:start;">
+          <div style="display:grid; grid-template-columns: 1fr 1.65fr; gap:18px; align-items:start;">
             <div>
-              <h3>🛰️ Bản Đồ LiDAR BEV</h3>
+              <h3>Bản Đồ LiDAR BEV</h3>
               <canvas id="bev" width="680" height="680"></canvas>
-              <div id="vBoxInfo" style="background:var(--panel2); padding:10px 12px; border-radius:10px; font-size:12.5px; margin-top:10px;">
+              <div id="vBoxInfo" style="background:var(--kpi-bg); border:1px solid var(--border); padding:10px 12px; border-radius:10px; font-size:12.5px; margin-top:10px;">
                 Click vào bất kỳ hộp 3D nào trên BEV để soi tọa độ, kích thước, Euler và làm nổi bật trên 6 Camera.
               </div>
               <div id="issuePanel" style="display:none;"></div>
             </div>
             <div>
-              <h3>📷 Ảnh Camera Thật + Chiếu 3D Cuboid</h3>
-              <div class="muted" style="font-size:11.5px; margin:-4px 0 8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">🖱️ Cuộn = zoom · Kéo = di chuyển · Double-click = về vừa khung · ⛶ = mở rộng ô <button class="btn sm" onclick="camResetAll()">⟲ Reset tất cả</button></div>
+              <h3>Ảnh Camera Thật + Chiếu 3D Cuboid</h3>
               <div id="camGrid" style="display:grid; gap:8px;"></div>
             </div>
           </div>
         </div>
+        </div>
       </section>
     </main>
+  </div>
+
+  <!-- Lightbox Modal for Pitfall Images -->
+  <div id="imgModal" onclick="this.style.display='none'">
+    <img id="imgModalPic" src="" alt="Preview" />
   </div>
 
   <script src="/ui/app.js"></script>

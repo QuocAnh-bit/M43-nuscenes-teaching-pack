@@ -32,11 +32,70 @@ function setBtnLoading(btn, loading, text){
   }
 }
 
-/* --- SIDEBAR NAVIGATION --- */
+/* --- THEME TOGGLE (LIGHT / DARK) & LIGHTBOX --- */
+function applyTheme(dark){
+  document.body.classList.toggle('theme-dark', !!dark);
+  const btn = document.getElementById('btnTheme');
+  if(btn){
+    btn.innerHTML = dark
+      ? '<svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg> Sáng'
+      : '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg> Tối';
+  }
+}
+function toggleTheme(){
+  const next = !document.body.classList.contains('theme-dark');
+  try { localStorage.setItem('m43_theme', next ? 'dark' : 'light'); } catch(_) {}
+  applyTheme(next);
+}
+(function initTheme(){
+  try { applyTheme(localStorage.getItem('m43_theme') === 'dark'); } catch(_) { applyTheme(false); }
+})();
+function openImgModal(src){
+  const m = document.getElementById('imgModal'), p = document.getElementById('imgModalPic');
+  if(m && p){ p.src = src; m.style.display = 'flex'; }
+}
+
+/* --- ROLE SWITCHER & SIDEBAR NAVIGATION --- */
+let CURRENT_ROLE = 'student';
+
+function setRole(role){
+  CURRENT_ROLE = role;
+  document.body.classList.remove('role-student', 'role-teacher');
+  document.body.classList.add(`role-${role}`);
+  document.getElementById('btnRoleStudent').classList.toggle('active', role === 'student');
+  document.getElementById('btnRoleTeacher').classList.toggle('active', role === 'teacher');
+  document.getElementById('roleSubTitle').textContent = role === 'student' ? 'Cổng Tự Học 3D (Học Viên)' : 'Bảng Điều Khiển Giảng Viên & QA';
+  const badge = document.getElementById('roleTopBadge');
+  if(badge){
+    badge.className = role === 'student' ? 'pill' : 'pill cyan';
+    badge.textContent = role === 'student' ? '🎓 CHẾ ĐỘ HỌC VIÊN' : '👨‍🏫 CHẾ ĐỘ GIẢNG VIÊN / QA';
+  }
+  if(role === 'student'){
+    switchGradeSub('single');
+    openTab('t-learn');
+  } else {
+    openTab('t-packs');
+  }
+  syncViewerAccess();
+}
+
+function syncViewerAccess(){
+  const locked = (CURRENT_ROLE === 'student' && !ACTIVE_DIFF);
+  const lockEl = document.getElementById('studentViewerLock');
+  const mainEl = document.getElementById('viewerMainWrap');
+  if(lockEl) lockEl.style.display = locked ? 'block' : 'none';
+  if(mainEl) mainEl.style.display = locked ? 'none' : 'block';
+  return !locked;
+}
+
 function openTab(tabId){
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === tabId));
-  if(tabId === 't-viewer' && !vData) loadScene();
+  if(tabId === 't-grade' && CURRENT_ROLE === 'student') switchGradeSub('single');
+  if(tabId === 't-grade' && CURRENT_ROLE === 'teacher') switchGradeSub('batch');
+  if(tabId === 't-viewer'){
+    if(syncViewerAccess() && !vData) loadScene();
+  }
 }
 document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => openTab(b.dataset.tab)));
 
@@ -561,7 +620,7 @@ function renderGradeCardHtml(d, title, studentName){
   }).join('');
 
   return `
-    <div style="background:linear-gradient(135deg,#0f1c34,#111d36);border:1px solid ${scCol};border-radius:12px;padding:14px 16px;margin-bottom:12px;">
+    <div style="background:var(--hero-grad);border:1px solid ${scCol};border-radius:12px;padding:16px 18px;margin-bottom:14px;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
         <div>
           <div class="muted" style="font-size:11.5px;text-transform:uppercase;">${title}</div>
@@ -744,6 +803,7 @@ async function openVisualDiff(diffId, jumpFrameId){
   }
   const vSel = document.getElementById('vScene');
   if(d.scene_id && Array.from(vSel.options).some(o => o.value === d.scene_id)) vSel.value = d.scene_id;
+  syncViewerAccess();
   openTab('t-viewer');
   await loadScene(jumpFrameId);
 }
