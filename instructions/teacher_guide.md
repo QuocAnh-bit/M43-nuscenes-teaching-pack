@@ -28,6 +28,7 @@
 
 **Quy ước chấm điểm quan trọng:**
 - **Quy điểm Scene 1 về thang 100:** Vì tiêu chí Tracking (15%) chỉ áp dụng cho Scene 2, điểm Scene 1 được chia cho tổng trọng số `85%` để quy về thang `100` (khớp với công thức trong `converter/grade_student.py`).
+- **Hệ số phủ (box sót / vẽ thừa):** Các tiêu chí trên chỉ đo chất lượng của box đã ghép được với GT, nên điểm cuối = điểm rubric × `ghép được / (ghép được + sót + thừa)`. Bài vẽ đủ và không thừa có hệ số 1.0 (không đổi điểm). Ví dụ: chỉ vẽ 10% số box thì điểm ≈ 10; vẽ đủ nhưng thêm 100% box thừa thì điểm giảm một nửa.
 - **Không chấm thuộc tính `occluded`:** Trong GT nuScenes chuyển đổi, mọi box đều có `occluded = false`, nên không trừ điểm nếu học viên không tick `occluded`.
 - **Track bị ngắt là đúng với GT:** Mỗi scene có 44 track tạm ẩn ở một số frame (do vật thể `< 5` điểm LiDAR hoặc `> 60 m`) và được CVAT biểu diễn bằng keyframe `outside = true` — đây là hành vi đúng với GT.
 

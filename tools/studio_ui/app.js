@@ -644,6 +644,7 @@ function renderGradeCardHtml(d, title, studentName){
     ${buildGuidedFeedbackHtml(r, d.diff_id)}
     <div style="margin-bottom:12px;"><h3>📋 Điểm từng tiêu chí Rubric</h3>
       <table><thead><tr><th>Tiêu chí</th><th>Trọng số</th><th>Tỷ lệ đạt</th><th style="text-align:right;">Điểm</th></tr></thead><tbody>${rubricRows}</tbody></table>
+      ${(r.coverage_factor !== undefined && r.coverage_factor < 1) ? `<div style="margin-top:8px;font-size:12.5px;padding:8px 12px;border-radius:10px;background:rgba(251,191,36,0.1);border:1px solid rgba(251,191,36,0.35);">⚠️ <strong>Hệ số phủ ${(r.coverage_factor*100).toFixed(1)}%</strong> = ghép được / (ghép được + sót + thừa) = ${r.matched_pairs} / (${r.matched_pairs} + ${r.fn} + ${r.fp}). Điểm rubric ${(r.score_raw ?? 0).toFixed(2)} × hệ số phủ = <strong>${(r.score_100 ?? 0).toFixed(2)}</strong>.</div>` : ''}
     </div>
     ${classRows ? `<div style="margin-bottom:12px;"><h3>🏷️ Theo từng lớp vật thể</h3>
       <table><thead><tr><th>Class</th><th>GT</th><th>Học viên</th><th>TP</th><th>F1</th></tr></thead><tbody>${classRows}</tbody></table></div>` : ''}

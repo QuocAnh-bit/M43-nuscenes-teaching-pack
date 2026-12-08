@@ -242,6 +242,62 @@ def test_perturbations(gt):
     r = run(gt, st, tracking="off")
     check("P6 đảo dài/rộng 12 car", r["lw_swapped"] == 12, f"phát hiện {r['lw_swapped']}/12")
 
+    # ---- BUG-18: box sót / vẽ thừa phải bị trừ điểm (trước đây vẽ 10% box vẫn ~95đ, thêm 100% box thừa vẫn 100đ) ----
+    # (i) chỉ vẽ ~10% số box, đều chuẩn tuyệt đối
+    st = copy.deepcopy(gt)
+    rnd10 = random.Random(7)
+    for it in st["items"]:
+        it["annotations"] = [a for a in it["annotations"] if rnd10.random() < 0.10]
+    kept = sum(1 for _ in anns(st))
+    r = run(gt, st, tracking="off")
+    r_old = run(gt, st, tracking="off", cfg={"coverage_penalty": False})
+    exp_cov = kept / N
+    check("P7 chỉ vẽ ~10% box (chuẩn): điểm phải thấp",
+          r["fp"] == 0 and r["fn"] == N - kept and abs(r["coverage_factor"] - exp_cov) < 1e-3
+          and abs(r["score_100"] - r["score_raw"] * exp_cov) < 0.02 and r["score_100"] < 20 and r_old["score_100"] > 85,
+          f"vẽ {kept}/{N} box: điểm {r['score_100']} (hệ số phủ {r['coverage_factor']}, kỳ vọng {exp_cov:.4f}); "
+          f"cách tính cũ (coverage_penalty=False) = {r_old['score_100']} (lỗ hổng cũ)")
+
+    # (ii) vẽ đủ + thêm 100% box thừa (nhân đôi, dời xa 30 m): kỳ vọng hệ số phủ = N/(2N) = 0.5
+    st = copy.deepcopy(gt)
+    for it in st["items"]:
+        extra = []
+        for a in it["annotations"]:
+            b = copy.deepcopy(a)
+            b["position"] = [a["position"][0] + 30, a["position"][1], a["position"][2]]
+            b["attributes"]["track_id"] = 100000 + len(extra)
+            extra.append(b)
+        it["annotations"] += extra
+    r = run(gt, st, tracking="off")
+    r_old = run(gt, st, tracking="off", cfg={"coverage_penalty": False})
+    check("P8 vẽ đủ + thêm 100% box thừa: điểm giảm một nửa",
+          r["fn"] == 0 and r["fp"] == N and abs(r["coverage_factor"] - 0.5) < 1e-4 and abs(r["score_100"] - r["score_raw"] / 2) < 0.02
+          and r_old["score_100"] > 99,
+          f"FP {r['fp']}: điểm {r['score_100']} (rubric {r['score_raw']} x phủ {r['coverage_factor']}); cách tính cũ = {r_old['score_100']}")
+
+    # (iii) hệ số phủ đúng công thức ghép/(ghép+sót+thừa), từ kịch bản P4 (sót 40 + thừa 15)
+    st = copy.deepcopy(gt)
+    rmv = set(random.Random(3).sample(range(N), 40))
+    k = 0
+    for it in st["items"]:
+        keep = []
+        for a in it["annotations"]:
+            if k not in rmv:
+                keep.append(a)
+            k += 1
+        it["annotations"] = keep
+    for it in random.Random(4).sample(st["items"], 15):
+        a = copy.deepcopy(all_anns[0][1])
+        a["position"] = [a["position"][0] + 200, a["position"][1], a["position"][2]]
+        a["attributes"]["track_id"] = 99999
+        it["annotations"].append(a)
+    r = run(gt, st, tracking="off")
+    exp_cov = (N - 40) / (N - 40 + 40 + 15)
+    check("P9 hệ số phủ = ghép/(ghép+sót+thừa) (sót 40, thừa 15)",
+          r["fn"] == 40 and r["fp"] == 15 and abs(r["coverage_factor"] - exp_cov) < 1e-4
+          and abs(r["score_100"] - r["score_raw"] * exp_cov) < 0.02,
+          f"phủ {r['coverage_factor']} (kỳ vọng {exp_cov:.4f}); điểm {r['score_100']} = rubric {r['score_raw']} x phủ")
+
 
 def full_pairs(gt, st):
     """Lấy toàn bộ cặp (grade() chỉ trả 15 cặp tệ nhất) bằng cách gọi lại với hàm nội bộ."""
