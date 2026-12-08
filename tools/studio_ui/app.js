@@ -52,6 +52,12 @@ function openImgModal(src){
   const m = document.getElementById('imgModal'), p = document.getElementById('imgModalPic');
   if(m && p){ p.src = src; m.style.display = 'flex'; }
 }
+window.addEventListener('keydown', e => {
+  if(e.key === 'Escape'){
+    const m = document.getElementById('imgModal');
+    if(m && m.style.display === 'flex') m.style.display = 'none';
+  }
+});
 
 /* --- ROLE SWITCHER & SIDEBAR NAVIGATION --- */
 let CURRENT_ROLE = 'student';
@@ -60,13 +66,17 @@ function setRole(role){
   CURRENT_ROLE = role;
   document.body.classList.remove('role-student', 'role-teacher');
   document.body.classList.add(`role-${role}`);
-  document.getElementById('btnRoleStudent').classList.toggle('active', role === 'student');
-  document.getElementById('btnRoleTeacher').classList.toggle('active', role === 'teacher');
+  const bStu = document.getElementById('btnRoleStudent');
+  const bTea = document.getElementById('btnRoleTeacher');
+  bStu.classList.toggle('active', role === 'student');
+  bTea.classList.toggle('active', role === 'teacher');
+  bStu.setAttribute('aria-pressed', role === 'student' ? 'true' : 'false');
+  bTea.setAttribute('aria-pressed', role === 'teacher' ? 'true' : 'false');
   document.getElementById('roleSubTitle').textContent = role === 'student' ? 'Cổng Tự Học 3D (Học Viên)' : 'Bảng Điều Khiển Giảng Viên & QA';
   const badge = document.getElementById('roleTopBadge');
   if(badge){
-    badge.className = role === 'student' ? 'pill' : 'pill cyan';
-    badge.textContent = role === 'student' ? '🎓 CHẾ ĐỘ HỌC VIÊN' : '👨‍🏫 CHẾ ĐỘ GIẢNG VIÊN / QA';
+    badge.className = role === 'student' ? 'pill' : 'pill amber';
+    badge.textContent = role === 'student' ? 'CHẾ ĐỘ HỌC VIÊN' : 'CHẾ ĐỘ GIẢNG VIÊN / QA';
   }
   if(role === 'student'){
     switchGradeSub('single');
@@ -111,9 +121,10 @@ function getActivePack(){
 
 function renderAdapters(){
   const wrap = document.getElementById('adapterGrid');
+  const tagMap = { nuscenes: '6-CAM · GT', kitti: 'KITTI · GT', custom_pcd: 'RAW · NO GT' };
   wrap.innerHTML = ALL_ADAPTERS.map(a => `
-    <div class="adapter-card ${a.id === ACTIVE_ADAPTER ? 'active' : ''}" onclick="selectAdapter('${a.id}')">
-      <div class="a-title">${a.id === 'nuscenes' ? '🚗' : (a.id === 'kitti' ? '🛣️' : '📡')} ${a.name}</div>
+    <div class="adapter-card ${a.id === ACTIVE_ADAPTER ? 'active' : ''}" role="button" tabindex="0" onclick="selectAdapter('${a.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectAdapter('${a.id}');}">
+      <div class="a-title"><span>${a.name}</span><span class="pill" style="margin-left:auto;font-size:10px;padding:1px 7px;">${tagMap[a.id]||'PLUGIN'}</span></div>
       <div class="a-desc">${a.description}</div>
     </div>
   `).join('');
@@ -183,7 +194,7 @@ function renderActivePackDetails(){
         <td>${x.pcd_count} / ${x.image_count}</td>
         <td>${x.size_mb} MB</td>
         <td><code>${x.sha256.slice(0,10)}...</code></td>
-        <td><a class="btn sm" href="/files/${x.file.replace(/\\/g,'/')}" download>⬇</a></td>
+        <td><a class="btn sm" aria-label="Tải ${x.scene_id}_${x.role}.zip" href="/files/${x.file.replace(/\\/g,'/')}" download>Tải</a></td>
       </tr>`).join('')}</tbody></table>`;
   } else {
     const zlist = [...p.student_zips.map(z => `student/${z}`), ...p.teacher_zips.map(z => `teacher/${z}`)];
@@ -197,10 +208,10 @@ async function refreshStatus(selectId){
   const res = await fetch('/api/status');
   const st = await res.json();
   document.getElementById('envBadge').innerHTML = st.in_docker
-    ? '<span style="color:var(--cyan);font-weight:700;">🐳 Đang chạy trong Docker</span>'
-    : '<span style="color:var(--green);font-weight:700;">💻 Chạy Local Python</span>';
+    ? '<span class="pill cyan">Docker Container</span>'
+    : '<span class="pill">Local Python</span>';
   const ns = document.getElementById('nuscStatus');
-  ns.textContent = st.nuscenes_ready ? '✔ nuScenes-mini sẵn sàng' : '⚠ Chưa có data/nuScenes-mini';
+  ns.textContent = st.nuscenes_ready ? 'nuScenes-mini sẵn sàng' : 'Chưa có data/nuScenes-mini';
   ALL_ADAPTERS = st.adapters || [];
   ALL_PACKS = st.packs || [];
   if(selectId){

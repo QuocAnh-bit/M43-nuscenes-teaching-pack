@@ -20,6 +20,7 @@ data_pack/grading_runs/
 data_pack/packs/
 data_pack/demo_kit/
 docs/*.mp4
+.agents/
 
 # Python & IDE artifacts
 __pycache__/
