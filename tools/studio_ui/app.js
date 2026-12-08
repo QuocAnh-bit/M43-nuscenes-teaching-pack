@@ -74,6 +74,16 @@ function setRole(role){
   } else {
     openTab('t-packs');
   }
+  syncViewerAccess();
+}
+
+function syncViewerAccess(){
+  const locked = (CURRENT_ROLE === 'student' && !ACTIVE_DIFF);
+  const lockEl = document.getElementById('studentViewerLock');
+  const mainEl = document.getElementById('viewerMainWrap');
+  if(lockEl) lockEl.style.display = locked ? 'block' : 'none';
+  if(mainEl) mainEl.style.display = locked ? 'none' : 'block';
+  return !locked;
 }
 
 function openTab(tabId){
@@ -81,7 +91,9 @@ function openTab(tabId){
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === tabId));
   if(tabId === 't-grade' && CURRENT_ROLE === 'student') switchGradeSub('single');
   if(tabId === 't-grade' && CURRENT_ROLE === 'teacher') switchGradeSub('batch');
-  if(tabId === 't-viewer' && !vData) loadScene();
+  if(tabId === 't-viewer'){
+    if(syncViewerAccess() && !vData) loadScene();
+  }
 }
 document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => openTab(b.dataset.tab)));
 
@@ -789,6 +801,7 @@ async function openVisualDiff(diffId, jumpFrameId){
   }
   const vSel = document.getElementById('vScene');
   if(d.scene_id && Array.from(vSel.options).some(o => o.value === d.scene_id)) vSel.value = d.scene_id;
+  syncViewerAccess();
   openTab('t-viewer');
   await loadScene(jumpFrameId);
 }

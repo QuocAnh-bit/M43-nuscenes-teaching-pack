@@ -133,8 +133,8 @@
               <div style="font-weight:800; font-size:14.5px; color:var(--text); margin:10px 0 4px;">Vẽ hộp 3D chuẩn &amp; Chạm mặt đường</div>
               <p class="muted" style="margin-bottom:12px;">Làm quen 6 nhãn chuẩn, xoay mây điểm LiDAR, chỉnh đáy chạm đất (≤ 20 cm) và đúng hướng đầu xe (Yaw ≤ 15°).</p>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button class="btn sm primary" onclick="openTab('t-viewer')">Xem mẫu 6-Cam</button>
-                <a class="btn sm" href="http://localhost:8080" target="_blank">Mở CVAT (Game Tour)</a>
+                <a class="btn sm primary" href="http://localhost:8080" target="_blank">Bắt đầu Bài 1 trên CVAT</a>
+                <button class="btn sm" onclick="openTab('t-grade')">Nộp Bài 1</button>
               </div>
             </div>
 
@@ -146,7 +146,7 @@
               <div style="font-weight:800; font-size:14.5px; color:var(--text); margin:10px 0 4px;">Giữ Track ID &amp; Phím O (Outside)</div>
               <p class="muted" style="margin-bottom:12px;">Thực hành ngã tư đông (98 tracks): chuyển frame bằng <code>F/D</code>, bật phím <code>O</code> khi xe khuất để IDSW = 0.</p>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button class="btn sm amber" onclick="openSceneInViewer('scene_02_hard')">Soi giao lộ 98 tracks</button>
+                <a class="btn sm amber" href="http://localhost:8080" target="_blank">Bắt đầu Bài 2 trên CVAT</a>
               </div>
             </div>
 
@@ -443,17 +443,30 @@
           <p>Soi độ khớp 3D–2D trên đủ 6 góc camera (<code>0.033 px</code>) — cuộn chuột để zoom tại con trỏ, kéo để di chuyển, double-click để đặt lại.</p>
         </div>
 
+        <!-- Student Anti-GT-Leak Lock Gate (shown when student hasn't submitted yet) -->
+        <div id="studentViewerLock" class="card hero" style="display:none; text-align:center; padding:42px 24px;">
+          <div style="width:54px;height:54px;border-radius:14px;background:var(--amber-soft);color:var(--amber);display:grid;place-items:center;margin:0 auto 14px;">
+            <svg class="ico" style="width:26px;height:26px;" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <h3 style="justify-content:center; font-size:18px; margin-bottom:6px;">Đáp Án 6 Camera Đang Được Bảo Vệ (0 GT Leak)</h3>
+          <p class="muted" style="max-width:560px; margin:0 auto 18px; font-size:13.5px;">
+            Để đảm bảo công bằng khi thực hành, chế độ <strong>Học viên</strong> chỉ mở khóa tính năng <strong>Soi Lỗi Visual Diff (6 Camera)</strong> sau khi bạn đã <strong>nộp bài và chấm điểm</strong> ở Bước 2.
+          </p>
+          <button class="btn primary" onclick="openTab('t-grade')">Sang Bước 2: Nộp Bài Để Mở Khóa Soi Lỗi</button>
+        </div>
+
+        <div id="viewerMainWrap">
         <div id="diffHintBanner" class="alert-cyan" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <div>Đang xem <strong>Đáp án chuẩn 6 Camera</strong>. Để bật chế độ <strong>Visual Diff</strong> soi hộp bạn vẽ chồng lên đáp án, hãy nộp bài chấm trước!</div>
+          <div>Đang xem <strong>Đáp án chuẩn 6 Camera</strong>. Để bật chế độ <strong>Visual Diff</strong> soi hộp học viên chồng lên đáp án, hãy chấm bài ở Mục 3 hoặc QA Chéo ở Mục 4!</div>
           <div style="display:flex; gap:6px;">
-            <button class="btn sm primary" onclick="openTab('t-grade')">Nộp Bài &amp; Chấm Ngay</button>
+            <button class="btn sm primary" onclick="openTab('t-grade')">Sang Chấm Bài</button>
             <button class="btn sm amber teacher-only" onclick="openTab('t-consensus')">Sang QA Chéo</button>
           </div>
         </div>
 
         <div id="diffBanner" class="alert-cyan" style="display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
           <div id="diffBannerText"></div>
-          <button class="btn sm" onclick="clearVisualDiff()">Tắt Visual Diff (Về xem GT gốc)</button>
+          <button class="btn sm teacher-only" onclick="clearVisualDiff()">Tắt Visual Diff (Về xem GT gốc)</button>
         </div>
 
         <div class="card">
@@ -486,6 +499,7 @@
               <div id="camGrid" style="display:grid; gap:8px;"></div>
             </div>
           </div>
+        </div>
         </div>
       </section>
     </main>
