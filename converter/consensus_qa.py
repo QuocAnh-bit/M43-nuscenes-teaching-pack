@@ -223,28 +223,88 @@ def run_consensus_qa(
     return summary
 
 
-def build_student_vs_teacher_diff(student_path: Path, teacher_path: Path) -> dict[str, dict[str, list[list[Any]]]]:
-    """Build per-frame Visual Diff overlay (`ref` = Teacher GT, `cmp` = Student with ok/err/fp status)."""
+def _yaw_text(yerr: float) -> str:
+    if yerr > 135:
+        return f"ngược đầu ~180° ({yerr:.0f}°)"
+    if yerr >= 45:
+        return f"lệch ~90° ({yerr:.0f}°)"
+    return f"lệch {yerr:.0f}°"
+
+
+def build_student_vs_teacher_diff(student_path: Path, teacher_path: Path,
+                                  cfg: dict[str, Any] | None = None) -> dict[str, dict[str, Any]]:
+    """Visual Diff theo từng frame: `ref` = GT teacher, `cmp` = bài học viên, kèm danh sách lỗi `issues`.
+
+    Trạng thái box (phần tử [11]):
+      ref: "hit" (học viên đã vẽ cặp tương ứng) | "miss" (SÓT: học viên không vẽ)
+      cmp: "ok" | "err" (sai class / lệch vị trí-kích thước / sai yaw / lệch đáy) | "fp" (THỪA)
+    `issues`: mỗi lỗi {frame, kinds[], label, track, st_label, ref_idx, cmp_idx, iou_3d, yaw_err_deg, dz_cm, detail}
+    với kinds ⊂ {miss, fp, class, pos, yaw, bottom, empty}. Khớp tiêu chí rubric của grade_student.
+    """
+    cfg = {**DEFAULTS, **(cfg or {})}
     gt_f, _ = boxes_by_frame(load_datumaro(teacher_path))
     st_f, _ = boxes_by_frame(load_datumaro(student_path))
-    diff: dict[str, dict[str, list[list[Any]]]] = {}
+    diff: dict[str, dict[str, Any]] = {}
     for fid in sorted(set(gt_f.keys()) | set(st_f.keys())):
         g_list = gt_f.get(fid, [])
         s_list = st_f.get(fid, [])
-        matched_s: set[int] = set()
-        ref_vis = [_box_compact(b, "gt") for b in g_list]
+        pairs = match_frame(g_list, s_list, cfg)
+        matched_g = {ig for ig, _, _, _ in pairs}
+        matched_s = {is_ for _, is_, _, _ in pairs}
+        ref_vis = [_box_compact(b, "hit" if i in matched_g else "miss") for i, b in enumerate(g_list)]
         cmp_vis: list[list[Any]] = []
-        for ig, is_, _, i3d in match_frame(g_list, s_list, DEFAULTS):
-            matched_s.add(is_)
+        issues: list[dict[str, Any]] = []
+
+        for ig, is_, bev, i3d in pairs:
             bg, bs = g_list[ig], s_list[is_]
             yerr = yaw_error_deg(bg.yaw, bs.yaw)
-            iou_thr = DEFAULTS["tp_iou_3d"].get(bg.label, 0.5)
-            ok = (bg.label == bs.label) and (i3d >= iou_thr) and (yerr <= DEFAULTS["yaw_ok_deg"])
-            cmp_vis.append(_box_compact(bs, "ok" if ok else "err"))
+            dz = (bs.center[2] - bs.scale[2] / 2.0) - (bg.center[2] - bg.scale[2] / 2.0)
+            kinds: list[str] = []
+            notes: list[str] = []
+            if bg.label != bs.label:
+                kinds.append("class")
+                notes.append(f"nhầm {bg.label} → {bs.label}")
+            if i3d < cfg["tp_iou_3d"].get(bg.label, 0.5):
+                kinds.append("pos")
+                notes.append(f"3D IoU {i3d:.2f} (cần ≥ {cfg['tp_iou_3d'].get(bg.label, 0.5)})")
+            if yerr > cfg["yaw_ok_deg"]:
+                kinds.append("yaw")
+                notes.append("yaw " + _yaw_text(yerr))
+            if abs(dz) > cfg["bottom_ok_m"]:
+                kinds.append("bottom")
+                notes.append(f"đáy {'cao' if dz > 0 else 'thấp'} hơn GT {abs(dz) * 100:.0f} cm")
+            cmp_idx = len(cmp_vis)
+            cmp_vis.append(_box_compact(bs, "err" if kinds else "ok"))
+            if kinds:
+                issues.append({"frame": fid, "kinds": kinds, "label": bg.label,
+                               "track": int(bg.track) if bg.track is not None else None, "st_label": bs.label,
+                               "ref_idx": ig, "cmp_idx": cmp_idx, "iou_3d": round(float(i3d), 3),
+                               "yaw_err_deg": round(float(yerr), 1), "dz_cm": round(float(dz) * 100.0, 1),
+                               "detail": "; ".join(notes)})
+
         for is_, bs in enumerate(s_list):
             if is_ not in matched_s:
+                cmp_idx = len(cmp_vis)
                 cmp_vis.append(_box_compact(bs, "fp"))
-        diff[fid] = {"ref": ref_vis, "cmp": cmp_vis}
+                issues.append({"frame": fid, "kinds": ["fp"], "label": bs.label,
+                               "track": int(bs.track) if bs.track is not None else None, "st_label": bs.label,
+                               "ref_idx": None, "cmp_idx": cmp_idx, "iou_3d": None, "yaw_err_deg": None,
+                               "dz_cm": None, "detail": "box thừa: không có vật thể tương ứng trong đáp án"})
+
+        missed = [i for i in range(len(g_list)) if i not in matched_g]
+        if g_list and not s_list:
+            # frame học viên chưa vẽ gì: gộp thành 1 dòng thay vì N dòng "sót"
+            issues.append({"frame": fid, "kinds": ["empty"], "label": None, "track": None, "st_label": None,
+                           "ref_idx": None, "cmp_idx": None, "iou_3d": None, "yaw_err_deg": None, "dz_cm": None,
+                           "detail": f"frame chưa vẽ gì (đáp án có {len(g_list)} box)"})
+        else:
+            for i in missed:
+                bg = g_list[i]
+                issues.append({"frame": fid, "kinds": ["miss"], "label": bg.label,
+                               "track": int(bg.track) if bg.track is not None else None, "st_label": None,
+                               "ref_idx": i, "cmp_idx": None, "iou_3d": None, "yaw_err_deg": None, "dz_cm": None,
+                               "detail": f"bỏ sót {bg.label} ở ({bg.center[0]:.1f}, {bg.center[1]:.1f}) m"})
+        diff[fid] = {"ref": ref_vis, "cmp": cmp_vis, "issues": issues}
     return diff
 
 

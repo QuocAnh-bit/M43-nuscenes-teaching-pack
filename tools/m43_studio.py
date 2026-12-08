@@ -331,6 +331,7 @@ def _store_visual_diff(
 
     cam_order = ["CAM_FRONT_LEFT.jpg", "CAM_FRONT.jpg", "CAM_FRONT_RIGHT.jpg", "CAM_BACK_LEFT.jpg", "CAM_BACK.jpg", "CAM_BACK_RIGHT.jpg"]
     enriched: dict[str, Any] = {}
+    all_issues: list[dict[str, Any]] = []
     for fid, pair in diff_frames.items():
         m = re.search(r"(\d+)$", fid)
         f_idx = int(m.group(1)) if m else 0
@@ -350,6 +351,8 @@ def _store_visual_diff(
                     ref_proj[cfile] = _project_boxes_for_cam(pair["ref"], r_rel, t_rel, k_mat)
                     cmp_proj[cfile] = _project_boxes_for_cam(pair["cmp"], r_rel, t_rel, k_mat)
         enriched[fid] = {"ref": pair["ref"], "cmp": pair["cmp"], "ref_proj": ref_proj, "cmp_proj": cmp_proj}
+        for iss in pair.get("issues", []):
+            all_issues.append(iss)
 
     did = uuid.uuid4().hex[:10]
     if len(_DIFF_STORE) > 12:
@@ -362,6 +365,7 @@ def _store_visual_diff(
         "ref_label": ref_label,
         "cmp_label": cmp_label,
         "frames": enriched,
+        "issues": all_issues,
     }
     return did
 
