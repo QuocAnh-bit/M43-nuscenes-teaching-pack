@@ -391,6 +391,7 @@
         ${CAM_LIST.map((c) => `<option value="${c}">${c}</option>`).join("")}
       </select>
       <button id="m43SyncBtn" style="background:#0284c7;color:#fff;border:none;border-radius:5px;padding:3px 8px;cursor:pointer;font-weight:700;font-size:11.5px;">🔄 Sync Ctrl+S</button>
+      <button id="m43TourBtn" style="background:linear-gradient(135deg,#059669,#10b981);color:#04130d;border:none;border-radius:5px;padding:3px 9px;cursor:pointer;font-weight:800;font-size:11.5px;">🎮 Hướng dẫn (Game Tour)</button>
       <span id="m43Status" style="color:#34d399;font-size:11.5px;">Sẵn sàng</span>
     `;
     document.body.appendChild(div);
@@ -409,7 +410,194 @@
       renderOverlays();
     });
     div.querySelector("#m43SyncBtn").addEventListener("click", () => fetchAnnotations(true));
+    div.querySelector("#m43TourBtn").addEventListener("click", () => startGameTour(0));
   }
+
+  /* =====================================================================
+   * INTERACTIVE GAME-STYLE GUIDED TUTORIAL INSIDE CVAT (7-STEP SPOTLIGHT)
+   * ===================================================================== */
+  const TOUR_STEPS = [
+    {
+      title: "Nhiệm vụ 1/7 · Làm chủ không gian LiDAR 3D",
+      selectors: [".cvat-canvas3d-perspective", ".cvat-canvas-container canvas", "canvas"],
+      body: "Đây là khung <strong>Mây điểm LiDAR 3D</strong>. Giữ <strong>chuột trái</strong> để xoay góc nhìn, <strong>cuộn chuột</strong> để phóng to/thu nhỏ, hoặc dùng các phím <code>U I O / J K L</code> di chuyển camera.",
+      tip: "💡 Mẹo: Tìm các cụm điểm sáng dày hình chữ nhật — đó chính là ô tô/xe tải!",
+      questKey: null,
+    },
+    {
+      title: "Nhiệm vụ 2/7 · Căn chỉnh chuẩn bằng 3 góc chiếu Top / Side / Front",
+      selectors: [".cvat-canvas3d-orthographic-views", ".cvat-canvas3d-topview", "[class*='orthographic']"],
+      body: "3 khung chiếu vuông góc ở dưới giúp bạn vẽ chuẩn từng centimet:<br/>• <strong>Top:</strong> Chỉnh chiều dài/rộng &amp; hướng mũi tên đầu xe (sai Yaw ≤ 15°).<br/>• <strong>Side &amp; Front:</strong> Kéo đáy hộp <strong>chạm đúng mặt đường</strong> (sai số ≤ 20 cm).",
+      tip: "⚠️ Lỗi hay mất điểm nhất: Hộp bay lơ lửng hoặc xoay ngược đầu xe 180°!",
+      questKey: null,
+    },
+    {
+      title: "Nhiệm vụ 3/7 · Đối chiếu ảnh Camera 2D (6 góc cam)",
+      selectors: [".cvat-context-image-wrapper", ".cvat-canvas3d-context-image", "[class*='context-image']"],
+      body: "Cột bên này hiển thị <strong>ảnh camera thật</strong> đồng bộ với LiDAR. Hãy nhìn ảnh để phân biệt chính xác 6 lớp: <code>car</code>, <code>truck</code>, <code>bus</code>, <code>pedestrian</code>, <code>motorcycle</code>, <code>bicycle</code>.",
+      tip: "🎯 Extension M43 đang tự động chiếu hộp 3D trực tiếp lên ảnh camera để bạn kiểm tra độ khớp!",
+      questKey: null,
+    },
+    {
+      title: "Nhiệm vụ 4/7 · Vẽ hộp 3D mới (Chọn Track, không chọn Shape!)",
+      selectors: [".cvat-tools-control", ".cvat-draw-cuboid-control", "aside.cvat-annotation-controls-sidebar"],
+      body: "Bấm công cụ <strong>Draw new cuboid</strong> trên thanh trái (hoặc bấm phím <code>N</code>), chọn đúng nhãn Class và chọn chế độ <strong>Track</strong> để hệ thống tự giữ mã <code>track_id</code> xuyên suốt các frame.",
+      tip: "🎮 Thử bấm phím N (hoặc bấm Tiếp theo) để sang bước chuyển frame!",
+      questKey: "n",
+    },
+    {
+      title: "Nhiệm vụ 5/7 · Chuyển Frame & Bám Theo Vật Thể Di Chuyển",
+      selectors: [".cvat-player-controls", ".cvat-player-frame-selector", "header.cvat-annotation-header"],
+      body: "Dùng thanh tua phía trên hoặc bấm nhanh phím <code>F</code> (frame kế tiếp) / <code>D</code> (frame trước). Khi xe di chuyển, chỉ cần kéo chỉnh nhẹ hộp 3D bám khít theo cụm điểm mới.",
+      tip: "🎮 Nhiệm vụ tương tác: Hãy bấm thử phím F hoặc D trên bàn phím!",
+      questKey: "fd",
+    },
+    {
+      title: "Nhiệm vụ 6/7 · Bí Kíp Sống Còn: Phím O (Outside)",
+      selectors: [".cvat-objects-sidebar", ".cvat-objects-sidebar-state-item"],
+      body: "Khi xe chạy khuất sau tòa nhà hoặc ra khỏi tầm LiDAR: <strong>TUYỆT ĐỐI KHÔNG XÓA TRACK!</strong> Hãy chọn hộp đó và bấm phím <code>O</code> (<strong>Outside</strong>) để ẩn từ frame hiện tại trở đi.",
+      tip: "🏆 Giữ nguyên Track ID giúp bạn ăn trọn 15% điểm Tracking (IDSW = 0) trên Scene 2 Hard!",
+      questKey: "o",
+    },
+    {
+      title: "Nhiệm vụ 7/7 · Lưu Bài (Ctrl+S) & Nộp Chấm Tự Động!",
+      selectors: [".cvat-save-button", "button[title*='Save']", ".cvat-annotation-header-left-group"],
+      body: "Bấm nút <strong>Save</strong> (hoặc nhấn <code>Ctrl + S</code>) để lưu toàn bộ hộp 3D. Sau đó quay lại <strong>M43 Studio (localhost:8765)</strong> bấm <strong>🎓 Chấm</strong> để nhận điểm, soi Visual Diff 6-Cam và nhận <strong>Chứng Chỉ PDF</strong>!",
+      tip: "🎮 Nhiệm vụ cuối: Bấm Ctrl + S (hoặc Hoàn thành) để kết thúc khóa huấn luyện!",
+      questKey: "save",
+    },
+  ];
+
+  const tour = { active: false, idx: 0, ring: null, card: null, badgeDone: false };
+
+  function findStepTarget(selectors) {
+    for (const sel of selectors) {
+      const el = document.querySelector(sel);
+      if (el) {
+        const r = el.getBoundingClientRect();
+        if (r.width >= 20 && r.height >= 20) return el;
+      }
+    }
+    return null;
+  }
+
+  function ensureTourUI() {
+    if (!document.getElementById("m43-tour-style")) {
+      const st = document.createElement("style");
+      st.id = "m43-tour-style";
+      st.textContent = `
+        @keyframes m43Pulse { 0%,100%{box-shadow:0 0 0 9999px rgba(4,8,18,0.68), 0 0 0 3px #38bdf8, 0 0 24px #38bdf8;} 50%{box-shadow:0 0 0 9999px rgba(4,8,18,0.68), 0 0 0 5px #34d399, 0 0 32px #34d399;} }
+        #m43-tour-ring { position:fixed; pointer-events:none; z-index:99995; border-radius:10px; border:3px solid #38bdf8; transition:all .28s ease; animation:m43Pulse 1.6s infinite; }
+        #m43-tour-card { position:fixed; z-index:99998; width:390px; max-width:92vw; background:linear-gradient(145deg,#0d172c,#132240); color:#e2e8f0; border:2px solid #38bdf8; border-radius:14px; padding:16px 18px; box-shadow:0 18px 50px rgba(0,0,0,0.7); font:13px/1.5 'Segoe UI',sans-serif; transition:all .25s ease; }
+        #m43-tour-card code { background:#1e293b; color:#38bdf8; padding:1px 6px; border-radius:4px; font-weight:700; }
+      `;
+      document.head.appendChild(st);
+    }
+    if (!tour.ring || !tour.ring.isConnected) {
+      tour.ring = document.createElement("div");
+      tour.ring.id = "m43-tour-ring";
+      document.body.appendChild(tour.ring);
+    }
+    if (!tour.card || !tour.card.isConnected) {
+      tour.card = document.createElement("div");
+      tour.card.id = "m43-tour-card";
+      document.body.appendChild(tour.card);
+    }
+  }
+
+  function stopGameTour() {
+    tour.active = false;
+    if (tour.ring) { tour.ring.remove(); tour.ring = null; }
+    if (tour.card) { tour.card.remove(); tour.card = null; }
+  }
+
+  function renderTourStep() {
+    if (!tour.active) return;
+    ensureTourUI();
+    const step = TOUR_STEPS[tour.idx];
+    const target = findStepTarget(step.selectors);
+    const pct = Math.round(((tour.idx + 1) / TOUR_STEPS.length) * 100);
+
+    if (target) {
+      const r = target.getBoundingClientRect();
+      const pad = 6;
+      tour.ring.style.display = "block";
+      tour.ring.style.left = `${Math.max(2, r.left - pad)}px`;
+      tour.ring.style.top = `${Math.max(2, r.top - pad)}px`;
+      tour.ring.style.width = `${Math.min(window.innerWidth - 4, r.width + pad * 2)}px`;
+      tour.ring.style.height = `${Math.min(window.innerHeight - 4, r.height + pad * 2)}px`;
+
+      // Smart card placement so it never covers the highlighted target
+      const cw = 390, ch = 250;
+      let left = r.right + 18;
+      let top = r.top;
+      if (left + cw > window.innerWidth - 12) left = Math.max(16, r.left - cw - 18);
+      if (left < 16 || (left < r.right && left + cw > r.left)) left = Math.max(16, (window.innerWidth - cw) / 2);
+      if (top + ch > window.innerHeight - 64) top = Math.max(16, window.innerHeight - ch - 72);
+      tour.card.style.left = `${left}px`;
+      tour.card.style.top = `${top}px`;
+    } else {
+      tour.ring.style.display = "none";
+      tour.card.style.left = `${Math.max(16, (window.innerWidth - 390) / 2)}px`;
+      tour.card.style.top = "90px";
+    }
+
+    tour.card.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span style="font-size:11px;font-weight:800;color:#34d399;letter-spacing:.5px;">🎮 M43 GUIDED LEARNING · ${pct}%</span>
+        <button id="m43TourClose" style="background:transparent;border:none;color:#94a3b8;cursor:pointer;font-size:15px;font-weight:700;">✕</button>
+      </div>
+      <div style="height:5px;background:#1e293b;border-radius:99px;overflow:hidden;margin-bottom:10px;">
+        <div style="width:${pct}%;height:100%;background:linear-gradient(90deg,#38bdf8,#34d399);transition:width .3s;"></div>
+      </div>
+      <div style="font-size:15px;font-weight:800;color:#f8fafc;margin-bottom:6px;">${step.title}</div>
+      <div style="font-size:12.5px;color:#cbd5e1;margin-bottom:10px;">${step.body}</div>
+      <div id="m43TourTip" style="background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.35);border-radius:8px;padding:7px 10px;font-size:12px;color:#bae6fd;margin-bottom:12px;">
+        ${tour.badgeDone ? "✅ <strong>Tuyệt vời! Bạn vừa thực hiện đúng thao tác!</strong>" : step.tip}
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <button id="m43TourPrev" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:7px;padding:6px 11px;cursor:pointer;font-weight:700;font-size:12px;" ${tour.idx === 0 ? "disabled" : ""}>⬅ Trước</button>
+        <span style="font-size:11.5px;color:#94a3b8;">${tour.idx + 1} / ${TOUR_STEPS.length}</span>
+        <button id="m43TourNext" style="background:linear-gradient(135deg,#0284c7,#10b981);color:#fff;border:none;border-radius:7px;padding:6px 14px;cursor:pointer;font-weight:800;font-size:12px;">${tour.idx === TOUR_STEPS.length - 1 ? "🏆 Hoàn thành!" : "Tiếp theo ➡"}</button>
+      </div>
+    `;
+    tour.card.querySelector("#m43TourClose").onclick = stopGameTour;
+    tour.card.querySelector("#m43TourPrev").onclick = () => { if (tour.idx > 0) { tour.idx--; tour.badgeDone = false; renderTourStep(); } };
+    tour.card.querySelector("#m43TourNext").onclick = () => {
+      if (tour.idx < TOUR_STEPS.length - 1) { tour.idx++; tour.badgeDone = false; renderTourStep(); }
+      else { stopGameTour(); updateHudStatus("🏆 Đã hoàn thành Game Tour 7/7!"); }
+    };
+  }
+
+  function startGameTour(stepIdx = 0) {
+    tour.active = true;
+    tour.idx = stepIdx;
+    tour.badgeDone = false;
+    renderTourStep();
+  }
+
+  // Interactive quest keyboard detection during Game Tour!
+  window.addEventListener("keydown", (e) => {
+    if (!tour.active) return;
+    const step = TOUR_STEPS[tour.idx];
+    if (!step || !step.questKey) return;
+    const k = e.key.toLowerCase();
+    const hit =
+      (step.questKey === "n" && k === "n") ||
+      (step.questKey === "fd" && (k === "f" || k === "d")) ||
+      (step.questKey === "o" && k === "o") ||
+      (step.questKey === "save" && (e.ctrlKey || e.metaKey) && k === "s");
+    if (hit && !tour.badgeDone) {
+      tour.badgeDone = true;
+      renderTourStep();
+      setTimeout(() => {
+        if (tour.active && tour.badgeDone) {
+          if (tour.idx < TOUR_STEPS.length - 1) { tour.idx++; tour.badgeDone = false; renderTourStep(); }
+          else { stopGameTour(); updateHudStatus("🏆 Hoàn thành 7/7 nhiệm vụ!"); }
+        }
+      }, 1300);
+    }
+  });
 
   function populateSceneSelect(scenes, current) {
     const sel = document.getElementById("m43SceneSel");

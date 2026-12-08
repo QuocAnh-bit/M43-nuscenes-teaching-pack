@@ -382,6 +382,89 @@ async function cvatBatchGrade(){
   } finally { setBtnLoading(btn, false); }
 }
 
+/* --- SECTION 0: GUIDED LEARNING HELPERS --- */
+function updateLearnChecklist(){
+  const chks = Array.from(document.querySelectorAll('.learn-chk'));
+  const done = chks.filter(c => c.checked).length;
+  const msg = document.getElementById('learnCheckMsg');
+  if(done === chks.length){
+    msg.innerHTML = '<span style="color:var(--green);font-weight:700;">✔ Xuất sắc! Bạn đã hoàn tất 4/4 bước rà soát — sẵn sàng nộp bài nhận điểm &amp; Chứng Chỉ!</span>';
+    document.getElementById('learnProgBar').style.width = '70%';
+    document.getElementById('learnProgBadge').textContent = 'Sẵn sàng thi · 70%';
+  } else {
+    msg.innerHTML = `Đã kiểm tra: <strong>${done} / ${chks.length}</strong> mục.`;
+    document.getElementById('learnProgBar').style.width = `${25 + done * 10}%`;
+  }
+}
+
+async function openSceneInViewer(sceneId){
+  openTab('t-viewer');
+  const sel = document.getElementById('vScene');
+  if(Array.from(sel.options).some(o => o.value === sceneId)){
+    sel.value = sceneId;
+  }
+  await loadScene();
+}
+
+function buildGuidedFeedbackHtml(r, diffId){
+  const tips = [];
+  const sc = Number(r.score_100 ?? 0);
+  const rubMap = {};
+  for(const x of (r.rubric || [])) rubMap[x.key] = x;
+
+  if(r.yaw_err_deg?.flipped_180 > 0){
+    tips.push(`🔄 <strong>Xoay ngược đầu xe 180° (${r.yaw_err_deg.flipped_180} hộp):</strong> Hãy kiểm tra lại mũi tên đầu xe trên khung Top (mặt xanh hướng về phía trước).`);
+  } else if(rubMap.yaw && rubMap.yaw.ratio !== null && rubMap.yaw.ratio < 0.90){
+    tips.push(`🧭 <strong>Lệch hướng Yaw (${pct(rubMap.yaw.ratio)} đạt):</strong> Góc xoay trung bình đang lệch ${r.yaw_err_deg?.mean ?? '—'}° (yêu cầu ≤ 15°). Hãy chỉnh sát cạnh xe hơn ở khung Top.`);
+  }
+  if(rubMap.position_size && rubMap.position_size.ratio !== null && rubMap.position_size.ratio < 0.88){
+    tips.push(`📐 <strong>Vị trí &amp; kích thước 3D IoU (${pct(rubMap.position_size.ratio)} đạt):</strong> Một số hộp bị lệch tâm hoặc thiếu chiều dài/rộng — bấm soi trên Visual Diff 6-Cam để chỉnh ôm sát viền xe.`);
+  }
+  if(rubMap.class && rubMap.class.ratio !== null && rubMap.class.ratio < 0.95){
+    tips.push(`🏷️ <strong>Nhầm nhãn Class (${pct(rubMap.class.ratio)} đạt):</strong> Hãy nhìn kỹ ảnh camera 2D trước khi chốt nhãn <code>car / truck / bus</code>.`);
+  }
+  if(rubMap.bottom && rubMap.bottom.ratio !== null && rubMap.bottom.ratio < 0.95){
+    tips.push(`⬇️ <strong>Đáy hộp chưa chạm mặt đường (${pct(rubMap.bottom.ratio)} đạt):</strong> Kiểm tra lại khung chiếu Side &amp; Front để kéo đáy hộp sát mặt đường (≤ 20 cm).`);
+  }
+  // Find most missed class
+  let worstCls = null, worstFn = 0;
+  for(const [c, pc] of Object.entries(r.per_class || {})){
+    const fn = Math.max(0, (pc.gt || 0) - (pc.tp || 0));
+    if(fn > worstFn){ worstFn = fn; worstCls = c; }
+  }
+  if(worstCls && worstFn >= 3){
+    tips.push(`👀 <strong>Bỏ sót nhiều <code>${worstCls}</code> (${worstFn} hộp):</strong> Hãy quét kỹ các góc camera phụ (<code>CAM_BACK</code>, <code>CAM_FRONT_LEFT</code>) để không bỏ lỡ vật thể nhỏ.`);
+  }
+  if(r.tracking?.id_switches > 0){
+    tips.push(`🔗 <strong>Nhảy Track ID (${r.tracking.id_switches} lần IDSW):</strong> Hãy dùng chế độ Track và bấm phím <code>O</code> (Outside) khi vật thể bị khuất thay vì tạo hộp mới.`);
+  }
+  if(!tips.length){
+    tips.push(`🏆 <strong>Kỹ năng xuất sắc (${sc.toFixed(1)}/100)!</strong> Bạn đã làm chủ toàn bộ tiêu chí 3D IoU, hướng Yaw, chạm đáy và phân loại — đủ điều kiện cấp Chứng Chỉ 3D Annotator!`);
+  }
+
+  // Update Guided Learning progress bar if student passed >= 85!
+  if(sc >= 85){
+    const bar = document.getElementById('learnProgBar');
+    const bdg = document.getElementById('learnProgBadge');
+    const txt = document.getElementById('learnProgText');
+    if(bar) bar.style.width = '100%';
+    if(bdg){ bdg.className = 'pill'; bdg.textContent = '🏆 Hoàn thành 100% · Đã mở khóa Chứng Chỉ!'; }
+    if(txt) txt.innerHTML = `Chúc mừng! Bạn đã đạt <strong style="color:var(--green);">${sc.toFixed(1)}/100</strong> — đã đủ chuẩn cấp Chứng Chỉ 3D Annotator!`;
+  }
+
+  const firstWorst = (r.worst_pairs && r.worst_pairs.length) ? r.worst_pairs[0].frame : null;
+  const jumpBtn = (diffId && firstWorst)
+    ? `<button class="btn primary sm" style="margin-top:8px;" onclick="openVisualDiff('${diffId}', '${firstWorst}')">🔍 Mở ngay frame lỗi nặng nhất (${firstWorst}) trên 6 Camera</button>`
+    : '';
+  return `
+    <div style="background:rgba(56,189,248,0.09); border:1px solid rgba(56,189,248,0.4); border-radius:11px; padding:12px 14px; margin-bottom:12px;">
+      <div style="font-weight:800; color:var(--cyan); margin-bottom:6px;">💡 Gia Sư Dẫn Dắt (Guided Feedback — Cần Sửa Gì Để Đạt 100 Điểm?)</div>
+      <div style="display:flex; flex-direction:column; gap:5px; font-size:12.5px;">${tips.map(t => `<div>${t}</div>`).join('')}</div>
+      ${jumpBtn}
+    </div>
+  `;
+}
+
 /* --- SECTION 3: EXECUTIVE SCORECARD, CERTIFICATE PDF & BATCH GRADING --- */
 function printCertificate(studentName, score, f1, iou, yaw, certStatus){
   const w = window.open('', '_blank', 'width=860,height=640');
@@ -499,6 +582,7 @@ function renderGradeCardHtml(d, title, studentName){
         <div class="kpi-card"><div class="k-lbl">Frames &amp; IDSW</div><div class="k-val" style="color:var(--amber);">${r.frames_with_student_boxes}/${r.frames_graded}</div><div class="k-sub">IDSW: ${r.tracking?.id_switches ?? 0}</div></div>
       </div>
     </div>
+    ${buildGuidedFeedbackHtml(r, d.diff_id)}
     <div style="margin-bottom:12px;"><h3>📋 Điểm từng tiêu chí Rubric</h3>
       <table><thead><tr><th>Tiêu chí</th><th>Trọng số</th><th>Tỷ lệ đạt</th><th style="text-align:right;">Điểm</th></tr></thead><tbody>${rubricRows}</tbody></table>
     </div>
