@@ -30,10 +30,34 @@ function setBtnLoading(btn, loading, text){
   }
 }
 
-/* --- SIDEBAR NAVIGATION --- */
+/* --- ROLE SWITCHER & SIDEBAR NAVIGATION --- */
+let CURRENT_ROLE = 'student';
+
+function setRole(role){
+  CURRENT_ROLE = role;
+  document.body.classList.remove('role-student', 'role-teacher');
+  document.body.classList.add(`role-${role}`);
+  document.getElementById('btnRoleStudent').classList.toggle('active', role === 'student');
+  document.getElementById('btnRoleTeacher').classList.toggle('active', role === 'teacher');
+  document.getElementById('roleSubTitle').textContent = role === 'student' ? 'Cổng Tự Học 3D (Học Viên)' : 'Bảng Điều Khiển Giảng Viên & QA';
+  const badge = document.getElementById('roleTopBadge');
+  if(badge){
+    badge.className = role === 'student' ? 'pill' : 'pill cyan';
+    badge.textContent = role === 'student' ? '🎓 CHẾ ĐỘ HỌC VIÊN' : '👨‍🏫 CHẾ ĐỘ GIẢNG VIÊN / QA';
+  }
+  if(role === 'student'){
+    switchGradeSub('single');
+    openTab('t-learn');
+  } else {
+    openTab('t-packs');
+  }
+}
+
 function openTab(tabId){
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === tabId));
+  if(tabId === 't-grade' && CURRENT_ROLE === 'student') switchGradeSub('single');
+  if(tabId === 't-grade' && CURRENT_ROLE === 'teacher') switchGradeSub('batch');
   if(tabId === 't-viewer' && !vData) loadScene();
 }
 document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => openTab(b.dataset.tab)));

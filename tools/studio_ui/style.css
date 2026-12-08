@@ -45,6 +45,29 @@ body {
 .brand h1 { font-size: 15.5px; font-weight: 800; color: #f8fafc; }
 .brand p { font-size: 11.5px; color: var(--muted); }
 
+/* Role Switcher (Student vs Teacher) */
+.role-switch {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
+  background: #070c18; border: 1px solid var(--border); border-radius: 11px;
+  padding: 4px; margin-bottom: 12px;
+}
+.role-btn {
+  border: 1px solid transparent; background: transparent; color: var(--muted);
+  border-radius: 8px; padding: 7px 6px; font-weight: 800; font-size: 12px;
+  cursor: pointer; transition: all .18s; text-align: center;
+}
+.role-btn:hover { color: #fff; }
+.role-btn.active.student {
+  background: linear-gradient(135deg, rgba(16,185,129,0.28), rgba(56,189,248,0.2));
+  color: var(--green); border-color: rgba(52,211,153,0.55);
+}
+.role-btn.active.teacher {
+  background: linear-gradient(135deg, rgba(37,99,235,0.32), rgba(56,189,248,0.22));
+  color: var(--cyan); border-color: rgba(56,189,248,0.55);
+}
+body.role-student .teacher-only { display: none !important; }
+body.role-teacher .student-only { display: none !important; }
+
 .nav-group { font-size: 10.5px; font-weight: 800; letter-spacing: .8px; color: var(--muted); text-transform: uppercase; padding: 10px 10px 6px; }
 .nav-btn {
   width: 100%; text-align: left; background: transparent; color: #cbd5e1;
