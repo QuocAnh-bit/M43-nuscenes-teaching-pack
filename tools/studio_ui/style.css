@@ -191,3 +191,15 @@ canvas#bev { width: 100%; height: auto; background: #050914; border: 1px solid v
 .cam-cell:hover .cam-tools { opacity: 1; }
 .cam-tools button { background: rgba(7,11,20,.85); color: #e2e8f0; border: 1px solid var(--border); border-radius: 6px; width: 24px; height: 22px; line-height: 1; font-size: 13px; cursor: pointer; padding: 0; }
 .cam-tools button:hover { background: var(--cyan, #38bdf8); color: #07101c; }
+
+/* Danh sách lỗi Visual Diff */
+.chip-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 6px 0 8px; }
+.chip-btn { background: transparent; color: var(--c); border: 1px solid var(--c); border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 700; cursor: pointer; }
+.chip-btn b { margin-left: 3px; }
+.chip-btn:hover, .chip-btn.on { background: var(--c); color: #07101c; }
+.issue-scroll { max-height: 300px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+.issue-scroll table { margin: 0; }
+.issue-scroll thead th { position: sticky; top: 0; background: var(--panel2); z-index: 1; }
+.issue-scroll tr.selected td { background: rgba(255,255,255,0.1); }
+.issue-badge { display: inline-block; font-size: 10px; font-weight: 800; color: var(--c); border: 1px solid var(--c); border-radius: 6px; padding: 0 5px; margin-right: 3px; white-space: nowrap; }
+

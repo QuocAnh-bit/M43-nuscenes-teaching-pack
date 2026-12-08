@@ -13,7 +13,9 @@ let ACTIVE_ADAPTER = 'nuscenes';
 const SCAN_CACHE = {};
 
 let vData = null, vIdx = 0, vPlaying = false, vTimer = null, vSelTrack = null, vRendered = [], vLoadSeq = 0;
-let ACTIVE_DIFF = null; // { id, pack_id, scene_id, title, ref_label, cmp_label, frames }
+let ACTIVE_DIFF = null; // { id, pack_id, scene_id, title, ref_label, cmp_label, frames, issues }
+let vFocus = null;       // lỗi đang được chọn trong danh sách { frame, ref_idx, cmp_idx }
+let ISSUE_FILTER = 'all', ISSUE_ONLY_FRAME = false, _issueKey = '';
 
 function trackCol(t){ return `hsl(${(Math.abs(t)*53)%360}, 85%, 62%)`; }
 function pct(v){ return (v === null || v === undefined) ? '—' : `${(v * 100).toFixed(1)}%`; }
@@ -735,7 +737,7 @@ async function openVisualDiff(diffId, jumpFrameId){
   const res = await fetch(`/api/diff?id=${encodeURIComponent(diffId)}`);
   const d = await res.json();
   if(!d.ok){ alert(d.error || 'Không tải được Visual Diff'); return; }
-  ACTIVE_DIFF = d;
+  ACTIVE_DIFF = d; vFocus = null; ISSUE_FILTER = 'all'; _issueKey = '';
   if(d.pack_id && d.pack_id !== ACTIVE_PACK_ID){
     ACTIVE_PACK_ID = d.pack_id;
     populatePackSelectors();
@@ -747,7 +749,8 @@ async function openVisualDiff(diffId, jumpFrameId){
 }
 
 function clearVisualDiff(){
-  ACTIVE_DIFF = null;
+  ACTIVE_DIFF = null; vFocus = null;
+  renderIssuePanel();
   document.getElementById('diffBanner').style.display = 'none';
   drawViewer();
 }
@@ -912,17 +915,25 @@ function drawCamWith3D(canvas, imgUrl, camName, fr, mode, show3D, diffFrame){
 
     if(show3D){
       if(diffFrame){
-        // Reference / Teacher GT (dashed green)
+        const foc = (vFocus && vFocus.frame === fr.id) ? vFocus : null;
+        // Reference / Teacher GT: nét đứt xanh; box bị SÓT (học viên không vẽ) = nét đứt vàng đậm
         for(const [bIdx, flat] of (diffFrame.ref_proj?.[camName] || [])){
           const b = diffFrame.ref[bIdx];
-          if(b) drawProjectedWireframe(ctx, flat, sx, sy, '#34d399', true, 1.5, null);
+          if(!b) continue;
+          const miss = (b[11] === 'miss' || b[11] === 'only_a');
+          if(foc && foc.ref_idx === bIdx) drawProjectedWireframe(ctx, flat, sx, sy, '#ffffff', false, 5.5, null);
+          drawProjectedWireframe(ctx, flat, sx, sy, miss ? '#fbbf24' : '#34d399', true, miss ? 2.6 : 1.5,
+            miss ? `${b[11] === 'miss' ? 'SÓT' : 'CHỈ A'} ${b[0]}#${b[1]}` : null);
         }
-        // Student / Annotator B (cyan if OK/agreed, bright red if error/conflict/FP)
+        // Student / Annotator B (xanh dương = đúng, đỏ = sai / thừa / mâu thuẫn)
         for(const [bIdx, flat] of (diffFrame.cmp_proj?.[camName] || [])){
           const b = diffFrame.cmp[bIdx];
           if(!b) continue;
-          const bad = (b[11] === 'err' || b[11] === 'conflict' || b[11] === 'fp' || b[11] === 'only_b');
-          drawProjectedWireframe(ctx, flat, sx, sy, bad ? '#f87171' : '#38bdf8', false, bad ? 2.4 : 1.5, bad ? `!${b[0]}` : `${b[0]}#${b[1]}`);
+          const st = b[11];
+          const bad = (st === 'err' || st === 'conflict' || st === 'fp' || st === 'only_b');
+          const tag = st === 'fp' ? `THỪA ${b[0]}` : (st === 'err' ? `SAI ${b[0]}#${b[1]}` : (bad ? `!${b[0]}` : `${b[0]}#${b[1]}`));
+          if(foc && foc.cmp_idx === bIdx) drawProjectedWireframe(ctx, flat, sx, sy, '#ffffff', false, 5.5, null);
+          drawProjectedWireframe(ctx, flat, sx, sy, bad ? '#f87171' : '#38bdf8', false, bad ? 2.4 : 1.5, tag);
         }
       } else if(fr.proj && fr.proj[camName]){
         for(const [bIdx, flat] of fr.proj[camName]){
@@ -960,6 +971,125 @@ function drawCamWith3D(canvas, imgUrl, camName, fr, mode, show3D, diffFrame){
   }
 }
 
+/* --- Danh sách lỗi của Visual Diff (Học viên vs Teacher) + nhảy tới box & zoom --- */
+const ISSUE_KINDS = {
+  miss:   {label: 'SÓT',          color: '#fbbf24', hint: 'Đáp án có, học viên không vẽ'},
+  fp:     {label: 'THỪA',         color: '#f87171', hint: 'Học viên vẽ, đáp án không có'},
+  class:  {label: 'SAI CLASS',    color: '#c084fc', hint: 'Nhầm nhãn'},
+  pos:    {label: 'LỆCH VỊ TRÍ',  color: '#fb923c', hint: '3D IoU dưới ngưỡng class'},
+  yaw:    {label: 'SAI YAW',      color: '#38bdf8', hint: 'Sai hướng > 15°'},
+  bottom: {label: 'LỆCH ĐÁY',     color: '#a3e635', hint: 'Đáy box lệch mặt đất > 20 cm'},
+  empty:  {label: 'FRAME TRỐNG',  color: '#94a3b8', hint: 'Học viên chưa vẽ gì ở frame này'},
+};
+
+function renderIssuePanel(){
+  const box = document.getElementById('issuePanel');
+  if(!box) return;
+  const issues = (ACTIVE_DIFF && ACTIVE_DIFF.issues) || [];
+  if(!ACTIVE_DIFF || !issues.length){ box.style.display = 'none'; box.innerHTML = ''; _issueKey = ''; return; }
+  const curFrame = (vData && vData.frames && vData.frames[vIdx]) ? vData.frames[vIdx].id : '';
+  const key = [ACTIVE_DIFF.id, ISSUE_FILTER, ISSUE_ONLY_FRAME, ISSUE_ONLY_FRAME ? curFrame : '', vFocus ? `${vFocus.frame}:${vFocus.ref_idx}:${vFocus.cmp_idx}` : ''].join('|');
+  if(key === _issueKey) return;
+  _issueKey = key;
+  const counts = {};
+  for(const i of issues) for(const k of i.kinds) counts[k] = (counts[k] || 0) + 1;
+  const frameNo = id => { const f = vData?.frames?.findIndex(x => x.id === id); return (f >= 0) ? f + 1 : id; };
+  const rows = [];
+  issues.forEach((it, gi) => {
+    if(ISSUE_FILTER !== 'all' && !it.kinds.includes(ISSUE_FILTER)) return;
+    if(ISSUE_ONLY_FRAME && it.frame !== curFrame) return;
+    rows.push([gi, it]);
+  });
+  const chips = ['all', ...Object.keys(ISSUE_KINDS).filter(k => counts[k])].map(k => {
+    const on = ISSUE_FILTER === k;
+    const col = k === 'all' ? '#38bdf8' : ISSUE_KINDS[k].color;
+    const n = k === 'all' ? issues.length : counts[k];
+    const lbl = k === 'all' ? 'TẤT CẢ' : ISSUE_KINDS[k].label;
+    const tip = k === 'all' ? '' : ` title="${ISSUE_KINDS[k].hint}"`;
+    return `<button class="chip-btn${on ? ' on' : ''}"${tip} style="--c:${col}" onclick="setIssueFilter('${k}')">${lbl} <b>${n}</b></button>`;
+  }).join('');
+  const LIMIT = 300;
+  const body = rows.slice(0, LIMIT).map(([gi, it]) => {
+    const badges = it.kinds.map(k => `<span class="issue-badge" style="--c:${ISSUE_KINDS[k]?.color || '#94a3b8'}">${ISSUE_KINDS[k]?.label || k}</span>`).join('');
+    const who = it.label ? `<strong>${it.label}</strong>${it.track !== null && it.track !== undefined && it.track >= 0 ? ` <span class="muted">#${it.track}</span>` : ''}` : '<span class="muted">—</span>';
+    const sel = (vFocus && vFocus.gi === gi) ? ' selected' : '';
+    return `<tr class="clickable${sel}" onclick="focusIssue(${gi})" title="Bấm để nhảy tới frame, chọn camera thấy rõ nhất và zoom vào box"><td><code>#${frameNo(it.frame)}</code></td><td>${badges}</td><td style="white-space:nowrap;">${who}</td><td class="muted" style="font-size:11.5px;">${it.detail || ''}</td></tr>`;
+  }).join('');
+  box.style.display = 'block';
+  box.innerHTML = `
+    <h3 style="margin-top:14px;">⚠️ Danh sách lỗi (${issues.length}) <span class="muted" style="font-weight:400;font-size:11.5px;">bấm một dòng để zoom vào box</span></h3>
+    <div class="chip-row">${chips}
+      <label class="muted" style="font-size:12px;margin-left:auto;"><input type="checkbox" ${ISSUE_ONLY_FRAME ? 'checked' : ''} onchange="setIssueOnlyFrame(this.checked)" /> Chỉ frame này</label></div>
+    <div class="issue-scroll"><table><thead><tr><th>Frame</th><th>Lỗi</th><th>Vật thể</th><th>Chi tiết</th></tr></thead><tbody>${body || '<tr><td colspan="4" class="muted">Không có lỗi nào khớp bộ lọc.</td></tr>'}</tbody></table></div>
+    ${rows.length > LIMIT ? `<div class="muted" style="font-size:11.5px;margin-top:4px;">Hiện ${LIMIT}/${rows.length} dòng đầu — hãy dùng bộ lọc để thu hẹp.</div>` : ''}`;
+}
+function setIssueFilter(k){ ISSUE_FILTER = k; _issueKey = ''; renderIssuePanel(); }
+function setIssueOnlyFrame(v){ ISSUE_ONLY_FRAME = !!v; _issueKey = ''; renderIssuePanel(); }
+
+// Chọn camera mà box chiếu lên lớn nhất (đã cắt theo khung ảnh); trả về {cam, bbox logic}
+function bestCamForBox(fr, diffFrame, isRef, idx){
+  const projMap = isRef ? diffFrame.ref_proj : diffFrame.cmp_proj;
+  let best = null;
+  for(const cam of fr.cams){
+    const ent = (projMap?.[cam] || []).find(e => e[0] === idx);
+    if(!ent) continue;
+    const im = IMG_CACHE[`${vData.img_base_url}/${fr.id}/${cam}`];
+    const nw = (im && im.naturalWidth) || 1600, nh = (im && im.naturalHeight) || 900;
+    const cw = fr.cams.length > 1 ? 480 : 960, ch = fr.cams.length > 1 ? 270 : 540;
+    const sx = cw / nw, sy = ch / nh, flat = ent[1];
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for(let i = 0; i < 8; i++){ const x = flat[i*2]*sx, y = flat[i*2+1]*sy; x0 = Math.min(x0,x); x1 = Math.max(x1,x); y0 = Math.min(y0,y); y1 = Math.max(y1,y); }
+    const cx0 = Math.max(0, x0), cy0 = Math.max(0, y0), cx1 = Math.min(cw, x1), cy1 = Math.min(ch, y1);
+    if(cx1 <= cx0 || cy1 <= cy0) continue;
+    const area = (cx1 - cx0) * (cy1 - cy0);
+    if(!best || area > best.area) best = {cam, area, x0: cx0, y0: cy0, x1: cx1, y1: cy1, cw, ch};
+  }
+  return best;
+}
+
+function focusIssue(gi){
+  const it = ACTIVE_DIFF?.issues?.[gi];
+  if(!it || !vData) return;
+  const fidx = vData.frames.findIndex(f => f.id === it.frame);
+  if(fidx < 0) return;
+  if(vPlaying) toggleVPlay();
+  vFocus = {gi, frame: it.frame, ref_idx: it.ref_idx, cmp_idx: it.cmp_idx};
+  vSet(fidx);
+  const fr = vData.frames[fidx];
+  const df = ACTIVE_DIFF.frames[fr.id];
+  // thu nhỏ mọi camera về vừa khung, rồi zoom vào camera tốt nhất
+  for(const k of Object.keys(CAM_VIEW)){ CAM_VIEW[k].s = 1; CAM_VIEW[k].tx = 0; CAM_VIEW[k].ty = 0; }
+  document.querySelectorAll('#camGrid .cam-cell').forEach(c => { c.classList.remove('big'); const b = c.querySelector('.cam-big'); if(b) b.textContent = '⛶'; });
+  let target = null;
+  if(df){
+    const useRef = it.ref_idx !== null && it.ref_idx !== undefined;
+    const idx = useRef ? it.ref_idx : it.cmp_idx;
+    if(idx !== null && idx !== undefined){
+      const best = bestCamForBox(fr, df, useRef, idx) || (useRef ? bestCamForBox(fr, df, false, it.cmp_idx) : null);
+      if(best){
+        const bw = Math.max(8, best.x1 - best.x0), bh = Math.max(8, best.y1 - best.y0);
+        const v = camView(best.cam);
+        v.s = Math.max(1, Math.min(6, Math.min(best.cw / (bw * 2.4), best.ch / (bh * 2.4))));
+        v.tx = best.cw / 2 - ((best.x0 + best.x1) / 2) * v.s;
+        v.ty = best.ch / 2 - ((best.y0 + best.y1) / 2) * v.s;
+        camClamp(v, best.cw, best.ch);
+        target = fr.cams.indexOf(best.cam);
+      }
+    }
+  }
+  _issueKey = '';
+  drawViewer();
+  if(target !== null && target >= 0){
+    const cell = document.getElementById(`camCv_${target}`)?.parentElement;
+    if(cell){
+      cell.classList.add('big');
+      const b = cell.querySelector('.cam-big'); if(b) b.textContent = '⤡';
+      document.querySelectorAll('#camGrid canvas').forEach(camRedraw);
+      cell.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+    }
+  }
+}
+
 function drawViewer(){
   if(!vData || !vData.frames || !vData.frames.length) return;
   const fr = vData.frames[vIdx];
@@ -972,12 +1102,14 @@ function drawViewer(){
   if(ACTIVE_DIFF){
     banner.style.display = 'flex';
     if(hint) hint.style.display = 'none';
-    document.getElementById('diffBannerText').innerHTML = `<strong>🔍 ${ACTIVE_DIFF.title}</strong> &nbsp;|&nbsp; <span style="color:var(--green);">┄ Nét đứt xanh: ${ACTIVE_DIFF.ref_label}</span> &nbsp;·&nbsp; <span style="color:var(--cyan);">▬ Xanh dương: Khớp</span> &nbsp;·&nbsp; <span style="color:var(--red);font-weight:700;">▬ Đỏ đậm: Sai lệch / Mâu thuẫn / Vẽ thừa</span>`;
+    document.getElementById('diffBannerText').innerHTML = `<strong>🔍 ${ACTIVE_DIFF.title}</strong> &nbsp;|&nbsp; <span style="color:var(--green);">┄ Nét đứt xanh: ${ACTIVE_DIFF.ref_label}</span> &nbsp;·&nbsp; <span style="color:var(--cyan);">▬ Xanh dương: Khớp</span> &nbsp;·&nbsp; <span style="color:var(--amber);font-weight:700;">┄ Vàng đậm: SÓT (không vẽ)</span> &nbsp;·&nbsp; <span style="color:var(--red);font-weight:700;">▬ Đỏ đậm: Sai lệch / Mâu thuẫn / Vẽ thừa</span>`;
+    renderIssuePanel();
   } else {
     banner.style.display = 'none';
     if(hint) hint.style.display = 'flex';
   }
 
+  if(ACTIVE_DIFF) renderIssuePanel();
   document.getElementById('vFrameText').textContent = `${fr.id} (${vIdx+1}/${vData.frames.length}) · ${fr.boxes.length} boxes · ${fr.cams.length} cam`;
 
   const cg = document.getElementById('camGrid');
@@ -1014,28 +1146,34 @@ function drawViewer(){
   const scPx = (W/2-22)/58;
   vRendered = [];
   if(diffFrame){
-    for(const b of diffFrame.ref){
-      const [cls,tid,x,y,z,l,w,h,rx,ry,rz] = b;
+    const foc = (vFocus && vFocus.frame === fr.id) ? vFocus : null;
+    diffFrame.ref.forEach((b, bi) => {
+      const [cls,tid,x,y,z,l,w,h,rx,ry,rz,st] = b;
       const [cx,cy] = w2c(x,y,W,H);
       const bw = Math.max(6, l*scPx), bh = Math.max(4, w*scPx);
-      ctx.save(); ctx.translate(cx,cy); ctx.rotate(-rz); ctx.setLineDash([4,3]);
-      ctx.strokeStyle = '#34d399'; ctx.lineWidth = 1.6; ctx.strokeRect(-bw/2,-bh/2,bw,bh);
+      const miss = (st === 'miss' || st === 'only_a');
+      ctx.save(); ctx.translate(cx,cy); ctx.rotate(-rz);
+      if(foc && foc.ref_idx === bi){ ctx.setLineDash([]); ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.strokeRect(-bw/2-2,-bh/2-2,bw+4,bh+4); }
+      ctx.setLineDash(miss ? [6,3] : [4,3]);
+      ctx.strokeStyle = miss ? '#fbbf24' : '#34d399'; ctx.lineWidth = miss ? 2.8 : 1.6; ctx.strokeRect(-bw/2,-bh/2,bw,bh);
       ctx.restore();
-    }
-    for(const b of diffFrame.cmp){
+      if(miss){ ctx.fillStyle = '#fde68a'; ctx.font = 'bold 11px Consolas'; ctx.fillText(`SÓT ${cls}`, cx+5, cy-5); }
+    });
+    diffFrame.cmp.forEach((b, bi) => {
       const [cls,tid,x,y,z,l,w,h,rx,ry,rz,st] = b;
       const [cx,cy] = w2c(x,y,W,H);
       const bw = Math.max(6, l*scPx), bh = Math.max(4, w*scPx);
       const bad = (st === 'err' || st === 'conflict' || st === 'fp' || st === 'only_b');
       const col = bad ? '#f87171' : '#38bdf8';
       ctx.save(); ctx.translate(cx,cy); ctx.rotate(-rz);
+      if(foc && foc.cmp_idx === bi){ ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.strokeRect(-bw/2-2,-bh/2-2,bw+4,bh+4); }
       ctx.fillStyle = col; ctx.globalAlpha = bad ? 0.35 : 0.18; ctx.fillRect(-bw/2,-bh/2,bw,bh);
       ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = bad ? 2.6 : 1.5; ctx.strokeRect(-bw/2,-bh/2,bw,bh);
       ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(bw/2+6,0); ctx.stroke();
       ctx.restore();
-      if(bad){ ctx.fillStyle = '#fecaca'; ctx.font = 'bold 11px Consolas'; ctx.fillText(`!${cls}`, cx+5, cy-5); }
+      if(bad){ ctx.fillStyle = '#fecaca'; ctx.font = 'bold 11px Consolas'; ctx.fillText(st === 'fp' ? `THỪA ${cls}` : `!${cls}`, cx+5, cy-5); }
       vRendered.push({cx,cy,r:Math.max(12,Math.hypot(bw,bh)/2),b});
-    }
+    });
     return;
   }
 
