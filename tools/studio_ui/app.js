@@ -779,11 +779,88 @@ function vStep(d){ if(!vData) return; vSet((vIdx + d + vData.frames.length) % vD
 function toggleVPlay(){ vPlaying = !vPlaying; document.getElementById('vPlayBtn').textContent = vPlaying ? '⏸ Dừng' : '▶ Phát'; if(vPlaying) vTimer = setInterval(()=>vStep(1), 320); else clearInterval(vTimer); }
 function w2c(x, y, W, H){ return [W/2 + (x/58)*(W/2-22), H/2 - (y/58)*(H/2-22)]; }
 
+// ===== Zoom / Pan cho 6 camera (kiểu CVAT) =====
+// Mỗi camera có view riêng {s: mức zoom, tx, ty: dịch chuyển, đơn vị px logic}. Giữ theo tên camera nên không mất khi chạy frame.
+const CAM_VIEW = {};
+const CAM_CUR = {s: 1, tx: 0, ty: 0, cw: 480, ch: 270};
+const CAM_MAX_ZOOM = 12;
+function camView(name){ return CAM_VIEW[name] || (CAM_VIEW[name] = {s: 1, tx: 0, ty: 0}); }
+function camClamp(v, cw, ch){
+  v.s = Math.max(1, Math.min(CAM_MAX_ZOOM, v.s));
+  v.tx = Math.min(0, Math.max(cw * (1 - v.s), v.tx));
+  v.ty = Math.min(0, Math.max(ch * (1 - v.s), v.ty));
+}
+function camRedraw(canvas){
+  if(canvas._raf) return;
+  canvas._raf = requestAnimationFrame(() => {
+    canvas._raf = 0;
+    if(canvas._args) drawCamWith3D(canvas, ...canvas._args);
+  });
+}
+function camZoomAt(canvas, factor, mx, my){
+  const v = camView(canvas._cam), cw = canvas._cw, ch = canvas._ch;
+  const ns = Math.max(1, Math.min(CAM_MAX_ZOOM, v.s * factor));
+  const r = ns / v.s;
+  v.tx = mx - (mx - v.tx) * r;
+  v.ty = my - (my - v.ty) * r;
+  v.s = ns;
+  camClamp(v, cw, ch);
+  camRedraw(canvas);
+}
+function camReset(canvas){ const v = camView(canvas._cam); v.s = 1; v.tx = 0; v.ty = 0; camRedraw(canvas); }
+function camToggleBig(cell){
+  cell.classList.toggle('big');
+  const cv = cell.querySelector('canvas');
+  cell.querySelector('.cam-big').textContent = cell.classList.contains('big') ? '⤡' : '⛶';
+  camRedraw(cv);
+}
+function camBindEvents(canvas, cell){
+  const pos = e => {
+    const r = canvas.getBoundingClientRect();
+    return [(e.clientX - r.left) * canvas._cw / r.width, (e.clientY - r.top) * canvas._ch / r.height, canvas._cw / r.width];
+  };
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    const [mx, my] = pos(e);
+    const dy = Math.max(-400, Math.min(400, e.deltaY * (e.deltaMode === 1 ? 33 : 1)));
+    camZoomAt(canvas, Math.exp(-dy * 0.002), mx, my);   // 1 nấc chuột (~100) ≈ x1.22; touchpad mượt theo độ cuộn
+  }, {passive: false});
+  let drag = null;
+  canvas.addEventListener('pointerdown', e => {
+    if(e.button !== 0 && e.button !== 1) return;
+    const v = camView(canvas._cam);
+    drag = {x: e.clientX, y: e.clientY, tx: v.tx, ty: v.ty};
+    canvas.setPointerCapture(e.pointerId);
+    canvas.classList.add('panning');
+    e.preventDefault();
+  });
+  canvas.addEventListener('pointermove', e => {
+    if(!drag) return;
+    const k = pos(e)[2], v = camView(canvas._cam);
+    v.tx = drag.tx + (e.clientX - drag.x) * k;
+    v.ty = drag.ty + (e.clientY - drag.y) * k;
+    camClamp(v, canvas._cw, canvas._ch);
+    camRedraw(canvas);
+  });
+  const end = () => { drag = null; canvas.classList.remove('panning'); };
+  canvas.addEventListener('pointerup', end);
+  canvas.addEventListener('pointercancel', end);
+  canvas.addEventListener('dblclick', () => camReset(canvas));
+  cell.querySelector('.cam-in').onclick = () => camZoomAt(canvas, 1.5, canvas._cw / 2, canvas._ch / 2);
+  cell.querySelector('.cam-out').onclick = () => camZoomAt(canvas, 1 / 1.5, canvas._cw / 2, canvas._ch / 2);
+  cell.querySelector('.cam-fit').onclick = () => camReset(canvas);
+  cell.querySelector('.cam-big').onclick = () => camToggleBig(cell);
+}
+function camResetAll(){
+  for(const k of Object.keys(CAM_VIEW)){ CAM_VIEW[k].s = 1; CAM_VIEW[k].tx = 0; CAM_VIEW[k].ty = 0; }
+  document.querySelectorAll('#camGrid canvas').forEach(camRedraw);
+}
+
 function drawProjectedWireframe(ctx, flat, sx, sy, col, dashed, lw, tag){
   const pts = [];
   for(let i = 0; i < 8; i++) pts.push([flat[i*2] * sx, flat[i*2+1] * sy]);
   ctx.save();
-  if(dashed) ctx.setLineDash([5, 4]);
+  if(dashed) ctx.setLineDash([5 / CAM_CUR.s, 4 / CAM_CUR.s]);
   ctx.fillStyle = col;
   ctx.globalAlpha = dashed ? 0.08 : 0.16;
   ctx.beginPath();
@@ -793,31 +870,42 @@ function drawProjectedWireframe(ctx, flat, sx, sy, col, dashed, lw, tag){
 
   ctx.globalAlpha = 1;
   ctx.strokeStyle = col;
-  ctx.lineWidth = lw;
+  ctx.lineWidth = lw / CAM_CUR.s;
   ctx.beginPath();
   for(const [a, c] of BOX_EDGES){ ctx.moveTo(pts[a][0], pts[a][1]); ctx.lineTo(pts[c][0], pts[c][1]); }
   ctx.stroke();
   ctx.restore();
 
   if(tag){
-    let minY = 9999, topX = 0;
+    let minY = 1e9, topX = 0;
     for(const [px, py] of pts){ if(py < minY){ minY = py; topX = px; } }
-    if(topX > 0 && topX < ctx.canvas.width && minY > 0 && minY < ctx.canvas.height){
-      ctx.font = 'bold 10px Consolas';
-      const tw = ctx.measureText(tag).width + 6;
+    const k = CAM_CUR.s;
+    // chỉ vẽ nhãn khi đỉnh hộp nằm trong vùng đang nhìn thấy
+    const vx = topX * k + CAM_CUR.tx, vy = minY * k + CAM_CUR.ty;
+    if(vx > 0 && vx < CAM_CUR.cw && vy > 0 && vy < CAM_CUR.ch){
+      ctx.font = `bold ${10 / k}px Consolas`;
+      const tw = ctx.measureText(tag).width + 6 / k;
       ctx.fillStyle = 'rgba(7,11,20,0.8)';
-      ctx.fillRect(topX - 2, Math.max(0, minY - 14), tw, 14);
+      ctx.fillRect(topX - 2 / k, minY - 14 / k, tw, 14 / k);
       ctx.fillStyle = col;
-      ctx.fillText(tag, topX + 1, Math.max(11, minY - 3));
+      ctx.fillText(tag, topX + 1 / k, minY - 3 / k);
     }
   }
 }
 
 function drawCamWith3D(canvas, imgUrl, camName, fr, mode, show3D, diffFrame){
+  canvas._args = [imgUrl, camName, fr, mode, show3D, diffFrame];
   const render = (img) => {
-    const cw = canvas.width, ch = canvas.height;
+    const cw = canvas._cw, ch = canvas._ch, K = canvas._k;
+    const v = camView(camName);
+    camClamp(v, cw, ch);
+    Object.assign(CAM_CUR, {s: v.s, tx: v.tx, ty: v.ty, cw, ch});
     const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, cw, ch);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    // toạ độ logic (cw x ch) -> pixel thật, kèm zoom/pan
+    ctx.setTransform(K * v.s, 0, 0, K * v.s, K * v.tx, K * v.ty);
     ctx.drawImage(img, 0, 0, cw, ch);
     const sx = cw / (img.naturalWidth || 1600);
     const sy = ch / (img.naturalHeight || 900);
@@ -846,7 +934,16 @@ function drawCamWith3D(canvas, imgUrl, camName, fr, mode, show3D, diffFrame){
         }
       }
     }
+    // phần overlay (tên cam, mức zoom) vẽ ở hệ toạ độ màn hình, không bị phóng
+    ctx.setTransform(K, 0, 0, K, 0, 0);
     const cname = camName.replace('.jpg','');
+    if(v.s > 1.001){
+      const zt = `x${v.s.toFixed(1)}`;
+      ctx.font = 'bold 11px Consolas';
+      const zw = ctx.measureText(zt).width + 12;
+      ctx.fillStyle = 'rgba(7,11,20,0.82)'; ctx.fillRect(cw - zw - 6, ch - 26, zw, 20);
+      ctx.fillStyle = '#fbbf24'; ctx.fillText(zt, cw - zw, ch - 12);
+    }
     ctx.font = 'bold 11px Consolas';
     ctx.fillStyle = 'rgba(7,11,20,0.82)';
     ctx.fillRect(6, 6, ctx.measureText(cname).width + 16, 20);
@@ -887,9 +984,20 @@ function drawViewer(){
   cg.style.gridTemplateColumns = fr.cams.length > 1 ? 'repeat(3, 1fr)' : '1fr';
   const cw = fr.cams.length > 1 ? 480 : 960;
   const ch = fr.cams.length > 1 ? 270 : 540;
+  const K = fr.cams.length > 1 ? 3 : 1.5;   // backing store lớn hơn để zoom vẫn nét
   if(cg.dataset.cams !== fr.cams.join(',')){
     cg.dataset.cams = fr.cams.join(',');
-    cg.innerHTML = fr.cams.map((c, idx) => `<canvas id="camCv_${idx}" width="${cw}" height="${ch}" class="cam-img"></canvas>`).join('');
+    cg.innerHTML = fr.cams.map((c, idx) => `<div class="cam-cell">
+      <canvas id="camCv_${idx}" width="${cw*K}" height="${ch*K}" class="cam-img"></canvas>
+      <div class="cam-tools">
+        <button class="cam-in" title="Phóng to">＋</button><button class="cam-out" title="Thu nhỏ">－</button>
+        <button class="cam-fit" title="Về vừa khung (hoặc double-click)">⟲</button><button class="cam-big" title="Mở rộng ô này">⛶</button>
+      </div></div>`).join('');
+    fr.cams.forEach((c, idx) => {
+      const cvCam = document.getElementById(`camCv_${idx}`);
+      Object.assign(cvCam, {_cam: c, _cw: cw, _ch: ch, _k: K});
+      camBindEvents(cvCam, cvCam.parentElement);
+    });
   }
   fr.cams.forEach((c, idx) => {
     const cvCam = document.getElementById(`camCv_${idx}`);

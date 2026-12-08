@@ -181,3 +181,13 @@ details.adv-box summary { cursor: pointer; font-size: 12.5px; font-weight: 700; 
 /* Viewer canvases */
 canvas#bev { width: 100%; height: auto; background: #050914; border: 1px solid var(--border); border-radius: 10px; cursor: crosshair; }
 .cam-img { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); display: block; background: #050914; }
+
+/* Zoom/Pan camera kiểu CVAT */
+.cam-cell { position: relative; }
+.cam-cell.big { grid-column: 1 / -1; }
+.cam-cell canvas { cursor: grab; touch-action: none; }
+.cam-cell canvas.panning { cursor: grabbing; }
+.cam-tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 3px; opacity: 0; transition: opacity .15s; }
+.cam-cell:hover .cam-tools { opacity: 1; }
+.cam-tools button { background: rgba(7,11,20,.85); color: #e2e8f0; border: 1px solid var(--border); border-radius: 6px; width: 24px; height: 22px; line-height: 1; font-size: 13px; cursor: pointer; padding: 0; }
+.cam-tools button:hover { background: var(--cyan, #38bdf8); color: #07101c; }
