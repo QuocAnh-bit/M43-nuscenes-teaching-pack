@@ -1,11 +1,11 @@
 {
-  "passed": 24,
-  "total": 24,
+  "passed": 27,
+  "total": 27,
   "results": [
     {
       "test": "G1 BEV/3D IoU so với shapely (3000 cặp box xoay ngẫu nhiên)",
       "pass": true,
-      "detail": "2452 cặp có giao; lệch lớn nhất BEV 5.55e-16, 3D 4.44e-16"
+      "detail": "2452 cặp có giao; lệch lớn nhất BEV 1.33e-15, 3D 4.44e-16"
     },
     {
       "test": "G2 3D IoU so với Monte Carlo (400k điểm, 6 cặp)",
@@ -68,6 +68,21 @@
       "detail": "phát hiện 12/12"
     },
     {
+      "test": "P7 chỉ vẽ ~10% box (chuẩn): điểm phải thấp",
+      "pass": true,
+      "detail": "vẽ 101/956 box: điểm 10.01 (hệ số phủ 0.1056, kỳ vọng 0.1056); cách tính cũ (coverage_penalty=False) = 94.74 (lỗ hổng cũ)"
+    },
+    {
+      "test": "P8 vẽ đủ + thêm 100% box thừa: điểm giảm một nửa",
+      "pass": true,
+      "detail": "FP 956: điểm 50.0 (rubric 100.0 x phủ 0.5); cách tính cũ = 100.0"
+    },
+    {
+      "test": "P9 hệ số phủ = ghép/(ghép+sót+thừa) (sót 40, thừa 15)",
+      "pass": true,
+      "detail": "phủ 0.9434 (kỳ vọng 0.9434); điểm 94.1 = rubric 99.75 x phủ"
+    },
+    {
       "test": "T1 đổi ID giữa chừng 5 track",
       "pass": true,
       "detail": "IDSW 5 (kỳ vọng 5), track giữ 1 ID 93/98"
@@ -120,7 +135,7 @@
     {
       "test": "R2 bài mô phỏng có nhiễu trên nền export thật (Scene 1, không chấm tracking)",
       "pass": true,
-      "detail": "điểm 97.74; bỏ sót 19 -> FN 19; ngược đầu 7 -> phát hiện 7; sai nhãn 27; 3D IoU TB 0.6792; P 0.9446 R 0.9185"
+      "detail": "điểm 95.04; bỏ sót 19 -> FN 19; ngược đầu 7 -> phát hiện 7; sai nhãn 27; 3D IoU TB 0.6792; P 0.9446 R 0.9185"
     }
   ]
 }

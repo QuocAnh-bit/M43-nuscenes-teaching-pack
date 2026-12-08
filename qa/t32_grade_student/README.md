@@ -30,7 +30,7 @@ Chỉ dùng `numpy` (đã có trong `requirements.txt`), không cần thư việ
 | Tracking | ID switches theo chuẩn CLEAR-MOT: track học viên ghép với một track GT bị đổi so với lần ghép trước thì tính 1 lần. Kèm MOTA và tỉ lệ track GT giữ được 1 ID. Box vẽ rời, không có `track_id`, thì mỗi box tính là một ID riêng. |
 | Điểm | Theo bảng điểm `teacher_guide.md` mục 3: vị trí & kích thước 20 · yaw (≤ 15°) 20 · class 30 · đáy box (≤ 20 cm) 10 · tracking 15 (chỉ Scene 2) · độ đầy đủ 5. Scene 1 chia cho 85 để quy về thang 100 (lấp chỗ BUG-12 đang mở). |
 
-## 3. Double-check: 24/24 test PASS và đối chiếu độc lập khớp
+## 3. Double-check: 27/27 test PASS và đối chiếu độc lập khớp
 
 Chạy lại bằng:
 
@@ -51,14 +51,27 @@ Kết quả lưu ở `test_results.json`.
 | | Ngược 180° (30 box), lệch 90° (20 box) | Đếm đúng 30 / 20; tỉ lệ yaw đạt đúng 0.9477 |
 | | Đổi nhãn 25 car thành truck | Tỉ lệ class đúng 0.9738; precision của truck đúng 0.4898; ma trận nhầm car→truck = 25 |
 | | Bỏ sót 40 box, thêm 15 box thừa | FN 40, FP 15; recall và precision đúng công thức |
+| | **P7–P9 (BUG-18)**: chỉ vẽ ~10% box (chuẩn); vẽ đủ + thêm 100% box thừa; sót 40 + thừa 15 | Điểm 10.0 (trước: 94.7); điểm 50.0 (trước: 100); hệ số phủ đúng công thức ghép/(ghép+sót+thừa) |
 | | Hạ 0.5 m 10 box; đảo dài/rộng 12 box | Đáy: đúng 10 box sai; nhầm dài/rộng: phát hiện 12/12 |
 | Tracking | Đổi ID giữa chừng 5 track | ID switch = 5; 93/98 track giữ 1 ID |
 | | Bài vẽ rời không có `track_id` | ID switch = 858 = Σ(số frame của track − 1) |
 | | Thiếu 1 box giữa track | FN 1, ID switch 0 |
 | Định dạng | id frame khác dạng, đảo thứ tự item, nhãn khác thứ tự, box `outside`, bài chỉ vẽ 5 frame, đưa nhầm gói student | Chấm đúng; với gói student thì báo lỗi rõ ràng |
 | **Export thật** | File export Datumaro 3D 1.0 từ **CVAT 2.81.0 local** (task Pilot scene_01_easy) | 100 điểm, 687/687 TP, 3D IoU trung bình 0.987, 72/72 track giữ 1 ID |
-| | Bài mô phỏng học viên (nhiễu tâm 15 cm, yaw 3°, kích thước ±8%, bỏ sót 3%, sai nhãn 2%, ngược đầu 1%) | 97.7 điểm; FN = số box bỏ sót (19); phát hiện đủ 7/7 box ngược đầu. Báo cáo mẫu ở `example_report/` |
+| | Bài mô phỏng học viên (nhiễu tâm 15 cm, yaw 3°, kích thước ±8%, bỏ sót 3%, sai nhãn 2%, ngược đầu 1%) | 95.0 điểm (97.7 trước khi có hệ số phủ; rubric 97.74 × phủ 97.23%); FN = số box bỏ sót (19); phát hiện đủ 7/7 box ngược đầu. Báo cáo mẫu ở `example_report/` |
 | **Đối chiếu độc lập** | Viết lại từ đầu bằng shapely + Hungarian (scipy) trên cùng bài mô phỏng (`crosscheck_hungarian_shapely.py`) | 668 cặp, 631 TP, **khớp hoàn toàn** với `grade_student.py` |
+
+### Lỗi BUG-18 đã sửa: box sót / vẽ thừa gần như không bị trừ điểm
+
+Các tiêu chí rubric (vị trí, yaw, class, đáy) chỉ tính trên box **đã ghép** với GT; FP không vào tiêu chí nào, FN chỉ ảnh hưởng tiêu chí "Độ đầy đủ" (5%). Kiểm chứng trên `scene_01_easy_teacher.zip` (Scene 1):
+
+| Bài thử | Điểm trước khi sửa | Điểm sau khi sửa |
+|---|---|---|
+| Chỉ vẽ ~10% box, đều chuẩn tuyệt đối (Recall 11%) | **94.78** | 10.62 |
+| Vẽ đủ 687 box + thêm 687 box thừa (Precision 50%) | **100.00** | 50.00 |
+| Bài chuẩn | 100.00 | 100.00 |
+
+Cách sửa: giữ nguyên 6 tiêu chí và trọng số (nên bảng điểm trong tài liệu học viên không đổi), điểm cuối = điểm rubric × **hệ số phủ** = `ghép được / (ghép được + sót + thừa)`. Bài vẽ đủ và không thừa có hệ số 1.0 nên điểm không đổi (export thật vẫn 100/100). Báo cáo ghi thêm `score_raw` (trước nhân) và `coverage_factor`. Muốn xem cách tính cũ: `cfg={"coverage_penalty": False}` (khóa trong `DEFAULTS`). Công thức này do TV4 đề xuất, cần lead và TV5 thống nhất; `instructions/teacher_guide.md` mục 3 đã thêm một dòng mô tả.
 
 ## 4. Giới hạn và việc còn lại
 

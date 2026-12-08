@@ -58,6 +58,8 @@ DEFAULTS: dict[str, Any] = {
     "tp_iou_3d": {"car": 0.5, "truck": 0.5, "bus": 0.5, "pedestrian": 0.3, "motorcycle": 0.3, "bicycle": 0.3},
     "yaw_ok_deg": 15.0,         # tiêu chí Hướng: sai yaw <= 15°
     "bottom_ok_m": 0.2,         # tiêu chí Đáy box: lệch cao độ đáy <= 20 cm
+    # Hệ số phủ (BUG-18): điểm cuối = điểm rubric x ghép / (ghép + sót + thừa). Đặt False để về cách tính cũ.
+    "coverage_penalty": True,
 }
 
 # Bảng điểm instructions/teacher_guide.md mục 3 (tổng 100%).
@@ -383,7 +385,12 @@ def grade(gt_data: dict[str, Any], st_data: dict[str, Any], cfg: dict[str, Any] 
         "completeness": (n_pairs / gt_total) if gt_total else 0.0,
     }
     weights_used = sum(w for k, _, w in RUBRIC if crit[k] is not None)
-    score = sum(crit[k] * w for k, _, w in RUBRIC if crit[k] is not None) / weights_used * 100.0
+    score_raw = sum(crit[k] * w for k, _, w in RUBRIC if crit[k] is not None) / weights_used * 100.0
+    # Các tiêu chí trên chỉ tính trên box ĐÃ ghép nên box sót (FN) / vẽ thừa (FP) gần như không bị trừ
+    # (vẽ 10% box chuẩn vẫn ~95 điểm; vẽ thêm 100% box thừa vẫn 100 điểm). Nhân hệ số phủ để khắc phục.
+    union = n_pairs + fn_total + fp_total
+    coverage = (n_pairs / union) if union else 1.0
+    score = score_raw * coverage if cfg["coverage_penalty"] else score_raw
 
     classes_out = {}
     for c in CLASSES:
@@ -429,6 +436,8 @@ def grade(gt_data: dict[str, Any], st_data: dict[str, Any], cfg: dict[str, Any] 
                     "ratio": None if crit[k] is None else round(crit[k], 4),
                     "points": None if crit[k] is None else round(crit[k] * w / weights_used * 100.0, 2)}
                    for k, name, w in RUBRIC],
+        "score_raw": round(score_raw, 2),
+        "coverage_factor": round(coverage if cfg["coverage_penalty"] else 1.0, 4),
         "score_100": round(score, 2),
         "thresholds": cfg,
         "student_file_info": st_info,
@@ -467,6 +476,10 @@ def write_reports(r: dict[str, Any], out_dir: Path, student: str, teacher: str) 
         L.append(f"| {c['criterion']} | {c['weight']:.0f}% | {_fmt(c['ratio'])} | {pts} |")
     if r["rubric"][4]["points"] is None:
         L += ["", "_Không chấm Tracking (Scene 1): điểm quy về thang 100 trên tổng trọng số 85%._"]
+    if r["coverage_factor"] < 1.0:
+        L += ["", f"**Hệ số phủ {r['coverage_factor']:.2%}** = ghép được / (ghép được + sót + thừa) = "
+                  f"{r['matched_pairs']} / ({r['matched_pairs']} + {r['fn']} + {r['fp']}). "
+                  f"Điểm rubric {r['score_raw']:.2f} × hệ số phủ = **{r['score_100']:.2f}**."]
     L += ["", "## Chỉ số", "",
           f"- Precision {_fmt(r['precision'])} · Recall {_fmt(r['recall'])} · F1 {_fmt(r['f1'])} "
           f"(TP = ghép được + đúng class + 3D IoU >= {r['thresholds']['tp_iou_3d']['car']} với xe, "
