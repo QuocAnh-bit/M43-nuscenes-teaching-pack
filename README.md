@@ -42,7 +42,7 @@ Các cờ hữu ích khác:
 | GT Fidelity (sai số điểm LiDAR) | `< 1%` | 2.59% (FAIL) | **`0.00%`** (JSON) / **`0.51%`** (sau CVAT) | **Đạt** |
 | Duy trì `track_id` | 100% giữ ID xuyên frame | 0 track (FAIL) | **72 + 98 tracks** (0 gộp/tách instance) | **Đạt** |
 
-Chi tiết báo cáo QA: [qa/t18_pilot/README.md](qa/t18_pilot/README.md) · [qa/t23_docs_review/README.md](qa/t23_docs_review/README.md).
+Chi tiết báo cáo QA: [qa/t18_pilot/README.md](qa/t18_pilot/README.md) · [qa/t23_docs_review/README.md](qa/t23_docs_review/README.md) · kiểm tra thêm 4 scene khác bộ T19 (0.0% sai số, 0 lộ GT): [qa/extra_scenes_check/README.md](qa/extra_scenes_check/README.md).
 
 ## 4. Cấu trúc Repository
 
@@ -73,7 +73,7 @@ M43-nuscenes-teaching-pack/
 | **TV1 — Dương Quốc Anh** | Lead & Tích hợp | Pipeline 1 lệnh (`build_pack.py`, `config.yaml`), đóng gói `T19` SHA-256, `M43 Studio v2` (Adapters, CVAT Local/Online, Chấm cả lớp & Chống chép bài, QA chéo Consensus GT, Visual Diff 6-Cam, Docker), quản lý Git & tài liệu demo. |
 | **TV2 — Trương Duy Anh** | Dữ liệu & Media | Chuyển đổi LiDAR `.pcd.bin` → `.pcd`, đồng bộ thời gian LiDAR ↔ Camera (1-cam & 6-cam), tối ưu nén JPEG `quality=80` (`lidar_media.py`, `T16`). |
 | **TV3 — Nguyễn Bình Anh** | Lõi 3D & Converter | Chuyển đổi tọa độ `Global → Ego → LiDAR` (`convert_annotations.py`), fix `BUG-05` (`72 + 98` tracks), fix `BUG-06` (Euler `Rx·Ry·Rz`), chiếu 3D lên camera + BEV `preview_qa.py` (`T31`, `0.033 px`). |
-| **TV4 — Hà Tiến Trịnh** | QA & Metrics | Kiểm định định lượng `verify_gt.py` (`0.00%` / `0.51%`), Baseline (`T11`) & Pilot QA (`T18`, 14/14 TC PASS), phát hiện `BUG-07`, công cụ chấm bài tự động `grade_student.py` (`T32`, 22/22 test PASS). |
+| **TV4 — Hà Tiến Trịnh** | QA & Metrics | Kiểm định định lượng `verify_gt.py` (`0.00%` / `0.51%`), Baseline (`T11`) & Pilot QA (`T18`, 14/14 TC PASS), phát hiện `BUG-07`, công cụ chấm bài tự động `grade_student.py` (`T32`, 27/27 test PASS, gồm 2 test trên file export thật từ CVAT 2.81.0). |
 | **TV5 — Lê Hoàng Đức** | Tài liệu & UX | Trọn bộ `instructions/` (`student_guide.md`, `teacher_guide.md`, `label.json`, 9 ảnh CVAT `2.81.0` thực tế) & quy cách bàn giao `data_pack/README.md`. |
 
 Chi tiết README bài nộp & lệnh tái lập đầy đủ xem tại [submission/README.md](submission/README.md) và hướng dẫn demo tại [docs/HUONG_DAN_DEMO_M43_V2.md](docs/HUONG_DAN_DEMO_M43_V2.md).
