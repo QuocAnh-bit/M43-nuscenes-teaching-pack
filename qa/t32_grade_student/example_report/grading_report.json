@@ -149,7 +149,9 @@
       "points": 5.72
     }
   ],
-  "score_100": 97.74,
+  "score_raw": 97.74,
+  "coverage_factor": 0.9723,
+  "score_100": 95.04,
   "thresholds": {
     "match_bev_iou": 0.1,
     "match_center_m": 1.0,
@@ -162,7 +164,8 @@
       "bicycle": 0.3
     },
     "yaw_ok_deg": 15.0,
-    "bottom_ok_m": 0.2
+    "bottom_ok_m": 0.2,
+    "coverage_penalty": true
   },
   "student_file_info": {
     "unknown_labels": {},

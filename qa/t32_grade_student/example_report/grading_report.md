@@ -4,7 +4,7 @@
 - Frame được chấm: 39 (học viên có vẽ ở 39 frame)
 - Box: GT 687 · học viên 668 · ghép được 668 · TP 631 · FP 0 · FN 19
 
-## Điểm: **97.7 / 100**
+## Điểm: **95.0 / 100**
 
 | Tiêu chí | Trọng số | Tỉ lệ đạt | Điểm (thang 100) |
 |---|---|---|---|
@@ -16,6 +16,8 @@
 | Độ đầy đủ — không bỏ sót vật thể (recall) | 5% | 97.23% | 5.72 |
 
 _Không chấm Tracking (Scene 1): điểm quy về thang 100 trên tổng trọng số 85%._
+
+**Hệ số phủ 97.23%** = ghép được / (ghép được + sót + thừa) = 668 / (668 + 19 + 0). Điểm rubric 97.74 × hệ số phủ = **95.04**.
 
 ## Chỉ số
 
