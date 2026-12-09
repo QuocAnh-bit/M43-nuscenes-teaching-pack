@@ -38,8 +38,8 @@ function applyTheme(dark){
   const btn = document.getElementById('btnTheme');
   if(btn){
     btn.innerHTML = dark
-      ? '<svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg> Sáng'
-      : '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg> Tối';
+      ? '<svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg> <span class="lbl">Sáng</span>'
+      : '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg> <span class="lbl">Tối</span>';
   }
 }
 function toggleTheme(){
@@ -116,7 +116,29 @@ function syncViewerAccess(){
   return !locked;
 }
 
+/* Menu trượt cho màn hình nhỏ (<= 1024px): mở bằng nút ☰, đóng bằng lớp phủ / Esc / chọn mục */
+const NAV_BREAK = window.matchMedia('(max-width: 1024px)');
+function navIsDrawer(){ return NAV_BREAK.matches; }
+function openNav(){
+  if(!navIsDrawer()) return;
+  document.body.classList.add('nav-open');
+  document.getElementById('btnNav').setAttribute('aria-expanded', 'true');
+  const first = document.querySelector('#sidebar .nav-btn.active') || document.querySelector('#sidebar .nav-btn');
+  if(first) setTimeout(() => first.focus(), 30);
+}
+function closeNav(restoreFocus){
+  if(!document.body.classList.contains('nav-open')) return;
+  document.body.classList.remove('nav-open');
+  const b = document.getElementById('btnNav');
+  b.setAttribute('aria-expanded', 'false');
+  if(restoreFocus) b.focus();
+}
+function toggleNav(){ document.body.classList.contains('nav-open') ? closeNav(true) : openNav(); }
+NAV_BREAK.addEventListener('change', () => closeNav());
+window.addEventListener('keydown', e => { if(e.key === 'Escape') closeNav(true); });
+
 function openTab(tabId){
+  closeNav();
   try { localStorage.setItem('m43_tab', tabId); } catch(_) {}
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === tabId));
@@ -1252,6 +1274,8 @@ function camClamp(v, cw, ch){
   v.ty = Math.min(0, Math.max(ch * (1 - v.s), v.ty));
 }
 function camRedraw(canvas){
+  // Chưa zoom: cho phép cuộn trang bằng 1 ngón; đã zoom: ngón tay dùng để kéo ảnh
+  if(canvas._cam) canvas.style.touchAction = camView(canvas._cam).s > 1 ? 'none' : 'pan-y';
   if(canvas._raf) return;
   canvas._raf = requestAnimationFrame(() => {
     canvas._raf = 0;
@@ -1286,16 +1310,31 @@ function camBindEvents(canvas, cell){
     const dy = Math.max(-400, Math.min(400, e.deltaY * (e.deltaMode === 1 ? 33 : 1)));
     camZoomAt(canvas, Math.exp(-dy * 0.002), mx, my);   // 1 nấc chuột (~100) ≈ x1.22; touchpad mượt theo độ cuộn
   }, {passive: false});
+  canvas.style.touchAction = 'pan-y';   // chưa zoom: vuốt dọc vẫn cuộn được trang
   let drag = null;
+  const ptrs = new Map();   // các ngón / chuột đang chạm: 1 điểm = kéo, 2 điểm = chụm để zoom
+  let pinch = null;
+  const mid = () => { const [a, b] = [...ptrs.values()]; return {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1}; };
   canvas.addEventListener('pointerdown', e => {
-    if(e.button !== 0 && e.button !== 1) return;
-    const v = camView(canvas._cam);
-    drag = {x: e.clientX, y: e.clientY, tx: v.tx, ty: v.ty};
-    canvas.setPointerCapture(e.pointerId);
-    canvas.classList.add('panning');
-    e.preventDefault();
+    if(e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
+    ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY});
+    try { canvas.setPointerCapture(e.pointerId); } catch(_) {}
+    if(ptrs.size === 2){ drag = null; pinch = {d: mid().d}; }
+    else if(ptrs.size === 1){
+      const v = camView(canvas._cam);
+      drag = {x: e.clientX, y: e.clientY, tx: v.tx, ty: v.ty};
+      canvas.classList.add('panning');
+    }
+    if(e.pointerType === 'mouse' || camView(canvas._cam).s > 1 || ptrs.size > 1) e.preventDefault();
   });
   canvas.addEventListener('pointermove', e => {
+    if(ptrs.has(e.pointerId)) ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY});
+    if(pinch && ptrs.size === 2){
+      const m = mid(), r = canvas.getBoundingClientRect(), k = canvas._cw / r.width;
+      camZoomAt(canvas, m.d / pinch.d, (m.x - r.left) * k, (m.y - r.top) * k);
+      pinch.d = m.d;
+      return;
+    }
     if(!drag) return;
     const k = pos(e)[2], v = camView(canvas._cam);
     v.tx = drag.tx + (e.clientX - drag.x) * k;
@@ -1303,7 +1342,14 @@ function camBindEvents(canvas, cell){
     camClamp(v, canvas._cw, canvas._ch);
     camRedraw(canvas);
   });
-  const end = () => { drag = null; canvas.classList.remove('panning'); };
+  const end = e => {
+    ptrs.delete(e.pointerId);
+    pinch = null;
+    if(ptrs.size === 1){   // nhấc 1 ngón: ngón còn lại tiếp tục kéo, không nhảy ảnh
+      const [p] = [...ptrs.values()], v = camView(canvas._cam);
+      drag = {x: p.x, y: p.y, tx: v.tx, ty: v.ty};
+    } else if(ptrs.size === 0){ drag = null; canvas.classList.remove('panning'); }
+  };
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
   canvas.addEventListener('dblclick', () => camReset(canvas));
@@ -1571,7 +1617,7 @@ function drawViewer(){
   document.getElementById('vFrameText').textContent = `${fr.id} (${vIdx+1}/${vData.frames.length}) · ${fr.boxes.length} boxes · ${fr.cams.length} cam`;
 
   const cg = document.getElementById('camGrid');
-  cg.style.gridTemplateColumns = fr.cams.length > 1 ? 'repeat(3, 1fr)' : '1fr';
+  cg.classList.toggle('multi', fr.cams.length > 1);   // số cột do CSS quyết định theo bề rộng màn hình
   const cw = fr.cams.length > 1 ? 480 : 960;
   const ch = fr.cams.length > 1 ? 270 : 540;
   const K = fr.cams.length > 1 ? 3 : 1.5;   // backing store lớn hơn để zoom vẫn nét
