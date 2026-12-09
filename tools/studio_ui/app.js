@@ -364,7 +364,7 @@ function renderCvatTasks(tasks){
       <td>${t.size}</td>
       <td style="white-space:nowrap;">
         <a class="btn sm" href="${esc(t.url)}" target="_blank">🔗 Mở</a>
-        ${isAns ? '' : `<button class="btn green sm" onclick="cvatGradeTask(${t.id}, '${String(t.name).replace(/'/g,'')}')">🎓 Chấm</button>`}
+        ${isAns ? `<button class="btn sm" onclick="cvatDeleteAnswer(${t.id}, '${String(t.name).replace(/'/g,'')}')">Xóa</button>` : `<button class="btn green sm" onclick="cvatGradeTask(${t.id}, '${String(t.name).replace(/'/g,'')}')">🎓 Chấm</button>`}
       </td>
     </tr>`; }).join('')}</tbody></table>`;
 }
@@ -674,6 +674,44 @@ async function cvatFinish(action){
       asgNote(`${action === 'close' ? 'Đã chốt' : 'Đã thu hồi quyền'} ${okN}/${d.results.length} bài.`, okN === d.results.length ? 'ok' : 'err');
     } else { log.textContent = 'Lỗi: ' + d.error; asgNote('Lỗi: ' + d.error, 'err'); }
   } catch(e){ log.textContent = 'Lỗi: ' + e; asgNote('Lỗi: ' + e, 'err'); }
+}
+
+async function cvatDeleteAssigned(){
+  const log = document.getElementById('cvatLog');
+  const ids = selectedAssignIds();
+  if(!ids.length){ asgNote('Hãy tích chọn ít nhất 1 bài cần xóa trong bảng bên dưới.', 'err'); return; }
+  const picked = CVAT_ASSIGN.filter(a => ids.includes(a.id));
+  const ungraded = picked.filter(a => !a.last_grade);
+  const NL = String.fromCharCode(10);
+  if(!confirm(`XÓA ${picked.length} task trên CVAT?` + NL + NL + picked.map(a => `• ${a.username} (task #${a.task_id})`).join(NL) +
+              NL + NL + 'Bài làm của học viên trên CVAT sẽ mất vĩnh viễn, không khôi phục được. Điểm, báo cáo và Visual Diff đã chấm vẫn được giữ trong tool.')) return;
+  let force = false;
+  if(ungraded.length){
+    if(!confirm(`CẢNH BÁO: ${ungraded.length} bài CHƯA CHẤM (${ungraded.map(a => a.username).join(', ')}).` + NL + 'Xóa sẽ mất bài làm mà chưa có điểm. Vẫn xóa?')) return;
+    force = true;
+  }
+  asgNote('Đang xóa task trên CVAT...');
+  try {
+    const d = await cvatPost('/api/cvat/delete_tasks', {assignment_ids: ids, force});
+    if(d.ok){
+      CVAT_ASSIGN = d.assignments || []; renderAssignments(); renderMembers(); if(d.tasks) renderCvatTasks(d.tasks);
+      const okN = d.results.filter(r => r.ok).length;
+      log.textContent = d.results.map(r => `• ${r.label}: ${r.ok ? 'đã xóa' + (r.note ? ' (' + r.note + ')' : '') : 'Lỗi: ' + r.error}`).join(NL);
+      asgNote(`Đã xóa ${okN}/${d.results.length} task trên CVAT.`, okN === d.results.length ? 'ok' : 'err');
+    } else { log.textContent = 'Lỗi: ' + d.error; asgNote('Lỗi: ' + d.error, 'err'); }
+  } catch(e){ log.textContent = 'Lỗi: ' + e; asgNote('Lỗi: ' + e, 'err'); }
+}
+async function cvatDeleteAnswer(tid, name){
+  const log = document.getElementById('cvatLog');
+  const NL = String.fromCharCode(10);
+  if(!confirm(`Xóa task đáp án "${name}" (#${tid}) trên CVAT?` + NL + 'Có thể tạo lại bất cứ lúc nào bằng nút "Tạo Task Đáp Án".')) return;
+  try {
+    const d = await cvatPost('/api/cvat/delete_tasks', {answer_task_ids: [tid]});
+    if(d.ok){
+      if(d.tasks) renderCvatTasks(d.tasks);
+      log.textContent = d.results.map(r => `• ${r.label}: ${r.ok ? 'đã xóa' : 'Lỗi: ' + r.error}`).join(NL);
+    } else log.textContent = 'Lỗi: ' + d.error;
+  } catch(e){ log.textContent = 'Lỗi: ' + e; }
 }
 
 function renderRunHtml(run){

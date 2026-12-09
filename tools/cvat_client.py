@@ -239,6 +239,16 @@ class CVATClient:
             raise RuntimeError(f"CVAT không ghi nhận assignee của task #{task_id} (mong đợi {user_id}, nhận {got}).")
         return {"task_id": task_id, "assignee_id": got, "jobs": self.list_jobs(task_id)}
 
+    def delete_task(self, task_id: int) -> bool:
+        """Xóa task trên CVAT. Trả về False nếu task đã không còn (404)."""
+        try:
+            self._req("DELETE", f"/api/tasks/{task_id}")
+            return True
+        except RuntimeError as exc:
+            if "HTTP 404" in str(exc):
+                return False
+            raise
+
     def finish_task(self, task_id: int) -> list[dict[str, Any]]:
         """Chốt bài: mọi job sang stage 'acceptance', state 'completed'."""
         for j in self.list_jobs(task_id):

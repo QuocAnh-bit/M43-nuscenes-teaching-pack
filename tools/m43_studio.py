@@ -653,6 +653,43 @@ def _cvat_finish(client: CVATClient, body: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "action": action, "results": out, "assignments": _assignments_for(client)}
 
 
+def _cvat_delete(client: CVATClient, body: dict[str, Any]) -> dict[str, Any]:
+    """Xóa task trên CVAT để giải phóng giới hạn gói. Chỉ xóa: (1) bài đã giao đã được chấm (hoặc force=true),
+    (2) task đáp án M43-ANSWER-*. Không bao giờ xóa task khác. Lịch sử chấm và Visual Diff vẫn giữ."""
+    force = bool(body.get("force"))
+    ids = set(body.get("assignment_ids") or [])
+    ans_ids = [int(x) for x in (body.get("answer_task_ids") or [])]
+    if not ids and not ans_ids:
+        raise ValueError("Hãy chọn ít nhất 1 bài hoặc 1 task đáp án để xóa.")
+    results: list[dict[str, Any]] = []
+    removed: set[str] = set()
+    for a in [x for x in _assignments_for(client) if x["id"] in ids]:
+        label = f"{a['username']} (task #{a['task_id']})"
+        if not a.get("last_grade") and not force:
+            results.append({"label": label, "ok": False, "error": "Chưa chấm — không xóa để tránh mất bài của học viên."})
+            continue
+        try:
+            existed = client.delete_task(a["task_id"])
+            removed.add(a["id"])
+            results.append({"label": label, "ok": True, "note": "" if existed else "task đã không còn trên CVAT"})
+        except Exception as exc:
+            results.append({"label": label, "ok": False, "error": _friendly_cvat_error(exc)})
+    for tid in ans_ids:
+        try:
+            task = client.get_task(tid)
+            name = str(task.get("name", ""))
+            if not name.startswith("M43-ANSWER-"):
+                results.append({"label": f"task #{tid}", "ok": False, "error": "Không phải task đáp án M43-ANSWER-*, từ chối xóa."})
+                continue
+            client.delete_task(tid)
+            results.append({"label": name, "ok": True, "note": ""})
+        except Exception as exc:
+            results.append({"label": f"task #{tid}", "ok": False, "error": _friendly_cvat_error(exc)})
+    if removed:
+        STATE.update_assignments(lambda items: [i for i in items if i["id"] not in removed])
+    return {"ok": True, "results": results, "assignments": _assignments_for(client), "tasks": client.list_tasks(100)}
+
+
 def _cvat_grade_assignments(client: CVATClient, body: dict[str, Any], pack_id: str, scene_id: str, tea_zip: Path) -> dict[str, Any]:
     ids = set(body.get("assignment_ids") or [])
     mine = [a for a in _assignments_for(client)
@@ -1045,6 +1082,9 @@ class M43Handler(BaseHTTPRequestHandler):
                 if not tea_zip.exists():
                     raise FileNotFoundError(f"Không thấy {tea_zip}.")
                 self._send_json(_cvat_grade_assignments(client, body, pack_id, scene_id, tea_zip))
+                return
+            if path == "/api/cvat/delete_tasks":
+                self._send_json(_cvat_delete(client, body))
                 return
             if path == "/api/cvat/finish_assignments":
                 self._send_json(_cvat_finish(client, body))
