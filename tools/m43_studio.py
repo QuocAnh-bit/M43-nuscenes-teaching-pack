@@ -52,11 +52,14 @@ from converter.consensus_qa import (  # noqa: E402
     run_consensus_qa,
 )
 from tools.cvat_client import CVATClient  # noqa: E402
+from tools.md_render import render_report_page  # noqa: E402
+from tools.studio_state import StudioState  # noqa: E402
 
 UI_DIR = REPO_ROOT / "tools" / "studio_ui"
 DATA_PACK = REPO_ROOT / "data_pack"
 PACKS_ROOT = DATA_PACK / "packs"
 GRADING_OUT = DATA_PACK / "grading_runs"
+STATE = StudioState(Path(os.environ["M43_STATE_DIR"]) if os.environ.get("M43_STATE_DIR") else DATA_PACK / "studio_state")   # bài đã giao, lịch sử chấm, Visual Diff: sống sót qua F5 / restart
 LABELS_JSON = REPO_ROOT / "instructions" / "data" / "label.json"
 BASE_CONFIG_PATH = REPO_ROOT / "converter" / "config.yaml"
 
@@ -368,6 +371,10 @@ def _store_visual_diff(
         "frames": enriched,
         "issues": all_issues,
     }
+    try:
+        STATE.save_diff(did, _DIFF_STORE[did])
+    except OSError:
+        pass  # không lưu được thì vẫn dùng bản trong bộ nhớ
     return did
 
 
@@ -467,6 +474,287 @@ def _status_payload() -> dict[str, Any]:
     }
 
 
+
+# ---------------------------------------------------------------------------
+# Giao bài / thu hồi / chấm cả lớp qua CVAT (organization) — trạng thái lưu ở STATE
+# ---------------------------------------------------------------------------
+
+
+def _norm_base(url: str) -> str:
+    return url.strip().rstrip("/").lower()
+
+
+def _assignments_for(client: CVATClient) -> list[dict[str, Any]]:
+    base = _norm_base(client.public_url)
+    return [a for a in STATE.assignments() if a.get("base") == base and a.get("org", "") == client.org]
+
+
+def _friendly_cvat_error(exc: Exception) -> str:
+    """Thêm gợi ý tiếng Việt cho các lỗi CVAT hay gặp (giới hạn gói, hết hạn token...)."""
+    msg = str(exc)
+    low = msg.lower()
+    if "maximum number of tasks" in low or "reached the maximum" in low:
+        return msg + " → Tổ chức đã chạm giới hạn số task của gói CVAT. Hãy xóa bớt task cũ (bài đã chấm xong, task thử) trên CVAT hoặc nâng cấp gói."
+    if "http 401" in low or "invalid token" in low:
+        return msg + " → Token / mật khẩu không đúng hoặc đã hết hạn."
+    return msg
+
+
+_ASSIGN_NAME = re.compile(r"^M43-(?P<pack>.+?)-(?P<scene>scene_\d+(?:_[A-Za-z]+)?)-(?P<user>.+)$")
+
+
+def _adopt_from_cvat(client: CVATClient, tasks: list[dict[str, Any]]) -> int:
+    """Khôi phục bản ghi giao bài từ CVAT: task tên M43-<bộ đề>-<scene>-<username> đang gán cho một người
+    mà trạng thái cục bộ chưa có (mất file state, đổi máy...). Task đáp án (M43-ANSWER-...) bị bỏ qua."""
+    base = _norm_base(client.public_url)
+    known = {a["task_id"] for a in STATE.assignments() if a.get("base") == base and a.get("org", "") == client.org}
+    found: list[dict[str, Any]] = []
+    for t in tasks:
+        if t["id"] in known or t["name"].startswith("M43-ANSWER-") or not t.get("assignee_id"):
+            continue
+        m = _ASSIGN_NAME.match(t["name"])
+        if not m or m.group("user").lower() != str(t.get("assignee", "")).lower():
+            continue
+        try:
+            jobs = client.list_jobs(t["id"])
+        except RuntimeError:
+            jobs = []
+        state, stage = _job_summary(jobs)
+        found.append({"id": uuid.uuid4().hex[:8], "base": base, "org": client.org, "pack_id": m.group("pack"),
+                      "scene_id": m.group("scene"), "username": t["assignee"], "user_id": t["assignee_id"],
+                      "task_id": t["id"], "task_name": t["name"], "url": t["url"], "job_ids": [j["id"] for j in jobs],
+                      "job_state": state, "job_stage": stage, "state": "assigned", "assigned_at": _now(),
+                      "recovered": True, "last_grade": None})
+    if found:
+        STATE.update_assignments(lambda items: items.extend(found))
+    return len(found)
+
+
+def _now() -> str:
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _job_summary(jobs: list[dict[str, Any]]) -> tuple[str, str]:
+    """Gộp trạng thái nhiều job thành (state, stage): có job chưa xong thì lấy trạng thái 'sớm nhất'."""
+    if not jobs:
+        return "", ""
+    order = {"new": 0, "in progress": 1, "rejected": 2, "completed": 3}
+    j = min(jobs, key=lambda x: order.get(x.get("state", ""), 0))
+    return j.get("state", ""), j.get("stage", "")
+
+
+def _cvat_assign_batch(client: CVATClient, body: dict[str, Any], labels: list[dict[str, Any]],
+                       pack_id: str, scene_id: str, stu_zip: Path) -> dict[str, Any]:
+    if not stu_zip.exists():
+        raise FileNotFoundError(f"Không thấy {stu_zip}.")
+    students = body.get("students") or []
+    if not students:
+        raise ValueError("Hãy chọn ít nhất 1 học viên để giao bài.")
+    base = _norm_base(client.public_url)
+    results: list[dict[str, Any]] = []
+    for st in students:
+        uname = str(st.get("username", "")).strip()
+        uid = st.get("user_id")
+        res: dict[str, Any] = {"username": uname, "ok": False}
+        try:
+            if not uname:
+                raise ValueError("Thiếu username.")
+            if uid in (None, ""):
+                found = client.find_user(uname)
+                if not found:
+                    raise ValueError(f"Không tìm thấy user '{uname}' trên CVAT.")
+                uid = found["user_id"]
+            uid = int(uid)
+            dup = next((a for a in STATE.assignments() if a.get("base") == base and a.get("org", "") == client.org
+                        and a.get("pack_id") == pack_id and a.get("scene_id") == scene_id
+                        and a.get("user_id") == uid and a.get("state") in ("assigned", "closed")), None)
+            if dup:
+                res.update({"skipped": True, "error": f"Đã giao rồi (task #{dup['task_id']}).", "task_id": dup["task_id"]})
+                results.append(res)
+                continue
+            tname = f"M43-{pack_id}-{scene_id}-{uname}"
+            task = client.create_task(tname, labels, assignee=uid)
+            tid = int(task["id"])
+            res["task_id"] = tid
+            up = client.upload_student_zip(tid, stu_zip)
+            info = client.assign_task(tid, uid)   # đảm bảo task + job đều gán đúng người, đọc lại để xác nhận
+            state, stage = _job_summary(info["jobs"])
+            rec = {"id": uuid.uuid4().hex[:8], "base": base, "org": client.org, "pack_id": pack_id, "scene_id": scene_id,
+                   "username": uname, "user_id": uid, "task_id": tid, "task_name": tname, "url": up["url"],
+                   "job_ids": [j["id"] for j in info["jobs"]], "job_state": state, "job_stage": stage,
+                   "state": "assigned", "assigned_at": _now(), "last_grade": None}
+            STATE.update_assignments(lambda items, r=rec: items.append(r))
+            res.update({"ok": True, "assignment": rec})
+        except Exception as exc:  # từng học viên lỗi riêng, không dừng cả lô
+            res["error"] = _friendly_cvat_error(exc)
+        results.append(res)
+    n_ok = sum(1 for r in results if r["ok"])
+    return {"ok": True, "created": n_ok, "results": results, "assignments": _assignments_for(client)}
+
+
+def _cvat_refresh(client: CVATClient, body: dict[str, Any]) -> dict[str, Any]:
+    ids = set(body.get("assignment_ids") or [])
+    mine = [a for a in _assignments_for(client) if not ids or a["id"] in ids]
+    updates: dict[str, dict[str, Any]] = {}
+    try:
+        all_jobs = client.list_all_jobs()   # 1 request cho cả lớp, đủ nhẹ để tự động gọi mỗi ~30 giây
+    except RuntimeError as exc:
+        return {"ok": False, "error": _friendly_cvat_error(exc)}
+    for a in mine:
+        jobs = all_jobs.get(a["task_id"])
+        try:
+            if jobs is None:
+                client.get_task(a["task_id"])   # không có job nào: kiểm tra task còn tồn tại không (404 = đã bị xóa)
+                jobs = []
+            state, stage = _job_summary(jobs)
+            updates[a["id"]] = {"job_state": state, "job_stage": stage, "job_ids": [j["id"] for j in jobs],
+                                "cvat_updated": max((j.get("updated") or "" for j in jobs), default=None) or None,
+                                "missing": False, "refreshed_at": _now()}
+        except RuntimeError as exc:
+            if "HTTP 404" in str(exc):
+                updates[a["id"]] = {"missing": True, "refreshed_at": _now()}
+            else:
+                updates[a["id"]] = {"refresh_error": str(exc)[:200]}
+
+    def apply(items: list[dict[str, Any]]) -> None:
+        for it in items:
+            if it["id"] in updates:
+                it.pop("refresh_error", None)
+                it.update(updates[it["id"]])
+
+    STATE.update_assignments(apply)
+    return {"ok": True, "assignments": _assignments_for(client)}
+
+
+def _cvat_finish(client: CVATClient, body: dict[str, Any]) -> dict[str, Any]:
+    action = str(body.get("action", "close"))
+    if action not in ("close", "revoke"):
+        raise ValueError("action phải là 'close' (chốt bài) hoặc 'revoke' (thu hồi quyền).")
+    ids = set(body.get("assignment_ids") or [])
+    if not ids:
+        raise ValueError("Hãy chọn ít nhất 1 bài.")
+    mine = [a for a in _assignments_for(client) if a["id"] in ids]
+    out: list[dict[str, Any]] = []
+    upd: dict[str, dict[str, Any]] = {}
+    for a in mine:
+        try:
+            if action == "close":
+                jobs = client.finish_task(a["task_id"])
+                state, stage = _job_summary(jobs)
+                upd[a["id"]] = {"state": "closed", "job_state": state, "job_stage": stage, "closed_at": _now()}
+            else:
+                client.assign_task(a["task_id"], None)
+                upd[a["id"]] = {"state": "revoked", "revoked_at": _now()}
+            out.append({"id": a["id"], "username": a["username"], "ok": True})
+        except Exception as exc:
+            out.append({"id": a["id"], "username": a["username"], "ok": False, "error": str(exc)})
+
+    def apply(items: list[dict[str, Any]]) -> None:
+        for it in items:
+            if it["id"] in upd:
+                it.update(upd[it["id"]])
+
+    STATE.update_assignments(apply)
+    return {"ok": True, "action": action, "results": out, "assignments": _assignments_for(client)}
+
+
+def _cvat_delete(client: CVATClient, body: dict[str, Any]) -> dict[str, Any]:
+    """Xóa task trên CVAT để giải phóng giới hạn gói. Chỉ xóa: (1) bài đã giao đã được chấm (hoặc force=true),
+    (2) task đáp án M43-ANSWER-*. Không bao giờ xóa task khác. Lịch sử chấm và Visual Diff vẫn giữ."""
+    force = bool(body.get("force"))
+    ids = set(body.get("assignment_ids") or [])
+    ans_ids = [int(x) for x in (body.get("answer_task_ids") or [])]
+    if not ids and not ans_ids:
+        raise ValueError("Hãy chọn ít nhất 1 bài hoặc 1 task đáp án để xóa.")
+    results: list[dict[str, Any]] = []
+    removed: set[str] = set()
+    for a in [x for x in _assignments_for(client) if x["id"] in ids]:
+        label = f"{a['username']} (task #{a['task_id']})"
+        if not a.get("last_grade") and not force:
+            results.append({"label": label, "ok": False, "error": "Chưa chấm — không xóa để tránh mất bài của học viên."})
+            continue
+        try:
+            existed = client.delete_task(a["task_id"])
+            removed.add(a["id"])
+            results.append({"label": label, "ok": True, "note": "" if existed else "task đã không còn trên CVAT"})
+        except Exception as exc:
+            results.append({"label": label, "ok": False, "error": _friendly_cvat_error(exc)})
+    for tid in ans_ids:
+        try:
+            task = client.get_task(tid)
+            name = str(task.get("name", ""))
+            if not name.startswith("M43-ANSWER-"):
+                results.append({"label": f"task #{tid}", "ok": False, "error": "Không phải task đáp án M43-ANSWER-*, từ chối xóa."})
+                continue
+            client.delete_task(tid)
+            results.append({"label": name, "ok": True, "note": ""})
+        except Exception as exc:
+            results.append({"label": f"task #{tid}", "ok": False, "error": _friendly_cvat_error(exc)})
+    if removed:
+        STATE.update_assignments(lambda items: [i for i in items if i["id"] not in removed])
+    return {"ok": True, "results": results, "assignments": _assignments_for(client), "tasks": client.list_tasks(100)}
+
+
+def _cvat_grade_assignments(client: CVATClient, body: dict[str, Any], pack_id: str, scene_id: str, tea_zip: Path) -> dict[str, Any]:
+    ids = set(body.get("assignment_ids") or [])
+    mine = [a for a in _assignments_for(client)
+            if a["pack_id"] == pack_id and a["scene_id"] == scene_id and (a["id"] in ids if ids else True)]
+    if not mine:
+        raise ValueError("Chưa có bài nào được giao cho bộ đề / scene này.")
+    run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
+    run_dir = GRADING_OUT / f"class_{run_id}"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    rows: list[dict[str, Any]] = []
+    stu_items: list[tuple[str, Path]] = []
+    for a in mine:
+        row: dict[str, Any] = {"assignment_id": a["id"], "student": a["username"], "task_id": a["task_id"], "ok": False}
+        try:
+            sdir = run_dir / f"{a['username']}_t{a['task_id']}"
+            exported = client.export_task_annotations(a["task_id"], sdir / "export.zip")
+            res = _run_py(["converter/grade_student.py", "--student", str(exported), "--teacher", str(tea_zip), "--out-dir", str(sdir)])
+            rep_json = sdir / "grading_report.json"
+            rep_md = sdir / "grading_report.md"
+            if not res["ok"] or not rep_json.exists():
+                raise RuntimeError((res.get("stderr") or res.get("stdout") or "chấm thất bại")[-300:])
+            rj = json.loads(rep_json.read_text(encoding="utf-8"))
+            diff_frames = build_student_vs_teacher_diff(exported, tea_zip)
+            did = _store_visual_diff(pack_id, scene_id, f"Visual Diff · {a['username']} vs Teacher", "Teacher GT", a["username"], diff_frames)
+            row.update({"ok": True, "score": rj.get("score_100"), "f1": rj.get("f1"), "iou3d": rj.get("mean_iou_3d"),
+                        "yaw_mean": (rj.get("yaw_err_deg") or {}).get("mean"), "tp": rj.get("tp"), "fp": rj.get("fp"), "fn": rj.get("fn"),
+                        "coverage": rj.get("coverage_factor"), "diff_id": did,
+                        "md_url": f"/files/{rep_md.relative_to(REPO_ROOT).as_posix()}",
+                        "json_url": f"/files/{rep_json.relative_to(REPO_ROOT).as_posix()}"})
+            stu_items.append((a["username"], exported))
+        except Exception as exc:
+            row["error"] = str(exc)[:300]
+        rows.append(row)
+
+    batch: dict[str, Any] | None = None
+    if stu_items:
+        try:
+            batch = run_batch_grading(stu_items, tea_zip, run_dir)
+            batch["csv_url"] = f"/files/{Path(batch['csv_path']).relative_to(REPO_ROOT).as_posix()}"
+        except Exception as exc:  # bảng xếp hạng lỗi thì vẫn giữ điểm từng bài
+            batch = {"error": str(exc)[:300]}
+
+    scored = [r["score"] for r in rows if r.get("ok") and r.get("score") is not None]
+    entry = {"id": run_id, "at": _now(), "pack_id": pack_id, "scene_id": scene_id, "org": client.org,
+             "count": len(rows), "graded": len(scored), "avg_score": round(sum(scored) / len(scored), 2) if scored else None,
+             "rows": rows, "batch": batch}
+    STATE.add_history(entry)
+
+    def apply(items: list[dict[str, Any]]) -> None:
+        by = {r["assignment_id"]: r for r in rows if r.get("ok")}
+        for it in items:
+            r = by.get(it["id"])
+            if r:
+                it["last_grade"] = {"score": r["score"], "f1": r["f1"], "at": entry["at"], "run_id": run_id,
+                                    "diff_id": r["diff_id"], "md_url": r["md_url"]}
+
+    STATE.update_assignments(apply)
+    return {"ok": True, "run": entry, "assignments": _assignments_for(client)}
+
+
 class M43Handler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         return
@@ -491,6 +779,8 @@ class M43Handler(BaseHTTPRequestHandler):
             ctype = "text/css; charset=utf-8"
         elif target.suffix == ".html":
             ctype = "text/html; charset=utf-8"
+        elif target.suffix in (".md", ".csv", ".txt", ".json"):
+            ctype = {".md": "text/plain", ".csv": "text/csv", ".txt": "text/plain", ".json": "application/json"}[target.suffix] + "; charset=utf-8"
         data = target.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", ctype or default_ctype)
@@ -525,10 +815,40 @@ class M43Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/diff":
             qs = parse_qs(parsed.query)
             did = qs.get("id", [""])[0]
+            if did not in _DIFF_STORE:
+                saved = STATE.load_diff(did)
+                if saved:
+                    _DIFF_STORE[did] = saved
             if did in _DIFF_STORE:
                 self._send_json({"ok": True, **_DIFF_STORE[did]})
             else:
                 self._send_json({"ok": False, "error": "Không tìm thấy dữ liệu Visual Diff."}, 404)
+            return
+        if parsed.path == "/api/state":
+            hist = STATE.history()
+            self._send_json({"ok": True, "assignments": STATE.assignments(),
+                             "history": [{k: h.get(k) for k in ("id", "at", "pack_id", "scene_id", "org", "count", "avg_score")} for h in hist]})
+            return
+        if parsed.path == "/api/state/run":
+            rid = parse_qs(parsed.query).get("id", [""])[0]
+            run = next((h for h in STATE.history() if h.get("id") == rid), None)
+            self._send_json({"ok": True, "run": run} if run else {"ok": False, "error": "Không thấy lần chấm này."}, 200 if run else 404)
+            return
+        if parsed.path == "/report":
+            # Báo cáo chấm bài (.md) dựng thành trang HTML đọc được; chỉ cho phép file .md trong data_pack
+            rel = parse_qs(parsed.query).get("file", [""])[0]
+            target = (REPO_ROOT / rel).resolve()
+            allowed = (REPO_ROOT / "data_pack").resolve()
+            if target.suffix != ".md" or not target.is_file() or allowed not in target.parents:
+                self.send_error(HTTPStatus.NOT_FOUND, "Report not found")
+                return
+            page = render_report_page(target.read_text(encoding="utf-8", errors="replace"), target.parent.name, "/files/" + rel)
+            data = page.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
             return
         if parsed.path.startswith("/files/"):
             rel = parsed.path[len("/files/"):]
@@ -664,12 +984,28 @@ class M43Handler(BaseHTTPRequestHandler):
                 username=str(body.get("username", "")),
                 password=str(body.get("password", "")),
                 api_token=str(body.get("api_token", "")),
-                timeout=12 if path == "/api/cvat/connect" else 120,
+                timeout=20 if path == "/api/cvat/connect" else 120,
+                org=str(body.get("org", "")),
             )
             client.login()
 
             if path == "/api/cvat/connect":
-                self._send_json({"ok": True, "base_url": client.public_url, "username": client.username, "tasks": client.list_tasks()})
+                members: list[dict[str, Any]] = []
+                warn = ""
+                if client.org:
+                    try:
+                        members = client.list_members()
+                    except RuntimeError as exc:
+                        warn = f"Không đọc được thành viên của tổ chức '{client.org}': {exc}"
+                tasks = client.list_tasks(100)
+                recovered = 0
+                try:
+                    recovered = _adopt_from_cvat(client, tasks)
+                except Exception as exc:  # khôi phục lỗi không được làm hỏng việc kết nối
+                    warn = (warn + " " if warn else "") + f"Không khôi phục được bài đã giao: {exc}"
+                self._send_json({"ok": True, "base_url": client.public_url, "username": client.username, "org": client.org,
+                                 "members": members, "warning": warn, "tasks": tasks, "recovered": recovered,
+                                 "assignments": _assignments_for(client)})
                 return
 
             labels = json.loads(LABELS_JSON.read_text(encoding="utf-8"))
@@ -709,11 +1045,16 @@ class M43Handler(BaseHTTPRequestHandler):
                 if not stu_zip.exists() or not tea_zip.exists():
                     raise FileNotFoundError(f"Không thấy đủ student/teacher ZIP trong {root}.")
                 tname = f"M43-ANSWER-{pack_id}-{scene_id}"
+                dup = next((t for t in client.list_tasks(100) if t["name"] == tname), None)
+                if dup:
+                    self._send_json({"ok": True, "existed": True, "task_id": dup["id"], "task_name": tname, "url": dup["url"],
+                                     "tasks": client.list_tasks(100)})
+                    return
                 task = client.create_task(tname, labels)
                 tid = int(task["id"])
                 up = client.upload_student_zip(tid, stu_zip)
                 client.upload_teacher_annotations(tid, tea_zip, fmt="Datumaro 3D 1.0")
-                self._send_json({"ok": True, "task_id": tid, "task_name": tname, "url": up["url"], "tasks": client.list_tasks()})
+                self._send_json({"ok": True, "task_id": tid, "task_name": tname, "url": up["url"], "tasks": client.list_tasks(100)})
                 return
 
             if path == "/api/cvat/grade_task":
@@ -754,9 +1095,27 @@ class M43Handler(BaseHTTPRequestHandler):
                 self._send_json(out)
                 return
 
+            if path == "/api/cvat/assign_batch":
+                self._send_json(_cvat_assign_batch(client, body, labels, pack_id, scene_id, stu_zip))
+                return
+            if path == "/api/cvat/refresh_assignments":
+                self._send_json(_cvat_refresh(client, body))
+                return
+            if path == "/api/cvat/grade_assignments":
+                if not tea_zip.exists():
+                    raise FileNotFoundError(f"Không thấy {tea_zip}.")
+                self._send_json(_cvat_grade_assignments(client, body, pack_id, scene_id, tea_zip))
+                return
+            if path == "/api/cvat/delete_tasks":
+                self._send_json(_cvat_delete(client, body))
+                return
+            if path == "/api/cvat/finish_assignments":
+                self._send_json(_cvat_finish(client, body))
+                return
+
             self._send_json({"ok": False, "error": f"Unknown CVAT endpoint: {path}"}, 404)
         except Exception as exc:
-            self._send_json({"ok": False, "error": str(exc)}, 200)
+            self._send_json({"ok": False, "error": _friendly_cvat_error(exc)}, 200)
 
     def _handle_grade_upload(self) -> None:
         ctype = self.headers.get("Content-Type", "")

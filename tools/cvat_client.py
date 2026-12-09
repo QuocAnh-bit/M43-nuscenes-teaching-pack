@@ -47,6 +47,7 @@ class CVATClient:
         password: str = "",
         api_token: str = "",
         timeout: int = 120,
+        org: str = "",
     ) -> None:
         raw_url = base_url.rstrip("/")
         self.public_url = raw_url
@@ -63,12 +64,16 @@ class CVATClient:
         self.username = username
         self.password = password
         self.timeout = timeout
+        # Organization (slug). Có org thì mọi request (task/job/export...) chạy trong tổ chức đó.
+        self.org = (org or "").strip()
         # Bypass system proxy only for localhost/Docker host; keep normal network for https://app.cvat.ai
         if is_local:
             self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         else:
             self._opener = urllib.request.build_opener()
         self.token: str | None = api_token.strip() or None
+        # Khóa đăng nhập kiểu cũ dùng "Token <key>"; API token tạo trong Settings của CVAT Online dùng "Bearer <token>".
+        self.auth_scheme = "Token"
 
     def _req(
         self,
@@ -81,7 +86,9 @@ class CVATClient:
         url = f"{self.base_url}{path}" if path.startswith("/") else path
         headers: dict[str, str] = {}
         if self.token:
-            headers["Authorization"] = f"Token {self.token}"
+            headers["Authorization"] = f"{self.auth_scheme} {self.token}"
+        if self.org:
+            headers["X-Organization"] = self.org
         if content_type:
             headers["Content-Type"] = content_type
         req = urllib.request.Request(url, data=body, headers=headers, method=method)
@@ -108,7 +115,16 @@ class CVATClient:
     def login(self) -> dict[str, Any]:
         if self.token:
             # Verify token works with a quick /api/users/self call
-            _, me = self._req("GET", "/api/users/self")
+            try:
+                _, me = self._req("GET", "/api/users/self")
+            except RuntimeError as exc:
+                if "HTTP 401" not in str(exc):
+                    raise
+                self.auth_scheme = "Bearer"   # thử lại với API token kiểu Bearer
+                try:
+                    _, me = self._req("GET", "/api/users/self")
+                except RuntimeError:
+                    raise RuntimeError("Token bị CVAT từ chối (401). Kiểm tra lại token và địa chỉ CVAT.") from exc
             if isinstance(me, dict) and me.get("username"):
                 self.username = me["username"]
             return {"key": self.token, "user": self.username}
@@ -130,12 +146,14 @@ class CVATClient:
                 "status": t.get("status", ""),
                 "size": t.get("size", 0),
                 "dimension": t.get("dimension", ""),
+                "assignee_id": (t.get("assignee") or {}).get("id") if isinstance(t.get("assignee"), dict) else None,
+                "assignee": (t.get("assignee") or {}).get("username") if isinstance(t.get("assignee"), dict) else None,
                 "url": f"{self.public_url}/tasks/{t['id']}",
             }
             for t in results
         ]
 
-    def create_task(self, name: str, labels: list[dict[str, Any]]) -> dict[str, Any]:
+    def create_task(self, name: str, labels: list[dict[str, Any]], assignee: int | None = None) -> dict[str, Any]:
         # Strip numeric `id` field when creating a fresh task so CVAT assigns clean IDs
         clean_labels = [
             {
@@ -146,9 +164,116 @@ class CVATClient:
             }
             for l in labels
         ]
-        payload = json.dumps({"name": name, "labels": clean_labels}).encode("utf-8")
+        body: dict[str, Any] = {"name": name, "labels": clean_labels}
+        if assignee is not None:
+            body["assignee_id"] = int(assignee)
+        payload = json.dumps(body).encode("utf-8")
         _, data = self._req("POST", "/api/tasks", body=payload, content_type="application/json")
         return data
+
+    # ---- Organization / giao bài / trạng thái ----
+    def list_members(self, page_size: int = 100) -> list[dict[str, Any]]:
+        """Thành viên của organization hiện tại: [{user_id, username, name, role, is_active}]."""
+        if not self.org:
+            return []
+        _, data = self._req("GET", f"/api/memberships?page_size={page_size}")
+        out: list[dict[str, Any]] = []
+        for m in (data.get("results", []) if isinstance(data, dict) else []):
+            u = m.get("user") or {}
+            if not u.get("id"):
+                continue  # lời mời chưa được chấp nhận
+            full = f"{u.get('first_name', '')} {u.get('last_name', '')}".strip()
+            out.append({
+                "user_id": int(u["id"]),
+                "username": u.get("username", ""),
+                "name": full,
+                "role": m.get("role", ""),
+                "is_active": bool(m.get("is_active", True)),
+            })
+        return out
+
+    def find_user(self, username: str) -> dict[str, Any] | None:
+        """Tìm user theo username (dùng khi danh sách thành viên không đọc được)."""
+        q = urllib.parse.quote(username)
+        _, data = self._req("GET", f"/api/users?search={q}&page_size=20")
+        for u in (data.get("results", []) if isinstance(data, dict) else []):
+            if u.get("username", "").lower() == username.lower():
+                return {"user_id": int(u["id"]), "username": u["username"]}
+        return None
+
+    def get_task(self, task_id: int) -> dict[str, Any]:
+        _, data = self._req("GET", f"/api/tasks/{task_id}")
+        return data if isinstance(data, dict) else {}
+
+    def list_jobs(self, task_id: int) -> list[dict[str, Any]]:
+        _, data = self._req("GET", f"/api/jobs?task_id={task_id}&page_size=50")
+        out = []
+        for j in (data.get("results", []) if isinstance(data, dict) else []):
+            a = j.get("assignee") or {}
+            out.append({
+                "id": j["id"], "state": j.get("state", ""), "stage": j.get("stage", ""),
+                "assignee_id": a.get("id") if isinstance(a, dict) else a,
+                "assignee": a.get("username") if isinstance(a, dict) else None,
+            })
+        return out
+
+    def list_all_jobs(self, max_pages: int = 20) -> dict[int, list[dict[str, Any]]]:
+        """Mọi job trong tổ chức, gom theo task_id — chỉ 1 request / 100 job (dùng cho tự động cập nhật)."""
+        by_task: dict[int, list[dict[str, Any]]] = {}
+        page = 1
+        while page <= max_pages:
+            _, data = self._req("GET", f"/api/jobs?page_size=100&page={page}")
+            results = data.get("results", []) if isinstance(data, dict) else []
+            for j in results:
+                a = j.get("assignee") or {}
+                by_task.setdefault(int(j["task_id"]), []).append({
+                    "id": j["id"], "state": j.get("state", ""), "stage": j.get("stage", ""),
+                    "assignee_id": a.get("id") if isinstance(a, dict) else a,
+                    "assignee": a.get("username") if isinstance(a, dict) else None,
+                    "updated": j.get("updated_date"),
+                })
+            if not (isinstance(data, dict) and data.get("next")):
+                break
+            page += 1
+        return by_task
+
+    def patch_task(self, task_id: int, fields: dict[str, Any]) -> dict[str, Any]:
+        _, data = self._req("PATCH", f"/api/tasks/{task_id}", body=json.dumps(fields).encode("utf-8"),
+                            content_type="application/json")
+        return data if isinstance(data, dict) else {}
+
+    def patch_job(self, job_id: int, fields: dict[str, Any]) -> dict[str, Any]:
+        _, data = self._req("PATCH", f"/api/jobs/{job_id}", body=json.dumps(fields).encode("utf-8"),
+                            content_type="application/json")
+        return data if isinstance(data, dict) else {}
+
+    def assign_task(self, task_id: int, user_id: int | None) -> dict[str, Any]:
+        """Gán task và mọi job của nó cho một user (None = bỏ gán / thu hồi quyền). Trả về trạng thái đọc lại."""
+        self.patch_task(task_id, {"assignee_id": user_id})
+        for j in self.list_jobs(task_id):
+            self.patch_job(j["id"], {"assignee": user_id})
+        task = self.get_task(task_id)
+        a = task.get("assignee") or {}
+        got = a.get("id") if isinstance(a, dict) else a
+        if got != user_id:
+            raise RuntimeError(f"CVAT không ghi nhận assignee của task #{task_id} (mong đợi {user_id}, nhận {got}).")
+        return {"task_id": task_id, "assignee_id": got, "jobs": self.list_jobs(task_id)}
+
+    def delete_task(self, task_id: int) -> bool:
+        """Xóa task trên CVAT. Trả về False nếu task đã không còn (404)."""
+        try:
+            self._req("DELETE", f"/api/tasks/{task_id}")
+            return True
+        except RuntimeError as exc:
+            if "HTTP 404" in str(exc):
+                return False
+            raise
+
+    def finish_task(self, task_id: int) -> list[dict[str, Any]]:
+        """Chốt bài: mọi job sang stage 'acceptance', state 'completed'."""
+        for j in self.list_jobs(task_id):
+            self.patch_job(j["id"], {"stage": "acceptance", "state": "completed"})
+        return self.list_jobs(task_id)
 
     def upload_student_zip(self, task_id: int, student_zip: Path, wait_sec: int = 120) -> dict[str, Any]:
         zip_bytes = Path(student_zip).read_bytes()

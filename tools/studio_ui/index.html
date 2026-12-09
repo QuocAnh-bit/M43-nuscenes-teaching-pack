@@ -55,7 +55,7 @@
       </button>
       <button class="nav-btn" data-tab="t-cvat">
         <svg class="ico" viewBox="0 0 24 24"><path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
-        2. Kết Nối CVAT Local
+        2. Giao Bài &amp; CVAT
       </button>
 
       <div class="nav-group">Chấm Bài &amp; Kiểm Định</div>
@@ -290,18 +290,18 @@
         </div>
       </section>
 
-      <!-- SECTION 2: CVAT LOCAL (with CVAT Online & QA Pair hidden under ext-only) -->
+      <!-- SECTION 2: CVAT — giao bài theo tổ chức, thu hồi / chốt, kéo về chấm cả lớp -->
       <section id="t-cvat" class="pane">
         <div class="page-head">
-          <h2>Kết Nối CVAT Local 1-Click (<code>http://localhost:8080</code>)</h2>
-          <p>Tạo Task giao bài học viên (tự nạp 6 nhãn + upload <code>*_student.zip</code>), tạo Task Đáp Án Teacher và kéo bài về chấm tự động trên CVAT 2.81+.</p>
+          <h2>Giao Bài &amp; Chấm Bài Qua CVAT</h2>
+          <p>Kết nối CVAT (Local hoặc Online) → giao bài cho học viên trong tổ chức → học viên làm trên CVAT → kéo bài về chấm cả lớp. Dữ liệu được lưu trên máy: F5 hay khởi động lại không mất.</p>
         </div>
 
         <div class="grid2">
           <div class="card">
-            <h3>1. Đăng nhập CVAT</h3>
-            <div class="row ext-only">
-              <button class="btn sm primary" id="btnPresetLocal" onclick="setCvatPreset('local')">CVAT Local (localhost:8080)</button>
+            <h3>1. Kết nối CVAT</h3>
+            <div class="row">
+              <button class="btn sm" id="btnPresetLocal" onclick="setCvatPreset('local')">CVAT Local (localhost:8080)</button>
               <button class="btn sm" id="btnPresetOnline" onclick="setCvatPreset('online')">CVAT Online (app.cvat.ai)</button>
             </div>
             <div class="row">
@@ -309,27 +309,31 @@
               <button class="btn primary" id="btnCvatConn" onclick="cvatConnect()">Kết nối</button>
             </div>
             <div class="row">
+              <input type="text" id="cvatOrg" placeholder="Tổ chức (slug, vd: lop3d) — để trống nếu dùng tài khoản cá nhân" style="width:100%;" />
+            </div>
+            <div class="row">
               <input type="text" id="cvatUser" placeholder="Username" style="flex:1; min-width:110px;" />
               <input type="password" id="cvatPass" placeholder="Password" style="flex:1; min-width:110px;" />
             </div>
-            <div class="row ext-only">
-              <input type="password" id="cvatToken" placeholder="Hoặc dán API Token (dùng cho CVAT Online app.cvat.ai)" style="width:100%;" />
+            <div class="row">
+              <input type="password" id="cvatToken" placeholder="Hoặc dán API Token (CVAT Online: Settings → Security)" style="width:100%;" />
             </div>
-            <p class="muted" id="cvatConnMsg" style="margin-bottom:14px;">Nhập tài khoản CVAT Local rồi bấm <strong>Kết nối</strong>.</p>
+            <p class="muted" id="cvatConnMsg" style="margin-bottom:14px;">Nhập thông tin rồi bấm <strong>Kết nối</strong>. Mật khẩu / token chỉ giữ trong tab trình duyệt này, không lưu ra đĩa.</p>
 
-            <h3>2. Giao Bài &amp; Tạo Task Đáp Án</h3>
+            <h3>2. Giao bài cho lớp</h3>
             <div class="row">
-              <select id="cvatScene" style="min-width:155px;"></select>
-              <input type="text" id="cvatStudentName" placeholder="Tên học viên / lớp (vd: NguyenVanA)" style="flex:1; min-width:180px;" />
+              <select id="cvatScene" style="min-width:155px;" onchange="renderMembers()"></select>
+              <span class="muted" style="font-size:12px;">Bộ đề đang chọn ở thanh trên</span>
+            </div>
+            <label class="muted" style="display:flex;gap:6px;align-items:center;font-size:12px;margin-bottom:6px;"><input type="checkbox" id="cvatShowAll" onchange="renderMembers()" /> Hiện cả giảng viên / quản trị viên (mặc định chỉ hiện học viên)</label>
+            <div id="cvatMembers" class="muted" style="max-height:200px; overflow:auto; border:1px solid var(--border); border-radius:8px; padding:6px 8px; margin-bottom:8px;">Kết nối CVAT và nhập tổ chức để tải danh sách học viên.</div>
+            <div class="row">
+              <input type="text" id="cvatExtraUser" placeholder="Hoặc nhập username học viên rồi bấm Thêm" style="flex:1; min-width:170px;" />
+              <button class="btn sm" onclick="addManualStudent()">Thêm</button>
             </div>
             <div class="row">
-              <button class="btn primary" id="btnAssignStu" onclick="cvatAssignStudent()">Giao Bài 1 Học Viên (0 GT)</button>
+              <button class="btn primary" id="btnAssignBatch" onclick="cvatAssignBatch()">Giao bài cho học viên đã chọn</button>
               <button class="btn green" id="btnCreateTea" onclick="cvatCreateTeacher()">Tạo Task Đáp Án (Teacher)</button>
-            </div>
-            <div class="row ext-only" style="padding-top:10px; border-top:1px dashed var(--border);">
-              <input type="text" id="qaNameA" value="NguoiA" style="width:110px;" />
-              <input type="text" id="qaNameB" value="NguoiB" style="width:110px;" />
-              <button class="btn amber" id="btnCreatePair" onclick="cvatCreateQaPair()">Tạo Cặp Task QA Chéo (A + B)</button>
             </div>
             <details class="log-box" open>
               <summary>Trạng thái thao tác CVAT</summary>
@@ -338,12 +342,32 @@
           </div>
 
           <div class="card">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-              <h3 style="margin:0;">Danh Sách Task Trên CVAT</h3>
-              <button class="btn green sm" id="btnCvatBatch" onclick="cvatBatchGrade()" style="display:none;">Chấm Hàng Loạt Task Đã Tích</button>
+            <h3>3. Bài đã giao</h3>
+            <div class="row">
+              <button class="btn sm" id="btnAsgRefresh" onclick="cvatRefreshAssign()">Làm mới trạng thái</button>
+              <button class="btn green sm" id="btnAsgGrade" onclick="cvatGradeAssigned()">Kéo về &amp; chấm</button>
+              <button class="btn sm" id="btnAsgClose" onclick="cvatFinish('close')" title="Đặt mọi job của bài đã chọn sang Completed / Acceptance">Chốt bài</button>
+              <button class="btn sm" id="btnAsgDelete" onclick="cvatDeleteAssigned()" title="Xóa task của bài đã chấm trên CVAT để giải phóng giới hạn gói. Điểm và Visual Diff vẫn được giữ.">Xóa task</button>
+              <button class="btn sm" id="btnAsgRevoke" onclick="cvatFinish('revoke')" title="Bỏ gán học viên: học viên không còn thấy bài, giảng viên vẫn chấm được">Thu hồi quyền</button>
             </div>
-            <div id="cvatTaskTable" class="muted" style="max-height:280px; overflow:auto;">Kết nối CVAT bên trái để tải danh sách Task.</div>
+            <label class="muted" style="display:flex;gap:6px;align-items:center;font-size:12px;margin-bottom:4px;"><input type="checkbox" id="asgAuto" onchange="onAsgAutoChange()" checked /> Tự động cập nhật trạng thái mỗi 30 giây (khi đang mở tab này)</label>
+            <div id="asgNote" class="muted" style="min-height:20px; margin-bottom:6px; font-weight:600;"></div>
+            <div id="cvatAssignTable" class="muted" style="max-height:300px; overflow:auto;">Chưa giao bài nào.</div>
             <div id="cvatGradeOut" style="margin-top:14px;"></div>
+            <details class="log-box" style="margin-top:12px;">
+              <summary>Tất cả Task trên CVAT (chấm thủ công theo ID)</summary>
+              <div class="row" style="margin:8px 0;">
+                <input type="text" id="cvatStudentName" placeholder="Tên (giao nhanh 1 task không gán tài khoản)" style="flex:1; min-width:180px;" />
+                <button class="btn sm" id="btnAssignStu" onclick="cvatAssignStudent()">Giao nhanh</button>
+                <button class="btn green sm" id="btnCvatBatch" onclick="cvatBatchGrade()" style="display:none;">Chấm hàng loạt Task đã tích</button>
+              </div>
+              <div id="cvatTaskTable" class="muted" style="max-height:240px; overflow:auto;">Kết nối CVAT để tải danh sách Task.</div>
+            </details>
+            <div class="row ext-only" style="padding-top:10px;">
+              <input type="text" id="qaNameA" value="NguoiA" style="width:110px;" />
+              <input type="text" id="qaNameB" value="NguoiB" style="width:110px;" />
+              <button class="btn amber" id="btnCreatePair" onclick="cvatCreateQaPair()">Tạo Cặp Task QA Chéo (A + B)</button>
+            </div>
           </div>
         </div>
       </section>
@@ -512,5 +536,21 @@
   </div>
 
   <script src="/ui/app.js"></script>
+  <!-- Hộp thoại xác nhận / thông báo dùng chung (thay confirm()/alert() mặc định của trình duyệt) -->
+  <dialog id="m43Dialog" class="m43-dialog" role="alertdialog" aria-labelledby="m43DlgTitle" aria-describedby="m43DlgDesc">
+    <div class="m43-dlg-box">
+      <div class="m43-dlg-head">
+        <span class="m43-dlg-icon" id="m43DlgIcon" aria-hidden="true"></span>
+        <h3 id="m43DlgTitle"></h3>
+      </div>
+      <p id="m43DlgDesc" class="m43-dlg-desc"></p>
+      <ul id="m43DlgList" class="m43-dlg-list"></ul>
+      <p id="m43DlgNote" class="m43-dlg-note"></p>
+      <div class="m43-dlg-actions">
+        <button type="button" class="btn" id="m43DlgCancel"></button>
+        <button type="button" class="btn" id="m43DlgOk"></button>
+      </div>
+    </div>
+  </dialog>
 </body>
 </html>

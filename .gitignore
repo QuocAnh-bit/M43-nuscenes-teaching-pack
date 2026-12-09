@@ -34,3 +34,6 @@ env/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Secrets cho test CVAT cục bộ (không commit)
+.cvat_secrets.json
