@@ -291,11 +291,6 @@ main { padding: 20px var(--space-lg) 48px; max-width: 1400px; width: 100%; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); }
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-@media (max-width: 1040px) {
-  body { flex-direction: column; }
-  .sidebar { width: 100%; height: auto; position: static; }
-  .grid2, .grid3, .grid4 { grid-template-columns: 1fr; }
-}
 
 /* Cards (Data-Dense Dashboard Density 7/10) */
 .card {
@@ -426,3 +421,81 @@ canvas#bev { width: 100%; height: auto; background: #070B14; border: 1px solid v
 .issue-scroll thead th { position: sticky; top: 0; background: var(--color-muted); z-index: 1; }
 .issue-scroll tr.selected td { background: var(--color-primary-soft); }
 .issue-badge { display: inline-block; font-size: 10px; font-weight: 800; color: color-mix(in srgb, var(--c) 72%, var(--color-foreground)); border: 1px solid var(--c); border-radius: 6px; padding: 0 5px; margin-right: 3px; white-space: nowrap; }
+
+/* =====================================================================
+   RESPONSIVE — điện thoại / máy tính bảng / máy tính (mobile-first overrides)
+   Mốc: 1500 (CVAT 2 cột -> 1 cột, ở trên) · 1024 (menu trượt) · 900 · 720 · 520
+   ===================================================================== */
+/* Điều khiển gốc (ô tích, thanh cuộn, select) theo đúng giao diện Sáng / Tối của tool, không theo hệ điều hành */
+html { color-scheme: light; }
+html:has(body.theme-dark) { color-scheme: dark; }
+#activePackSelect { min-width: 210px; font-weight: 600; max-width: 100%; }
+.topbar-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.nav-toggle { display: none; padding: 7px 9px; flex-shrink: 0; }
+#navScrim { display: none; }
+.viewer-split { display: grid; grid-template-columns: 1fr 1.65fr; gap: 18px; align-items: start; }
+#camGrid { display: grid; gap: 8px; grid-template-columns: 1fr; }
+#camGrid.multi { grid-template-columns: repeat(3, 1fr); }
+
+/* Tablet ngang trở xuống: sidebar thành menu trượt, mở bằng nút ☰ */
+@media (max-width: 1024px) {
+  .nav-toggle { display: inline-flex; }
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; z-index: 60;
+    width: min(300px, 86vw); min-width: 0; height: 100vh; height: 100dvh;
+    transform: translateX(-102%); visibility: hidden;
+    transition: transform .2s ease, visibility 0s linear .2s;
+    box-shadow: none; padding-top: max(var(--space-md), env(safe-area-inset-top));
+  }
+  body.nav-open .sidebar { transform: none; visibility: visible; transition-delay: 0s; box-shadow: 8px 0 30px rgba(15, 23, 42, 0.35); }
+  body.nav-open #navScrim { display: block; position: fixed; inset: 0; z-index: 50; background: rgba(15, 23, 42, 0.55); }
+  body.nav-open { overflow: hidden; }
+  .grid2 { grid-template-columns: 1fr; }
+  .grid3, .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .viewer-split { grid-template-columns: 1fr; }
+  #camGrid.multi { grid-template-columns: repeat(2, 1fr); }
+  .topbar { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); gap: 8px; }
+  .pack-picker { flex: 1 1 auto; }
+  #activePackSelect { min-width: 0; flex: 1 1 auto; }
+  main { padding: 16px max(14px, env(safe-area-inset-right)) 40px max(14px, env(safe-area-inset-left)); }
+}
+
+/* Điện thoại: một cột, bảng cuộn ngang, thanh trên gọn */
+@media (max-width: 720px) {
+  .topbar-actions .lbl, #nuscStatus, #roleTopBadge, .pack-label { display: none; }
+  .topbar-actions .btn { padding: 7px 10px; }
+  .page-head h2 { font-size: 18px; }
+  .page-head p { font-size: 13px; }
+  .card { padding: 14px 12px; border-radius: 10px; }
+  .grid3, .grid4 { grid-template-columns: 1fr; }
+  .row { gap: 6px; }
+  .row > input[type=text], .row > input[type=password], .row > select { flex: 1 1 100%; min-width: 0 !important; width: 100%; }
+  table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .subtabs { max-width: 100%; overflow-x: auto; }
+  .m43-dlg-actions { flex-direction: column-reverse; }
+  .m43-dlg-actions .btn { justify-content: center; width: 100%; }
+  .m43-dlg-box { padding: 18px 16px 14px; }
+  .m43-dialog { max-height: 92dvh; overflow: auto; }
+  #asgNote { font-size: 12px; }
+}
+
+@media (max-width: 520px) {
+  #camGrid.multi { grid-template-columns: 1fr; }
+  .path-cell { max-width: 120px; }
+  .asg-user { max-width: 120px; }
+  .kpi-card .k-val { font-size: 17px; }
+}
+
+/* Thiết bị cảm ứng: vùng chạm >= 40px, chữ 16px để iOS không tự phóng to ô nhập, công cụ camera luôn hiện */
+@media (pointer: coarse) {
+  .btn { min-height: 40px; padding-top: 8px; padding-bottom: 8px; }
+  .btn.sm { min-height: 38px; }
+  select, input[type=text], input[type=password], input[type=number] { min-height: 42px; font-size: 16px; }
+  .nav-btn { padding: 12px 10px; font-size: 14px; }
+  input[type=checkbox] { width: 20px; height: 20px; flex: none; }
+  .cam-tools { opacity: 1; }
+  .cam-tools button { width: 34px; height: 32px; font-size: 16px; }
+  input[type=range] { min-height: 32px; }
+  tr.clickable td { padding-top: 11px; padding-bottom: 11px; }
+}
+@media (hover: none) { .cam-tools { opacity: 1; } }

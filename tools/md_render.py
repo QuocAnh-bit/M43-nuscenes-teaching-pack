@@ -89,6 +89,7 @@ p{{margin:8px 0}}ul,ol{{padding-left:22px}}li{{margin:3px 0}}code{{background:va
 th{{background:var(--soft)}}blockquote{{margin:10px 0;padding:6px 14px;border-left:3px solid var(--accent);background:var(--soft);color:var(--muted)}}hr{{border:0;border-top:1px solid var(--border)}}
 .bar{{max-width:900px;margin:18px auto 0;display:flex;gap:10px;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted)}}
 .bar a,.bar button{{color:var(--accent);background:none;border:1px solid var(--border);border-radius:8px;padding:5px 12px;text-decoration:none;cursor:pointer;font:inherit}}
+@media (max-width:640px){{main{{margin:12px;padding:16px 14px}}.bar{{margin:12px 12px 0;flex-wrap:wrap}}h1{{font-size:20px}}h2{{font-size:17px}}}}
 @media print{{.bar{{display:none}}main{{border:0;margin:0;padding:0}}body{{background:#fff;color:#000}}}}
 </style></head><body><div class="bar"><span>Báo cáo chấm bài · M43 Studio</span><span><a href="{raw}" download>Tải file .md</a> <button onclick="window.print()">In / Lưu PDF</button></span></div>
 <main>{body}</main>
