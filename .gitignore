@@ -19,6 +19,7 @@ data_pack/**/*.json
 data_pack/grading_runs/
 data_pack/packs/
 data_pack/demo_kit/
+data_pack/extra_scenes/
 docs/*.mp4
 .agents/
 

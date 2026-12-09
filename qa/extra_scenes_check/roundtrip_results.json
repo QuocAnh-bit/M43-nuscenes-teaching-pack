@@ -1,0 +1,290 @@
+[
+  {
+    "scene_id": "scene_03_day_bus",
+    "nuscenes_name": "scene-0757",
+    "boxes_after_cvat": 317,
+    "boxes_gt": 317,
+    "boxes_matched": 317,
+    "outside_keyframes_dropped": 0,
+    "mean_point_error_pct": 0.5661,
+    "max_point_error_pct": 16.67,
+    "boxes_with_point_error": 90,
+    "max_center_err_m": 0.007839606376843599,
+    "max_size_err_m": 0.0050000000000001155,
+    "max_rotation_err_deg": 0.46979945363352227,
+    "class_wrong": 0,
+    "tracks": 23,
+    "tracks_with_many_instances": 0,
+    "instances_with_many_tracks": 0,
+    "worst_boxes": [
+      [
+        16.67,
+        "frame_000002",
+        "car",
+        12,
+        10
+      ],
+      [
+        13.04,
+        "frame_000018",
+        "car",
+        23,
+        26
+      ],
+      [
+        10.0,
+        "frame_000033",
+        "pedestrian",
+        10,
+        9
+      ],
+      [
+        8.93,
+        "frame_000028",
+        "car",
+        56,
+        61
+      ],
+      [
+        7.41,
+        "frame_000034",
+        "car",
+        54,
+        50
+      ]
+    ],
+    "verify_checks": {
+      "point_error_ok": true,
+      "all_boxes_matched": true,
+      "class_ok": true,
+      "center_ok": true,
+      "size_ok": true,
+      "rotation_ok": true,
+      "track_id_ok": true
+    },
+    "grade_score_100": 100.0,
+    "grade_tp": 317,
+    "grade_fp": 0,
+    "grade_fn": 0,
+    "grade_mean_iou_3d": 0.9913,
+    "grade_id_switches": 0,
+    "grade_returncode": 0,
+    "cvat_task_id": 56
+  },
+  {
+    "scene_id": "scene_04_day_truck_bike",
+    "nuscenes_name": "scene-0553",
+    "boxes_after_cvat": 601,
+    "boxes_gt": 601,
+    "boxes_matched": 601,
+    "outside_keyframes_dropped": 0,
+    "mean_point_error_pct": 0.4783,
+    "max_point_error_pct": 20.83,
+    "boxes_with_point_error": 156,
+    "max_center_err_m": 0.007694005019304356,
+    "max_size_err_m": 0.0050000000000001155,
+    "max_rotation_err_deg": 0.4238076903904802,
+    "class_wrong": 0,
+    "tracks": 24,
+    "tracks_with_many_instances": 0,
+    "instances_with_many_tracks": 0,
+    "worst_boxes": [
+      [
+        20.83,
+        "frame_000013",
+        "pedestrian",
+        24,
+        29
+      ],
+      [
+        16.67,
+        "frame_000020",
+        "car",
+        12,
+        14
+      ],
+      [
+        14.29,
+        "frame_000024",
+        "car",
+        7,
+        6
+      ],
+      [
+        14.29,
+        "frame_000019",
+        "car",
+        7,
+        8
+      ],
+      [
+        13.33,
+        "frame_000017",
+        "car",
+        15,
+        17
+      ]
+    ],
+    "verify_checks": {
+      "point_error_ok": true,
+      "all_boxes_matched": true,
+      "class_ok": true,
+      "center_ok": true,
+      "size_ok": true,
+      "rotation_ok": true,
+      "track_id_ok": true
+    },
+    "grade_score_100": 100.0,
+    "grade_tp": 601,
+    "grade_fp": 0,
+    "grade_fn": 0,
+    "grade_mean_iou_3d": 0.9875,
+    "grade_id_switches": 0,
+    "grade_returncode": 0,
+    "cvat_task_id": 57
+  },
+  {
+    "scene_id": "scene_05_night_construction",
+    "nuscenes_name": "scene-1077",
+    "boxes_after_cvat": 328,
+    "boxes_gt": 328,
+    "boxes_matched": 328,
+    "outside_keyframes_dropped": 0,
+    "mean_point_error_pct": 0.2918,
+    "max_point_error_pct": 30.43,
+    "boxes_with_point_error": 24,
+    "max_center_err_m": 0.008333634522531557,
+    "max_size_err_m": 0.0050000000000003375,
+    "max_rotation_err_deg": 0.45991700271244085,
+    "class_wrong": 0,
+    "tracks": 53,
+    "tracks_with_many_instances": 0,
+    "instances_with_many_tracks": 0,
+    "worst_boxes": [
+      [
+        30.43,
+        "frame_000034",
+        "car",
+        23,
+        16
+      ],
+      [
+        12.86,
+        "frame_000012",
+        "car",
+        70,
+        79
+      ],
+      [
+        6.0,
+        "frame_000023",
+        "car",
+        50,
+        47
+      ],
+      [
+        4.82,
+        "frame_000027",
+        "car",
+        83,
+        79
+      ],
+      [
+        4.28,
+        "frame_000031",
+        "car",
+        257,
+        246
+      ]
+    ],
+    "verify_checks": {
+      "point_error_ok": true,
+      "all_boxes_matched": true,
+      "class_ok": true,
+      "center_ok": true,
+      "size_ok": true,
+      "rotation_ok": true,
+      "track_id_ok": true
+    },
+    "grade_score_100": 100.0,
+    "grade_tp": 328,
+    "grade_fp": 0,
+    "grade_fn": 0,
+    "grade_mean_iou_3d": 0.9917,
+    "grade_id_switches": 0,
+    "grade_returncode": 0,
+    "cvat_task_id": 58
+  },
+  {
+    "scene_id": "scene_06_night_pmd",
+    "nuscenes_name": "scene-1100",
+    "boxes_after_cvat": 576,
+    "boxes_gt": 576,
+    "boxes_matched": 576,
+    "outside_keyframes_dropped": 0,
+    "mean_point_error_pct": 0.5943,
+    "max_point_error_pct": 35.71,
+    "boxes_with_point_error": 88,
+    "max_center_err_m": 0.008472027915423461,
+    "max_size_err_m": 0.0050000000000001155,
+    "max_rotation_err_deg": 0.4409343761505388,
+    "class_wrong": 0,
+    "tracks": 29,
+    "tracks_with_many_instances": 0,
+    "instances_with_many_tracks": 0,
+    "worst_boxes": [
+      [
+        35.71,
+        "frame_000017",
+        "car",
+        14,
+        9
+      ],
+      [
+        28.57,
+        "frame_000000",
+        "pedestrian",
+        7,
+        5
+      ],
+      [
+        27.27,
+        "frame_000032",
+        "car",
+        11,
+        14
+      ],
+      [
+        20.0,
+        "frame_000032",
+        "pedestrian",
+        5,
+        6
+      ],
+      [
+        20.0,
+        "frame_000014",
+        "pedestrian",
+        5,
+        6
+      ]
+    ],
+    "verify_checks": {
+      "point_error_ok": true,
+      "all_boxes_matched": true,
+      "class_ok": true,
+      "center_ok": true,
+      "size_ok": true,
+      "rotation_ok": true,
+      "track_id_ok": true
+    },
+    "grade_score_100": 100.0,
+    "grade_tp": 576,
+    "grade_fp": 0,
+    "grade_fn": 0,
+    "grade_mean_iou_3d": 0.9844,
+    "grade_id_switches": 0,
+    "grade_returncode": 0,
+    "cvat_task_id": 59
+  }
+]

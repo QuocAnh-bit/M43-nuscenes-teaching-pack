@@ -3,7 +3,7 @@
 - Ngày kiểm tra: 10/12/2026
 - Mục đích: gói chính thức chỉ dùng 2 scene (scene-0061, scene-0103). Kiểm tra converter, kiểm định GT và bộ chấm bài trên **4 scene khác hẳn** để chắc kết quả không chỉ đúng với 2 scene đã tinh chỉnh.
 - Công cụ: `nuscenes-devkit` 1.2.0, Python 3.12.10. Dữ liệu: nuScenes `v1.0-mini` gốc.
-- Chưa import vào CVAT (chỉ kiểm tra phía converter và bộ chấm). Sai số "sau CVAT" (làm tròn 0.01, BUG-07) chưa đo cho các scene này.
+- Gồm 2 phần: (A) kiểm tra phía converter và bộ chấm; (B) round-trip qua **CVAT local 2.81.0 thật**: import → export ngược → đo trên chính file export (mục 3).
 
 ## 1. Scene được chọn
 
@@ -33,17 +33,36 @@ Hai scene ban đêm là điều kiện mà bộ T19 (cả hai scene ban ngày) c
 
 Bộ test T32 viết sẵn theo tên `scene_01_easy` / `scene_02_hard` nên khi chạy, các gói thử được copy sang thư mục tạm với hai tên đó. Chỉ có 25 test vì 2 test còn lại cần file export thật từ CVAT của scene_01, không áp dụng cho scene mới.
 
-## 3. Nhận xét
+## 3. Round-trip qua CVAT local 2.81.0 (sai số "sau CVAT")
+
+Với mỗi scene, `cvat_roundtrip.py` tạo task, upload `*_student.zip`, upload nguyên `*_teacher.zip` làm annotation (Datumaro 3D 1.0), **export ngược từ CVAT**, rồi đo bằng `verify_gt.py` trên chính file export và chấm bằng `grade_student.py`. Task test do script tạo đã được xóa hết sau khi chạy (#56–#59). Kết quả đầy đủ: `roundtrip_results.json`.
+
+| Scene | Box ghép được | Sai số điểm TB | Box lệch điểm | Lệch tâm max | Lệch kích thước max | Lệch góc max | Track | Điểm chấm / ID switch |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| `scene_03_day_bus` | 317/317 | 0.566% | 90/317 | 0.78 cm | 0.50 cm | 0.470° | 23 | 100.0 / 0 |
+| `scene_04_day_truck_bike` | 601/601 | 0.478% | 156/601 | 0.77 cm | 0.50 cm | 0.424° | 24 | 100.0 / 0 |
+| `scene_05_night_construction` | 328/328 | 0.292% | 24/328 | 0.83 cm | 0.50 cm | 0.460° | 53 | 100.0 / 0 |
+| `scene_06_night_pmd` | 576/576 | 0.594% | 88/576 | 0.85 cm | 0.50 cm | 0.441° | 29 | 100.0 / 0 |
+| **Tổng** | **1.822/1.822** | **0.497%** | 358/1.822 | ≤ 0.85 cm | ≤ 0.50 cm | ≤ 0.470° | 129 | 100.0 / 0 |
+
+- Cả 4 scene đạt KPI sai số điểm < 1% và các ngưỡng kiểm GT (tâm ≤ 1 cm, kích thước ≤ 1 cm, góc ≤ 0.6°). Class sai 0, track bị tách/gộp 0, `track_id` giữ nguyên đủ 129 track. 3D IoU trung bình khi chấm lại export: 0.984 – 0.992.
+- So với bộ T19 sau CVAT (0.51%, tâm ≤ 0.83 cm, góc ≤ 0.48°): cùng mức, không thấy khác biệt do ban đêm hay loại scene.
+- Sai số lớn nhất vẫn nằm ở box ít điểm, giống ghi chú ở T18: ví dụ car 14 → 9 điểm (35.7%), pedestrian 7 → 5 điểm (28.6%), car 23 → 16 điểm (30.4%). Đó là hệ quả của làm tròn 0.01 của CVAT (BUG-07), không phải lỗi converter.
+- Kiểm tra độ tin cậy của cách đo: chạy cùng phép đo trên file export thật của scene_01 (bộ T19, task Pilot #42) ra 0.37%, lệch tâm 0.83 cm, góc 0.484°, 72 track; khớp số mô phỏng T18 (0.38%). Nghĩa là phép mô phỏng làm tròn của T18 chính xác.
+
+## 4. Nhận xét
 
 - Không có lỗi mới. Converter, kiểm định GT, chống rò rỉ và bộ chấm hoạt động giống bộ T19 trên cả cảnh ban đêm.
 - Phân bố class lệch theo từng scene (ví dụ scene-1077 chỉ có 4 xe máy, không có người đi bộ; scene-1100 không có truck và xe đạp). Khi chọn scene làm đề thi nên xem bảng ở mục 1 để đề có đủ class cần luyện, giống ghi chú "scene_02 không có bus" ở BUG-08.
 - scene_05 có 53 track trên 328 box (0.16 track/box, bộ T19 khoảng 0.10), tức nhiều vật thể xuất hiện ngắn; nếu dùng làm đề tracking thì giảng viên nên biết.
 
-## 4. Chạy lại
+## 5. Chạy lại
 
 ```bash
 python converter/build_pack.py --config qa/extra_scenes_check/config_extra_scenes.yaml
 python converter/build_pack.py --config qa/extra_scenes_check/config_extra_scenes.yaml --audit-packs
+# Round-trip qua CVAT (cần CVAT chạy ở localhost:8080; script hỏi username/mật khẩu bằng getpass, tự xóa task test)
+python qa/extra_scenes_check/cvat_roundtrip.py
 # Chấm thử: copy 2 teacher zip bất kỳ thành scene_01_easy_teacher.zip và scene_02_hard_teacher.zip vào 1 thư mục
 python qa/t32_grade_student/test_grade_student.py --packs <thư_mục_đó> --out <file_kết_quả>.json --example-dir <thư_mục_ví_dụ>
 ```

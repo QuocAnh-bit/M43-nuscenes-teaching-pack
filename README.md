@@ -42,7 +42,7 @@ Các cờ hữu ích khác:
 | GT Fidelity (sai số điểm LiDAR) | `< 1%` | 2.59% (FAIL) | **`0.00%`** (JSON) / **`0.51%`** (sau CVAT) | **Đạt** |
 | Duy trì `track_id` | 100% giữ ID xuyên frame | 0 track (FAIL) | **72 + 98 tracks** (0 gộp/tách instance) | **Đạt** |
 
-Chi tiết báo cáo QA: [qa/t18_pilot/README.md](qa/t18_pilot/README.md) · [qa/t23_docs_review/README.md](qa/t23_docs_review/README.md) · kiểm tra thêm 4 scene khác bộ T19 (0.0% sai số, 0 lộ GT): [qa/extra_scenes_check/README.md](qa/extra_scenes_check/README.md).
+Chi tiết báo cáo QA: [qa/t18_pilot/README.md](qa/t18_pilot/README.md) · [qa/t23_docs_review/README.md](qa/t23_docs_review/README.md) · kiểm tra thêm 4 scene khác bộ T19 (0.0% sai số JSON, 0.50% sau CVAT thật, 0 lộ GT): [qa/extra_scenes_check/README.md](qa/extra_scenes_check/README.md).
 
 ## 4. Cấu trúc Repository
 
