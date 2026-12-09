@@ -76,4 +76,28 @@ M43-nuscenes-teaching-pack/
 | **TV4 — Hà Tiến Trịnh** | QA & Metrics | Kiểm định định lượng `verify_gt.py` (`0.00%` / `0.51%`), Baseline (`T11`) & Pilot QA (`T18`, 14/14 TC PASS), phát hiện `BUG-07`, công cụ chấm bài tự động `grade_student.py` (`T32`, 27/27 test PASS, gồm 2 test trên file export thật từ CVAT 2.81.0). |
 | **TV5 — Lê Hoàng Đức** | Tài liệu & UX | Trọn bộ `instructions/` (`student_guide.md`, `teacher_guide.md`, `label.json`, 9 ảnh CVAT `2.81.0` thực tế) & quy cách bàn giao `data_pack/README.md`. |
 
+## 6. Giấy phép & nguồn dữ liệu
+
+- **Dữ liệu gốc:** [nuScenes](https://www.nuscenes.org/) (bản `v1.0-mini`) do **Motional AD Inc.** công bố, theo giấy phép **CC BY-NC-SA 4.0** kèm *Dataset Terms* (xem file `LICENSE` nằm trong thư mục dữ liệu `data/nuScenes-mini/`). Dữ liệu **chỉ được dùng phi thương mại**.
+- **Gói dẫn xuất:** các file `*_student.zip`, `*_teacher.zip` (point cloud `.pcd`, ảnh camera, annotation GT) được tạo từ nuScenes nên chịu cùng điều khoản: dùng cho giảng dạy / nghiên cứu phi thương mại, phải ghi công nguồn, và chia sẻ lại theo cùng giấy phép (ShareAlike). Khi chia sẻ link Drive công khai, kèm theo lời ghi công này.
+- **Ghi công:** H. Caesar et al., *nuScenes: A multimodal dataset for autonomous driving*, CVPR 2020.
+- **Không ngụ ý được bảo trợ:** theo Dataset Terms, không được trình bày rằng Motional tham gia, tài trợ hay chứng thực dự án này.
+- **Dữ liệu cá nhân:** nếu cần gỡ thông tin cá nhân trong dữ liệu nuScenes, dùng biểu mẫu *Takedown Request* của nuScenes (xem `LICENSE`).
+
+## 7. Giới hạn đã biết
+
+| Chủ đề | Giới hạn | Tham chiếu |
+| :--- | :--- | :--- |
+| Phạm vi dữ liệu | Gói chính thức chỉ có 2 scene (`scene-0061`, `scene-0103`) trong 10 scene của nuScenes-mini. Đã kiểm tra thêm 4 scene khác (kể cả ban đêm) qua CVAT thật, kết quả cùng mức. Thêm scene qua `converter/config.yaml`. | [qa/extra_scenes_check](qa/extra_scenes_check/README.md) |
+| Phân bố class | Mỗi scene không có đủ 6 class: `scene_02_hard` không có `bus`; trong 4 scene thử thêm có scene không có người đi bộ, hoặc không có truck / xe đạp. Chọn scene làm đề theo class cần luyện. | `BUG-08`, bảng ở báo cáo trên |
+| Sai số số điểm sau CVAT | Trung bình `0.50%` (< 1%), nhưng box ít điểm LiDAR (dưới khoảng 20 điểm) có thể lệch 30–36% (ví dụ 14 → 9 điểm). Vì vậy không chấm học viên theo số điểm tuyệt đối với box nhỏ (dung sai ±2 điểm). | `T18`, `teacher_guide.md` §5 |
+| CVAT làm tròn | CVAT làm tròn 0.01 ngay khi import nên GT hiển thị lệch nhẹ: tâm ≤ 0.85 cm, kích thước ≤ 0.5 cm, góc ≤ 0.48°. | `BUG-07` |
+| Track bị ngắt | Mỗi scene có track tạm ẩn (vật thể dưới 5 điểm LiDAR hoặc xa quá 60 m); CVAT biểu diễn bằng `outside`. Đây là hành vi đúng với GT. | `BUG-13` |
+| Thuộc tính `occluded` | Trong GT nuScenes chuyển đổi mọi box đều `occluded = false`, nên không chấm thuộc tính này. | `teacher_guide.md` §3 |
+| Bộ chấm bài | 3D IoU bỏ qua pitch/roll (học viên vẽ trên CVAT có `rx = ry = 0`). Ghép box theo cách tham lam (khớp Hungarian trên bài mô phỏng). Chỉ số tracking CLEAR-MOT không phạt việc gộp 2 vật vào 1 track nếu ID không đổi. | `qa/t32_grade_student/README.md` §4 |
+| Camera | Mặc định chỉ `CAM_FRONT` (1-cam, ~20 MB mỗi scene); 6 camera là chế độ mở rộng `--multi-cam` (~48 MB mỗi scene). | `T29/T30` |
+| Thử nghiệm với học viên | Chưa chạy pilot với nhóm học viên thật: mới có TV5 đóng vai học viên (`TC-13`), bài mô phỏng và 1 export thật từ CVAT cho bộ chấm. | `instructions/ux_test_checklist.md` |
+| Môi trường đã kiểm thử | CVAT `2.81.0` chạy local; Studio kết nối CVAT Online (`app.cvat.ai`) mới thử với tài khoản và tổ chức thử. Gói miễn phí của CVAT Online giới hạn số task (đã gặp mức 3 task trong tổ chức thử), nên Studio có nút **Xóa task** để giải phóng sau khi chấm. | `tools/m43_studio.py` |
+| M43 Studio | Không có đăng nhập, chỉ chạy cục bộ (`127.0.0.1`); chưa thiết kế để công khai ra internet. Mật khẩu / token CVAT chỉ giữ trong tab trình duyệt, không ghi ra đĩa. | — |
+
 Chi tiết README bài nộp & lệnh tái lập đầy đủ xem tại [submission/README.md](submission/README.md) và hướng dẫn demo tại [docs/HUONG_DAN_DEMO_M43_V2.md](docs/HUONG_DAN_DEMO_M43_V2.md).
