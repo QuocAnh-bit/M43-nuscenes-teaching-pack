@@ -58,7 +58,7 @@ UI_DIR = REPO_ROOT / "tools" / "studio_ui"
 DATA_PACK = REPO_ROOT / "data_pack"
 PACKS_ROOT = DATA_PACK / "packs"
 GRADING_OUT = DATA_PACK / "grading_runs"
-STATE = StudioState(DATA_PACK / "studio_state")   # bài đã giao, lịch sử chấm, Visual Diff: sống sót qua F5 / restart
+STATE = StudioState(Path(os.environ["M43_STATE_DIR"]) if os.environ.get("M43_STATE_DIR") else DATA_PACK / "studio_state")   # bài đã giao, lịch sử chấm, Visual Diff: sống sót qua F5 / restart
 LABELS_JSON = REPO_ROOT / "instructions" / "data" / "label.json"
 BASE_CONFIG_PATH = REPO_ROOT / "converter" / "config.yaml"
 
@@ -488,6 +488,47 @@ def _assignments_for(client: CVATClient) -> list[dict[str, Any]]:
     return [a for a in STATE.assignments() if a.get("base") == base and a.get("org", "") == client.org]
 
 
+def _friendly_cvat_error(exc: Exception) -> str:
+    """Thêm gợi ý tiếng Việt cho các lỗi CVAT hay gặp (giới hạn gói, hết hạn token...)."""
+    msg = str(exc)
+    low = msg.lower()
+    if "maximum number of tasks" in low or "reached the maximum" in low:
+        return msg + " → Tổ chức đã chạm giới hạn số task của gói CVAT. Hãy xóa bớt task cũ (bài đã chấm xong, task thử) trên CVAT hoặc nâng cấp gói."
+    if "http 401" in low or "invalid token" in low:
+        return msg + " → Token / mật khẩu không đúng hoặc đã hết hạn."
+    return msg
+
+
+_ASSIGN_NAME = re.compile(r"^M43-(?P<pack>.+?)-(?P<scene>scene_\d+(?:_[A-Za-z]+)?)-(?P<user>.+)$")
+
+
+def _adopt_from_cvat(client: CVATClient, tasks: list[dict[str, Any]]) -> int:
+    """Khôi phục bản ghi giao bài từ CVAT: task tên M43-<bộ đề>-<scene>-<username> đang gán cho một người
+    mà trạng thái cục bộ chưa có (mất file state, đổi máy...). Task đáp án (M43-ANSWER-...) bị bỏ qua."""
+    base = _norm_base(client.public_url)
+    known = {a["task_id"] for a in STATE.assignments() if a.get("base") == base and a.get("org", "") == client.org}
+    found: list[dict[str, Any]] = []
+    for t in tasks:
+        if t["id"] in known or t["name"].startswith("M43-ANSWER-") or not t.get("assignee_id"):
+            continue
+        m = _ASSIGN_NAME.match(t["name"])
+        if not m or m.group("user").lower() != str(t.get("assignee", "")).lower():
+            continue
+        try:
+            jobs = client.list_jobs(t["id"])
+        except RuntimeError:
+            jobs = []
+        state, stage = _job_summary(jobs)
+        found.append({"id": uuid.uuid4().hex[:8], "base": base, "org": client.org, "pack_id": m.group("pack"),
+                      "scene_id": m.group("scene"), "username": t["assignee"], "user_id": t["assignee_id"],
+                      "task_id": t["id"], "task_name": t["name"], "url": t["url"], "job_ids": [j["id"] for j in jobs],
+                      "job_state": state, "job_stage": stage, "state": "assigned", "assigned_at": _now(),
+                      "recovered": True, "last_grade": None})
+    if found:
+        STATE.update_assignments(lambda items: items.extend(found))
+    return len(found)
+
+
 def _now() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -544,7 +585,7 @@ def _cvat_assign_batch(client: CVATClient, body: dict[str, Any], labels: list[di
             STATE.update_assignments(lambda items, r=rec: items.append(r))
             res.update({"ok": True, "assignment": rec})
         except Exception as exc:  # từng học viên lỗi riêng, không dừng cả lô
-            res["error"] = str(exc)
+            res["error"] = _friendly_cvat_error(exc)
         results.append(res)
     n_ok = sum(1 for r in results if r["ok"])
     return {"ok": True, "created": n_ok, "results": results, "assignments": _assignments_for(client)}
@@ -896,8 +937,14 @@ class M43Handler(BaseHTTPRequestHandler):
                         members = client.list_members()
                     except RuntimeError as exc:
                         warn = f"Không đọc được thành viên của tổ chức '{client.org}': {exc}"
+                tasks = client.list_tasks(100)
+                recovered = 0
+                try:
+                    recovered = _adopt_from_cvat(client, tasks)
+                except Exception as exc:  # khôi phục lỗi không được làm hỏng việc kết nối
+                    warn = (warn + " " if warn else "") + f"Không khôi phục được bài đã giao: {exc}"
                 self._send_json({"ok": True, "base_url": client.public_url, "username": client.username, "org": client.org,
-                                 "members": members, "warning": warn, "tasks": client.list_tasks(),
+                                 "members": members, "warning": warn, "tasks": tasks, "recovered": recovered,
                                  "assignments": _assignments_for(client)})
                 return
 
@@ -938,11 +985,16 @@ class M43Handler(BaseHTTPRequestHandler):
                 if not stu_zip.exists() or not tea_zip.exists():
                     raise FileNotFoundError(f"Không thấy đủ student/teacher ZIP trong {root}.")
                 tname = f"M43-ANSWER-{pack_id}-{scene_id}"
+                dup = next((t for t in client.list_tasks(100) if t["name"] == tname), None)
+                if dup:
+                    self._send_json({"ok": True, "existed": True, "task_id": dup["id"], "task_name": tname, "url": dup["url"],
+                                     "tasks": client.list_tasks(100)})
+                    return
                 task = client.create_task(tname, labels)
                 tid = int(task["id"])
                 up = client.upload_student_zip(tid, stu_zip)
                 client.upload_teacher_annotations(tid, tea_zip, fmt="Datumaro 3D 1.0")
-                self._send_json({"ok": True, "task_id": tid, "task_name": tname, "url": up["url"], "tasks": client.list_tasks()})
+                self._send_json({"ok": True, "task_id": tid, "task_name": tname, "url": up["url"], "tasks": client.list_tasks(100)})
                 return
 
             if path == "/api/cvat/grade_task":
@@ -1000,7 +1052,7 @@ class M43Handler(BaseHTTPRequestHandler):
 
             self._send_json({"ok": False, "error": f"Unknown CVAT endpoint: {path}"}, 404)
         except Exception as exc:
-            self._send_json({"ok": False, "error": str(exc)}, 200)
+            self._send_json({"ok": False, "error": _friendly_cvat_error(exc)}, 200)
 
     def _handle_grade_upload(self) -> None:
         ctype = self.headers.get("Content-Type", "")

@@ -325,6 +325,7 @@
               <select id="cvatScene" style="min-width:155px;" onchange="renderMembers()"></select>
               <span class="muted" style="font-size:12px;">Bộ đề đang chọn ở thanh trên</span>
             </div>
+            <label class="muted" style="display:flex;gap:6px;align-items:center;font-size:12px;margin-bottom:6px;"><input type="checkbox" id="cvatShowAll" onchange="renderMembers()" /> Hiện cả giảng viên / quản trị viên (mặc định chỉ hiện học viên)</label>
             <div id="cvatMembers" class="muted" style="max-height:200px; overflow:auto; border:1px solid var(--border); border-radius:8px; padding:6px 8px; margin-bottom:8px;">Kết nối CVAT và nhập tổ chức để tải danh sách học viên.</div>
             <div class="row">
               <input type="text" id="cvatExtraUser" placeholder="Hoặc nhập username học viên rồi bấm Thêm" style="flex:1; min-width:170px;" />
@@ -348,6 +349,7 @@
               <button class="btn sm" id="btnAsgClose" onclick="cvatFinish('close')" title="Đặt mọi job của bài đã chọn sang Completed / Acceptance">Chốt bài</button>
               <button class="btn sm" id="btnAsgRevoke" onclick="cvatFinish('revoke')" title="Bỏ gán học viên: học viên không còn thấy bài, giảng viên vẫn chấm được">Thu hồi quyền</button>
             </div>
+            <div id="asgNote" class="muted" style="min-height:20px; margin-bottom:6px; font-weight:600;"></div>
             <div id="cvatAssignTable" class="muted" style="max-height:300px; overflow:auto;">Chưa giao bài nào.</div>
             <div id="cvatGradeOut" style="margin-top:14px;"></div>
             <details class="log-box" style="margin-top:12px;">

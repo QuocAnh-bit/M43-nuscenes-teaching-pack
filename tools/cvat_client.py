@@ -146,6 +146,8 @@ class CVATClient:
                 "status": t.get("status", ""),
                 "size": t.get("size", 0),
                 "dimension": t.get("dimension", ""),
+                "assignee_id": (t.get("assignee") or {}).get("id") if isinstance(t.get("assignee"), dict) else None,
+                "assignee": (t.get("assignee") or {}).get("username") if isinstance(t.get("assignee"), dict) else None,
                 "url": f"{self.public_url}/tasks/{t['id']}",
             }
             for t in results
