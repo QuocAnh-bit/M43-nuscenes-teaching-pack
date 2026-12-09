@@ -53,6 +53,7 @@ from converter.consensus_qa import (  # noqa: E402
 )
 from tools.cvat_client import CVATClient  # noqa: E402
 from tools.md_render import render_report_page  # noqa: E402
+from tools.studio_security import host_allowed, origin_allowed, resolve_public_file  # noqa: E402
 from tools.studio_state import StudioState  # noqa: E402
 
 UI_DIR = REPO_ROOT / "tools" / "studio_ui"
@@ -64,6 +65,10 @@ LABELS_JSON = REPO_ROOT / "instructions" / "data" / "label.json"
 BASE_CONFIG_PATH = REPO_ROOT / "converter" / "config.yaml"
 
 _NUSC_CACHE: dict[tuple[str, str], Any] = {}
+
+# Kiểm soát truy cập (xem tools/studio_security.py). Mặc định chỉ nhận Host là loopback.
+_ALLOWED_HOSTS: set[str] = {h.strip().lower() for h in os.environ.get("M43_ALLOWED_HOSTS", "").split(",") if h.strip()}
+_ALLOW_ANY_HOST = False
 _SCENE_GT_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
 _DIFF_STORE: dict[str, dict[str, Any]] = {}
 
@@ -763,7 +768,7 @@ class M43Handler(BaseHTTPRequestHandler):
         raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
@@ -784,11 +789,22 @@ class M43Handler(BaseHTTPRequestHandler):
         data = target.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", ctype or default_ctype)
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
 
+    def _guard(self) -> bool:
+        """Chặn Host lạ (DNS rebinding) và request chéo trang. Trả False nếu đã từ chối."""
+        host = self.headers.get("Host")
+        if not host_allowed(host, _ALLOWED_HOSTS, _ALLOW_ANY_HOST) or not origin_allowed(self.headers.get("Origin"), host):
+            self.send_error(HTTPStatus.FORBIDDEN, "Forbidden host or origin")
+            return False
+        return True
+
     def do_GET(self) -> None:
+        if not self._guard():
+            return
         parsed = urlparse(self.path)
         if parsed.path in ("/", "/index.html"):
             self._send_file(UI_DIR / "index.html", "text/html; charset=utf-8")
@@ -796,7 +812,7 @@ class M43Handler(BaseHTTPRequestHandler):
         if parsed.path.startswith("/ui/"):
             rel = parsed.path[len("/ui/"):]
             target = (UI_DIR / rel).resolve()
-            if not str(target).startswith(str(UI_DIR.resolve())):
+            if not target.is_relative_to(UI_DIR.resolve()):
                 self.send_error(HTTPStatus.FORBIDDEN)
                 return
             self._send_file(target)
@@ -837,9 +853,8 @@ class M43Handler(BaseHTTPRequestHandler):
         if parsed.path == "/report":
             # Báo cáo chấm bài (.md) dựng thành trang HTML đọc được; chỉ cho phép file .md trong data_pack
             rel = parse_qs(parsed.query).get("file", [""])[0]
-            target = (REPO_ROOT / rel).resolve()
-            allowed = (REPO_ROOT / "data_pack").resolve()
-            if target.suffix != ".md" or not target.is_file() or allowed not in target.parents:
+            target = resolve_public_file(rel, REPO_ROOT, decode=False)
+            if target is None or target.suffix != ".md" or (DATA_PACK.resolve() not in target.parents):
                 self.send_error(HTTPStatus.NOT_FOUND, "Report not found")
                 return
             page = render_report_page(target.read_text(encoding="utf-8", errors="replace"), target.parent.name, "/files/" + rel)
@@ -852,8 +867,8 @@ class M43Handler(BaseHTTPRequestHandler):
             return
         if parsed.path.startswith("/files/"):
             rel = parsed.path[len("/files/"):]
-            target = (REPO_ROOT / rel).resolve()
-            if not str(target).startswith(str(REPO_ROOT.resolve())) or not target.is_file():
+            target = resolve_public_file(rel, REPO_ROOT)   # chỉ data_pack/, ảnh hướng dẫn, ảnh QC; không có file ẩn / mã nguồn / secrets
+            if target is None:
                 self.send_error(HTTPStatus.NOT_FOUND, "File not found")
                 return
             self._send_file(target)
@@ -861,6 +876,8 @@ class M43Handler(BaseHTTPRequestHandler):
         self.send_error(HTTPStatus.NOT_FOUND, "Not found")
 
     def do_POST(self) -> None:
+        if not self._guard():
+            return
         parsed = urlparse(self.path)
         if parsed.path == "/api/grade":
             self._handle_grade_upload()
@@ -1216,15 +1233,22 @@ class M43Handler(BaseHTTPRequestHandler):
 
 
 def main() -> int:
-    global _FULL_MODE
+    global _FULL_MODE, _ALLOW_ANY_HOST
     parser = argparse.ArgumentParser(description="M43 Studio — Teacher 3D Teaching Pack & QA Tool")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--allowed-host", action="append", default=[], metavar="HOST",
+                        help="Cho phép thêm tên host trong header Host (vd: m43.lop.local). Có thể lặp lại, hoặc đặt M43_ALLOWED_HOSTS=a,b")
+    parser.add_argument("--allow-any-host", action="store_true", help="Tắt kiểm tra header Host (chỉ dùng sau reverse proxy đã có đăng nhập)")
     parser.add_argument("--full-mode", action="store_true", help="Enable extended experimental tabs (Student Portal, KITTI/Raw Adapters, Cross-QA Consensus, CVAT Online)")
     args = parser.parse_args()
     if args.full_mode:
         _FULL_MODE = True
+    _ALLOWED_HOSTS.update(h.strip().lower() for h in args.allowed_host if h.strip())
+    _ALLOW_ANY_HOST = bool(args.allow_any_host)
+    if args.host not in ("127.0.0.1", "localhost", "::1"):
+        print("[M43 Studio] CANH BAO: dang nghe tren mang (%s). Studio KHONG co dang nhap: ai truy cap duoc cong nay deu xem duoc bai, bao cao va tao/xoa task. Chi dung o mang tin cay." % args.host, flush=True)
 
     server = ThreadingHTTPServer((args.host, args.port), M43Handler)
     url = f"http://{args.host}:{args.port}"
