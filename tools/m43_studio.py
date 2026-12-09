@@ -16,6 +16,7 @@ import argparse
 import json
 import math
 import mimetypes
+import os
 import re
 import subprocess
 import sys
@@ -452,11 +453,15 @@ def _parse_multipart(ctype: str, raw: bytes) -> tuple[dict[str, str], list[tuple
     return fields, files
 
 
+_FULL_MODE: bool = os.environ.get("M43_FULL_MODE", "").strip().lower() in ("1", "true", "yes")
+
+
 def _status_payload() -> dict[str, Any]:
     return {
         "repo_root": str(REPO_ROOT),
         "nuscenes_ready": (REPO_ROOT / "data" / "nuScenes-mini" / "v1.0-mini").exists(),
         "in_docker": Path("/.dockerenv").exists(),
+        "full_mode": _FULL_MODE,
         "adapters": list_adapters(),
         "packs": _list_packs(),
     }
@@ -845,15 +850,20 @@ class M43Handler(BaseHTTPRequestHandler):
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="M43 Studio v2 — 3D Annotation Training & Consensus QA Platform")
+    global _FULL_MODE
+    parser = argparse.ArgumentParser(description="M43 Studio — Teacher 3D Teaching Pack & QA Tool")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--full-mode", action="store_true", help="Enable extended experimental tabs (Student Portal, KITTI/Raw Adapters, Cross-QA Consensus, CVAT Online)")
     args = parser.parse_args()
+    if args.full_mode:
+        _FULL_MODE = True
 
     server = ThreadingHTTPServer((args.host, args.port), M43Handler)
     url = f"http://{args.host}:{args.port}"
-    print(f"[M43 Studio v2] Running at {url} (Ctrl+C to stop)", flush=True)
+    mode_lbl = "FULL MODE (All Extensions)" if _FULL_MODE else "CORE MODE (Teacher Scope)"
+    print(f"[M43 Studio] Running at {url} [{mode_lbl}] (Ctrl+C to stop)", flush=True)
     if not args.no_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try:

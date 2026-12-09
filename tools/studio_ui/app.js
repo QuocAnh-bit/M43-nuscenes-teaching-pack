@@ -62,9 +62,27 @@ window.addEventListener('keydown', e => {
 });
 
 /* --- ROLE SWITCHER & SIDEBAR NAVIGATION --- */
-let CURRENT_ROLE = 'student';
+let CURRENT_ROLE = 'teacher';
+let FULL_MODE = new URLSearchParams(window.location.search).get('mode') === 'full';
+
+function applyFeatureMode(isFull){
+  FULL_MODE = !!isFull;
+  document.body.classList.toggle('mode-core', !FULL_MODE);
+  document.body.classList.toggle('mode-full', FULL_MODE);
+  const foot = document.getElementById('modeFootText');
+  if(foot) foot.textContent = FULL_MODE ? 'M43 Full Mode (All Extensions)' : 'M43 Teacher Studio · nuScenes-mini';
+  if(!FULL_MODE){
+    CURRENT_ROLE = 'teacher';
+    document.body.classList.remove('role-student');
+    document.body.classList.add('role-teacher');
+    const badge = document.getElementById('roleTopBadge');
+    if(badge){ badge.className = 'pill amber'; badge.textContent = 'TEACHER STUDIO'; }
+    syncViewerAccess();
+  }
+}
 
 function setRole(role){
+  if(!FULL_MODE && role === 'student') return;
   CURRENT_ROLE = role;
   document.body.classList.remove('role-student', 'role-teacher');
   document.body.classList.add(`role-${role}`);
@@ -74,11 +92,11 @@ function setRole(role){
   bTea.classList.toggle('active', role === 'teacher');
   bStu.setAttribute('aria-pressed', role === 'student' ? 'true' : 'false');
   bTea.setAttribute('aria-pressed', role === 'teacher' ? 'true' : 'false');
-  document.getElementById('roleSubTitle').textContent = role === 'student' ? 'Cổng Tự Học 3D (Học Viên)' : 'Bảng Điều Khiển Giảng Viên & QA';
+  document.getElementById('roleSubTitle').textContent = role === 'student' ? 'Cổng Tự Học 3D (Học Viên)' : 'Công Cụ Giảng Viên & QA 3D';
   const badge = document.getElementById('roleTopBadge');
   if(badge){
     badge.className = role === 'student' ? 'pill' : 'pill amber';
-    badge.textContent = role === 'student' ? 'CHẾ ĐỘ HỌC VIÊN' : 'CHẾ ĐỘ GIẢNG VIÊN / QA';
+    badge.textContent = role === 'student' ? 'CHẾ ĐỘ HỌC VIÊN' : 'TEACHER STUDIO';
   }
   if(role === 'student'){
     switchGradeSub('single');
@@ -90,7 +108,7 @@ function setRole(role){
 }
 
 function syncViewerAccess(){
-  const locked = (CURRENT_ROLE === 'student' && !ACTIVE_DIFF);
+  const locked = (FULL_MODE && CURRENT_ROLE === 'student' && !ACTIVE_DIFF);
   const lockEl = document.getElementById('studentViewerLock');
   const mainEl = document.getElementById('viewerMainWrap');
   if(lockEl) lockEl.style.display = locked ? 'block' : 'none';
@@ -102,7 +120,6 @@ function openTab(tabId){
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === tabId));
   if(tabId === 't-grade' && CURRENT_ROLE === 'student') switchGradeSub('single');
-  if(tabId === 't-grade' && CURRENT_ROLE === 'teacher') switchGradeSub('batch');
   if(tabId === 't-viewer'){
     if(syncViewerAccess() && !vData) loadScene();
   }
@@ -209,6 +226,8 @@ function renderActivePackDetails(){
 async function refreshStatus(selectId){
   const res = await fetch('/api/status');
   const st = await res.json();
+  const urlFull = new URLSearchParams(window.location.search).get('mode') === 'full';
+  applyFeatureMode(Boolean(st.full_mode || urlFull));
   document.getElementById('envBadge').innerHTML = st.in_docker
     ? '<span class="pill cyan">Docker Container</span>'
     : '<span class="pill">Local Python</span>';
@@ -529,8 +548,8 @@ function buildGuidedFeedbackHtml(r, diffId){
     ? `<button class="btn primary sm" style="margin-top:8px;" onclick="openVisualDiff('${diffId}', '${firstWorst}')">🔍 Mở ngay frame lỗi nặng nhất (${firstWorst}) trên 6 Camera</button>`
     : '';
   return `
-    <div style="background:rgba(56,189,248,0.09); border:1px solid rgba(56,189,248,0.4); border-radius:11px; padding:12px 14px; margin-bottom:12px;">
-      <div style="font-weight:800; color:var(--cyan); margin-bottom:6px;">💡 Gia Sư Dẫn Dắt (Guided Feedback — Cần Sửa Gì Để Đạt 100 Điểm?)</div>
+    <div style="background:var(--color-primary-soft); border:1px solid rgba(15,118,110,0.35); border-radius:10px; padding:12px 14px; margin-bottom:12px;">
+      <div style="font-weight:700; color:var(--color-primary); margin-bottom:6px;">Tóm Tắt Lỗi Cần Góp Ý (Tự động theo bảng Rubric)</div>
       <div style="display:flex; flex-direction:column; gap:5px; font-size:12.5px;">${tips.map(t => `<div>${t}</div>`).join('')}</div>
       ${jumpBtn}
     </div>
@@ -641,8 +660,8 @@ function renderGradeCardHtml(d, title, studentName){
           </div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          ${d.diff_id ? `<button class="btn primary sm" onclick="openVisualDiff('${d.diff_id}')">🔍 Soi Visual Diff (6-Cam)</button>` : ''}
-          <button class="btn amber sm" onclick="printCertificate('${sName}', ${sc}, '${pct(r.f1)}', '${r.mean_iou_3d ?? '—'}', '${r.yaw_err_deg?.mean ?? '—'}°', '${rank}')">🖨️ In Chứng Chỉ PDF</button>
+          ${d.diff_id ? `<button class="btn primary sm" onclick="openVisualDiff('${d.diff_id}')">Soi Visual Diff (6-Cam)</button>` : ''}
+          <button class="btn amber sm ext-only" onclick="printCertificate('${sName}', ${sc}, '${pct(r.f1)}', '${r.mean_iou_3d ?? '—'}', '${r.yaw_err_deg?.mean ?? '—'}°', '${rank}')">In Chứng Chỉ PDF</button>
           <a class="btn green sm" href="${d.md_url}" download>⬇ .md</a>
           <a class="btn sm" href="${d.json_url}" download>⬇ .json</a>
         </div>
@@ -688,7 +707,7 @@ function renderBatchHtml(d){
         <div class="kpi-card"><div class="k-lbl">Lớp Hay Bị Vẽ Sót Nhất</div><div class="k-val" style="font-size:14px;color:var(--red);">${missedTxt}</div><div class="k-sub">Gợi ý giảng viên nhấn mạnh</div></div>
       </div>
       <table>
-        <thead><tr><th>Hạng</th><th>Học viên / File</th><th>Điểm</th><th>Xếp loại</th><th>F1</th><th>3D IoU</th><th>Yaw TB</th><th>In Phiếu</th></tr></thead>
+        <thead><tr><th>Hạng</th><th>Học viên / File</th><th>Điểm</th><th>Xếp loại</th><th>F1</th><th>3D IoU</th><th>Yaw TB</th><th class="ext-only">In Phiếu</th></tr></thead>
         <tbody>${(d.rows || []).map((r, i) => `<tr>
           <td><strong>#${i+1}</strong></td>
           <td><strong>${r.student}</strong></td>
@@ -697,7 +716,7 @@ function renderBatchHtml(d){
           <td>${pct(r.f1)}</td>
           <td>${r.mean_iou_3d ?? '—'}</td>
           <td>${r.mean_yaw_deg ?? '—'}°</td>
-          <td><button class="btn sm" onclick="printCertificate('${r.student.replace(/'/g,'')}', ${r.score_100}, '${pct(r.f1)}', '${r.mean_iou_3d ?? '—'}', '${r.mean_yaw_deg ?? '—'}°', '${r.cert}')">🖨️ PDF</button></td>
+          <td class="ext-only"><button class="btn sm" onclick="printCertificate('${r.student.replace(/'/g,'')}', ${r.score_100}, '${pct(r.f1)}', '${r.mean_iou_3d ?? '—'}', '${r.mean_yaw_deg ?? '—'}°', '${r.cert}')">PDF</button></td>
         </tr>`).join('')}</tbody>
       </table>
     </div>
