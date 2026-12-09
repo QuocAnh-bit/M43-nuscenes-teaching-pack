@@ -65,7 +65,7 @@ Số liệu lấy từ `MANIFEST.json`. Gói student đã qua kiểm tra không 
 pip install -r requirements.txt
 ```
 
-Thư viện cần thiết (theo `requirements.txt`): `nuscenes-devkit>=1.1.11`, `numpy>=1.24.0`, `pyyaml>=6.0.1`, `pyquaternion>=0.9.9`, `Pillow>=10.0.0`, `tqdm>=4.66.0` (và `open3d>=0.18.0` tùy chọn cho kiểm tra TC-03).
+Thư viện cần thiết (theo `requirements.txt`): `nuscenes-devkit==1.2.0`, `numpy==1.26.4`, `pyyaml==6.0.2`, `pyquaternion==0.9.9`, `Pillow==11.3.0`, `tqdm==4.70.1` (phiên bản ghim, đã kiểm chứng với Python 3.12; build lại cho ra dữ liệu giống từng byte gói T19) (và `open3d>=0.18.0` tùy chọn cho kiểm tra TC-03).
 
 Trước khi chạy, đặt dữ liệu nuScenes-mini gốc (phiên bản `v1.0-mini`) vào `./data/nuScenes-mini` (theo `paths.nuscenes_dataroot` trong `converter/config.yaml`). Dữ liệu này không có trong repo.
 

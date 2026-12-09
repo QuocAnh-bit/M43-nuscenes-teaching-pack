@@ -9,6 +9,8 @@ Thư mục này chứa 2 gói đầu ra chính thức được sinh tự động
 > - **Google Drive (toàn bộ 4 gói ZIP + `MANIFEST.json` + `build_summary.json`):** [M43-T19-Official-Teaching-Pack](https://drive.google.com/drive/folders/1zRj46c2Pl5nwcj8AVaQFxH-mZNLtD7vB)
 > - Các file `.zip` (~20 MB/file) được loại khỏi Git qua `.gitignore` để giữ repo nhẹ; có thể tái tạo 100% chỉ bằng 1 lệnh bên dưới hoặc tải trực tiếp từ Drive.
 
+> **Giấy phép:** các gói được tạo từ nuScenes (Motional AD Inc., CC BY-NC-SA 4.0). Chỉ dùng phi thương mại, phải ghi công nguồn và chia sẻ theo cùng giấy phép. Chi tiết ở mục *Giấy phép & nguồn dữ liệu* của [README gốc](../README.md).
+
 ## 0. Danh mục 4 gói chính thức (`T19` — `MANIFEST.json`)
 
 | Gói dữ liệu | Vai trò | Số frame / ảnh | Dung lượng | Kiểm tra GT | SHA256 (8 ký tự đầu) |

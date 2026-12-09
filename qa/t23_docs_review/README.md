@@ -7,7 +7,7 @@
 
 ## 1. Kết luận
 
-**CHƯA ĐẠT — cần TV5 sửa rồi TV4 retest.**
+**Vòng 1 (05/12/2026): CHƯA ĐẠT — cần TV5 sửa rồi TV4 retest. Cập nhật vòng 3 (10/12/2026): ĐẠT, xem mục 7.**
 
 Phần dữ liệu khớp hoàn toàn với tài liệu: tên file, số frame, cấu trúc ZIP, SHA-256, dung lượng, bộ lọc GT, số liệu `verify_gt.py`. Phần tài liệu còn 6 nhóm lỗi (BUG-09 → BUG-14). Có 2 lỗi mức Cao, làm học viên không làm theo được hướng dẫn:
 
@@ -100,3 +100,25 @@ Lỗi mới:
 | BUG-17 | Thấp | `instructions/README.md` dòng 68; `student_guide.md` dòng 13, 29, 68 | README vẫn ghi `open3d>=0.18.0` là thư viện cần thiết, trong khi T24 đã chuyển open3d sang tùy chọn trong `requirements.txt`. Student §1 chỉ ghi "Cvat local" (không có phiên bản và cách cài). Đường dẫn `instructions\data\label.json` dùng dấu `\`. §6 có câu bắt đầu bằng khoảng trắng và chữ thường. | Bỏ open3d khỏi danh sách bắt buộc. Ghi "CVAT 2.81.0 chạy local (localhost:8080)". Dùng `instructions/data/label.json`. Viết lại câu ở §6. |
 
 **TC-15: vẫn FAIL** (còn BUG-11, 12, 13 chưa sửa xong, và có thêm BUG-16, 17). Sẽ retest vòng 3 sau khi TV5 sửa.
+
+## 7. Retest vòng 3 — 10/12/2026 (nhánh `docs/test-count-extra-scenes` @ `ab1ad10`, trên nền `main` đã có tài liệu sửa của TV5)
+
+**Kết luận: ĐẠT → đóng BUG-11, BUG-12, BUG-13, BUG-16, BUG-17. TC-15 chuyển từ FAIL sang PASS.**
+
+Chạy lại `qa_t23_crosscheck.py` trên `instructions/` hiện tại (kết quả: `t23_crosscheck_retest3.json`):
+- Dữ liệu: 4/4 ZIP T19 khớp SHA-256, dung lượng, số frame; student 0 file JSON (0 GT leak). `verify_gt` trên ZIP tải từ Drive: 0.0%, 687/687 và 956/956 box, 72 + 98 track.
+- Tài liệu: 0 link ảnh gãy, 0 `TODO`, 0 dòng "KHUNG (T12)", 0 ký tự tab, 0 file rỗng (trừ `.gitkeep`), 0 cờ CLI lạ (bảng cờ khớp `build_pack.py --help`).
+
+Các lỗi nội dung mà script không bắt được, kiểm tra trực tiếp trên văn bản:
+
+| Lỗi | Kết quả retest | Bằng chứng |
+|---|---|---|
+| BUG-11 | Đã sửa → **Closed** | `teacher_guide.md` §2: tạo task bằng `*_student.zip` (nhãn đúng thứ tự), rồi Menu → Upload annotations → Datumaro 3D 1.0 → chọn nguyên `*_teacher.zip`. §4 đã viết đủ 2 cách đối chiếu và lệnh `grade_student.py`. |
+| BUG-12 | Đã sửa → **Closed** | §5 dùng số T18 (sai số điểm 0.51%, tâm ≤ 0.83 cm, kích thước ≤ 0.5 cm, góc ≤ 0.48°, box nhỏ lệch tới 33%), dung sai ±2 điểm cho box dưới 20 điểm, ghi rõ ngưỡng 1 cm / 0.5° không dùng để chấm. §3 có cách quy điểm Scene 1 về thang 100 (chia cho 85%). |
+| BUG-13 | Đã sửa → **Closed** | `student_guide.md` §7 hướng dẫn bật Outside (phím `O`) thay vì xóa box; `teacher_guide.md` §3 ghi không chấm `occluded` và track bị ngắt là đúng với GT. |
+| BUG-16 | Đã sửa → **Closed** | `student_guide.md` §9 chỉ còn: Export job dataset → Datumaro 3D 1.0 → đặt tên `<scene>_<họ tên>.zip` → nộp. Không còn nhắc `teacher.zip`; 2 ghi chú dành cho giảng viên đã chuyển sang `teacher_guide.md`. |
+| BUG-17 | Đã sửa → **Closed** | `instructions/README.md`: `open3d` chỉ còn là tùy chọn; `student_guide.md` §1 ghi "CVAT 2.81.0 chạy local (`http://localhost:8080`)"; không còn đường dẫn dùng dấu `\`. |
+
+Thay đổi mới trong vòng này (không phải lỗi): `teacher_guide.md` thêm mục 6 "Giao bài & chấm cả lớp bằng M43 Studio" (các mục sau đánh số lại, mục "Lưu ý khi dạy" thành mục 7). Script không báo lỗi trên mục mới.
+
+Ghi chú nhỏ, không tính lỗi: `student_guide.md` mục 9 vẫn hướng dẫn học viên export và nộp file; khi lớp dùng M43 Studio để giao bài thì học viên không cần bước này (đã giải thích ở `teacher_guide.md` §6).

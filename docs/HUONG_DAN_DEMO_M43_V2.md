@@ -75,13 +75,13 @@ python tools/m43_studio.py
 ---
 
 ### Màn 3 (`4:15 – 5:45`) — Giao Bài & Chấm Trực Tiếp Với CVAT (**Mục 2**)
-- **Thao tác → Sidebar Mục 2 (`🔌 2. CVAT (Local / Online)`):**
+- **Thao tác → Sidebar Mục 2 (`2. Giao Bài & CVAT`):**
   1. Chỉ 2 nút chuyển nhanh **`💻 CVAT Local (localhost:8080)` ↔ `☁️ CVAT Online (app.cvat.ai)`** (hỗ trợ cả Username/Password và API Token).
-  2. Bấm **`🔌 Kết nối`** → bảng danh sách Task trên CVAT Local hiện ra ngay (có spinner loading mượt).
-  3. Chỉ rõ **3 nút giao việc 1-click**: Giao bài 1 học viên (0 GT), Tạo Task Đáp Án (Teacher), và **🤝 Tạo Cặp Task QA Chéo (A + B)** (nhân bản 2 Task độc lập để 2 người không thấy bài nhau).
-  4. Bấm nút **`🎓 Chấm`** ngay trên 1 Task có sẵn trên bảng CVAT (hoặc sang Tab CVAT `localhost:8080` cho Thầy xem hộp 3D & 6 ảnh tham chiếu `related_images`).
+  2. Bấm **Kết nối** (nhập tổ chức và tài khoản / API Token) → danh sách học viên của tổ chức và các bài đã giao hiện ra ngay.
+  3. Phần **2. Giao bài cho lớp**: chọn scene, tick học viên (danh sách lấy từ tổ chức CVAT, tự ẩn giảng viên / quản trị viên) → bấm **Giao bài cho học viên đã chọn**: mỗi người 1 task riêng, gán đúng tài khoản, 0 GT. Nút **Tạo Task Đáp Án (Teacher)** tạo task đáp án; nhánh QA chéo (2 người vẽ độc lập) vẫn có ở phía dưới.
+  4. Phần **3. Bài đã giao**: trạng thái học viên tự cập nhật mỗi 30 giây (*Đang làm* → *Học viên báo xong*). Bấm **Kéo về & chấm** để chấm cả lớp ngay, mở link **Báo cáo** xem báo cáo chấm trên web, rồi **Chốt bài / Thu hồi quyền / Xóa task** để kết thúc và dọn CVAT. Dữ liệu lưu bền, F5 không mất.
 - **Câu nói ăn điểm:**
-  > *"M43 gọi trực tiếp REST API v2 mới nhất của CVAT 2.81.0: tự nạp 6 nhãn chuẩn, upload ZIP Student và kéo bài về chấm tự động chỉ bằng 1 click."*
+  > *"M43 gọi REST API v2 của CVAT 2.81.0: giao bài theo tổ chức cho từng học viên, tự theo dõi ai đã làm xong, kéo bài về chấm tự động hàng loạt rồi dọn task, tất cả bằng vài cú click và không mất dữ liệu khi tải lại trang."*
 
 ---
 

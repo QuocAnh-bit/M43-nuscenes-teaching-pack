@@ -1,0 +1,76 @@
+# Bo scene THU THEM (khac 2 scene chinh thuc 0061/0103) de kiem tra converter khong bi 'hoc vet'.
+# Dau ra di vao data_pack/extra_scenes/ (khong ghi de goi T19). Chay: python converter/build_pack.py --config qa/extra_scenes_check/config_extra_scenes.yaml
+project:
+  name: M43-nuscenes-teaching-pack
+  target_tool: CVAT
+  export_format: datumaro_3d
+paths:
+  nuscenes_dataroot: ./data/nuScenes-mini
+  nuscenes_version: v1.0-mini
+  output_root: ./data_pack/extra_scenes
+  student_dir: ./data_pack/extra_scenes/student
+  teacher_dir: ./data_pack/extra_scenes/teacher
+  sample_cvat_json: ./samples/cvat_datumaro3d_sample.json
+scenes:
+- id: scene_03_day_bus
+  nuscenes_name: scene-0757
+  difficulty: Medium
+  description: Giao lo dong, xe buyt, xe dap
+  max_keyframes: 40
+- id: scene_04_day_truck_bike
+  nuscenes_name: scene-0553
+  difficulty: Medium
+  description: Cho o giao lo, xe tai lon, xe dap, nguoi qua duong
+  max_keyframes: 40
+- id: scene_05_night_construction
+  nuscenes_name: scene-1077
+  difficulty: Hard
+  description: Ban dem, xe cong trinh, xe buyt toc do cao
+  max_keyframes: 40
+- id: scene_06_night_pmd
+  nuscenes_name: scene-1100
+  difficulty: Hard
+  description: Ban dem, nguoi di bo, scooter, PMD
+  max_keyframes: 40
+sensors:
+  lidar_channel: LIDAR_TOP
+  camera_channel: CAM_FRONT
+  camera_channels:
+  - CAM_FRONT
+  pcd_fields:
+  - x
+  - y
+  - z
+  - intensity
+  frame_name_template: frame_{index:06d}
+  jpeg_quality: 80
+filtering:
+  min_lidar_pts: 5
+  max_distance_m: 60.0
+classes:
+- car
+- truck
+- bus
+- pedestrian
+- motorcycle
+- bicycle
+class_mapping:
+  vehicle.car: car
+  vehicle.emergency.ambulance: car
+  vehicle.emergency.police: car
+  vehicle.truck: truck
+  vehicle.construction: truck
+  vehicle.trailer: truck
+  vehicle.bus.bendy: bus
+  vehicle.bus.rigid: bus
+  human.pedestrian.adult: pedestrian
+  human.pedestrian.child: pedestrian
+  human.pedestrian.construction_worker: pedestrian
+  human.pedestrian.police_officer: pedestrian
+  human.pedestrian.personal_mobility: pedestrian
+  human.pedestrian.stroller: pedestrian
+  human.pedestrian.wheelchair: pedestrian
+  vehicle.motorcycle: motorcycle
+  vehicle.bicycle: bicycle
+verification:
+  max_point_error_pct: 1.0

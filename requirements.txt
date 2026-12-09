@@ -1,11 +1,13 @@
 # Core runtime dependencies for M43 — nuScenes-mini -> 3D Annotation Teaching Pack
 # Tested end-to-end with 1-command build: `python converter/build_pack.py`
-nuscenes-devkit>=1.1.11
-numpy>=1.24.0
-pyyaml>=6.0.1
-pyquaternion>=0.9.9
-Pillow>=10.0.0
-tqdm>=4.66.0
+# Phien ban duoc ghim theo moi truong da kiem chung (Python 3.12.10, 10/12/2026): build lai 2 scene chinh thuc
+# cho ra annotation, .pcd va anh GIONG TUNG BYTE goi T19. Python 3.11 (Dockerfile) da kiem tra giai quyet duoc phien ban.
+nuscenes-devkit==1.2.0
+numpy==1.26.4
+pyyaml==6.0.2
+pyquaternion==0.9.9
+Pillow==11.3.0
+tqdm==4.70.1
 
 # Optional QA / visualization tools (not required for `build_pack.py` or `grade_student.py`):
 # open3d>=0.18.0          # Optional: extra PCD readability check in lidar_media.py --test-tc03 (Python <= 3.12)

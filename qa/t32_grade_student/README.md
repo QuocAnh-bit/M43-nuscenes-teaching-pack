@@ -38,7 +38,7 @@ Chạy lại bằng:
 python qa/t32_grade_student/test_grade_student.py --packs data_pack/t23_official --cvat-export <export_thật_scene_01.zip>
 ```
 
-Kết quả lưu ở `test_results.json`.
+Kết quả lưu ở `test_results.json`. Nếu bỏ `--cvat-export` thì bộ test chạy 25 test (không có 2 test trên file export thật).
 
 | Nhóm | Test | Kết quả |
 |---|---|---|

@@ -1114,7 +1114,7 @@ function renderBatchHtml(d){
 
 async function runGradeTests(){
   const log = document.getElementById('gradeLog');
-  log.textContent = '⏳ Đang chạy 22/22 test...';
+  log.textContent = '⏳ Đang chạy bộ test chấm bài...';
   const res = await fetch('/api/run_grade_tests', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
   const d = await res.json();
   log.textContent = `[exit=${d.returncode}]\n${d.stdout || ''}${d.stderr || ''}`;

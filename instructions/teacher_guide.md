@@ -55,7 +55,21 @@ Sau khi qua CVAT (số Pilot T18): CVAT làm tròn số thập phân ngay khi im
 
 Các ngưỡng tâm < 1 cm và yaw < 0.5° là ngưỡng dùng để kiểm tra chất lượng GT của nhóm, không dùng để chấm điểm học viên.
 
-## 6. Lưu ý khi dạy
+## 6. Giao bài & chấm cả lớp bằng M43 Studio (tùy chọn)
+
+Nếu lớp có tài khoản CVAT riêng, **M43 Studio** giúp giao bài, theo dõi và chấm hàng loạt thay vì làm thủ công từng task (các bước ở mục 2 và 4 vẫn dùng được).
+
+Khởi chạy: `python tools/m43_studio.py` rồi mở `http://127.0.0.1:8765`, vào mục **2. Giao Bài & CVAT**.
+
+1. **Kết nối CVAT:** chọn *CVAT Local* hoặc *CVAT Online*, nhập tổ chức (slug) nếu lớp dùng tổ chức, rồi username + password hoặc API Token và bấm **Kết nối**. Mật khẩu / token chỉ giữ trong tab trình duyệt, không ghi ra đĩa.
+2. **Giao bài:** chọn bộ đề và scene, tick các học viên (danh sách lấy từ thành viên tổ chức, mặc định ẩn giảng viên / quản trị viên), bấm **Giao bài cho học viên đã chọn**. Mỗi học viên nhận 1 task riêng tên `M43-<bộ đề>-<scene>-<username>`, đã gán đúng tài khoản và chỉ có point cloud + ảnh, không có đáp án. Nút **Tạo Task Đáp Án (Teacher)** tạo task đáp án riêng để đối chiếu; task này không nằm trong danh sách chấm.
+3. **Theo dõi:** bảng **Bài đã giao** tự cập nhật trạng thái mỗi 30 giây khi tab đang mở (hoặc bấm **Làm mới trạng thái**): *Đang làm* → *Học viên báo xong* khi học viên chuyển job sang Completed.
+4. **Chấm:** tick các bài rồi bấm **Kéo về & chấm**. Studio tự export bài từ CVAT (Datumaro 3D 1.0), chạy `converter/grade_student.py` và hiện điểm, F1, 3D IoU. Học viên **không cần export hay nộp file**. Từng dòng có link **Báo cáo** (đọc ngay trên trình duyệt) và **Visual Diff** (vẽ chồng bài học viên lên đáp án trên BEV và 6 camera).
+5. **Kết thúc:** **Chốt bài** đặt job sang Completed / Acceptance; **Thu hồi quyền** bỏ gán để học viên không còn thấy bài; **Xóa task** xóa task đã chấm trên CVAT để giải phóng giới hạn gói (mặc định từ chối xóa bài chưa chấm; điểm, báo cáo và Visual Diff vẫn được giữ trong Studio).
+
+Dữ liệu giao bài, lịch sử chấm và Visual Diff lưu ở `data_pack/studio_state/`, nên F5 hay khởi động lại không làm mất; khi kết nối lại CVAT, Studio tự khôi phục các bài đã giao từ tên task. Gói miễn phí của CVAT Online giới hạn số task (đã gặp mức 3 task trong tổ chức thử): nên xóa task sau khi chấm.
+
+## 7. Lưu ý khi dạy
 
 - Giữ gói teacher riêng với học viên, **tuyệt đối không phát lẫn** (gói student không được chứa `annotations/`).
 - Gợi ý lỗi học viên hay mắc: box lệch hướng, nhầm chiều dài/rộng, đổi track khi vật thể bị che.

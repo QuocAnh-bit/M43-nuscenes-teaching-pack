@@ -885,7 +885,14 @@ class M43Handler(BaseHTTPRequestHandler):
             self._send_json(_run_py(["converter/build_pack.py", "--check-config", "--test-packaging"]))
             return
         if parsed.path == "/api/run_grade_tests":
-            self._send_json(_run_py(["qa/t32_grade_student/test_grade_student.py", "--packs", "data_pack/teacher"]))
+            # Có file export CVAT thật thì chạy đủ 27 test; ghi kết quả ra ngoài file đã commit
+            args = ["qa/t32_grade_student/test_grade_student.py", "--packs", "data_pack/teacher",
+                    "--out", "data_pack/grading_runs/studio_test_results.json",
+                    "--example-dir", "data_pack/grading_runs/studio_test_example"]
+            real_export = DATA_PACK / "t32_cvat_export" / "m43_t32_cvat_export_task42.zip"
+            if real_export.is_file():
+                args += ["--cvat-export", str(real_export)]
+            self._send_json(_run_py(args))
             return
         if parsed.path.startswith("/api/cvat/"):
             self._handle_cvat_api(parsed.path, body)

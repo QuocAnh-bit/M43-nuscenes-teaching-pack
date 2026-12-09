@@ -5,7 +5,7 @@
 - **CVAT:** `CVAT 2.81.0` (Docker Local `http://localhost:8080`, tương thích API v2 trên `https://app.cvat.ai`)
 - **Định dạng dữ liệu 3D:** `Datumaro 3D 1.0`
 - **Toolkit dự án:** `M43 Teaching Pack & M43 Studio v2.0` (`converter/` + `tools/m43_studio.py` + `Docker`)
-- **Bộ dữ liệu chuẩn:** `nuScenes v1.0-mini` (`nuscenes-devkit 1.1.11`), hỗ trợ mở rộng Adapter `KITTI 3D` & `Custom Raw LiDAR (.pcd/.bin)`
+- **Bộ dữ liệu chuẩn:** `nuScenes v1.0-mini` (`nuscenes-devkit 1.2.0`, Python 3.12; build lại cho ra annotation, `.pcd` và ảnh giống từng byte gói T19), hỗ trợ mở rộng Adapter `KITTI 3D` & `Custom Raw LiDAR (.pcd/.bin)`
 - **Guideline giảng dạy:** `M43 Instructions v1.2` (`instructions/student_guide.md`, `instructions/teacher_guide.md`, `instructions/data/label.json`, 9 ảnh minh họa thật từ CVAT `2.81.0`)
 
 ---
@@ -28,7 +28,7 @@ python converter/build_pack.py --config converter/config.yaml --multi-cam
 # 5. Kiểm toán chống rò rỉ GT & xuất SHA-256 data_pack/MANIFEST.json (T19)
 python converter/build_pack.py --audit-packs
 
-# 6. Chấm bài học viên tự động (T32) & chạy bộ 22/22 test kiểm chứng
+# 6. Chấm bài học viên tự động (T32) & chạy bộ 27/27 test kiểm chứng (thêm `--cvat-export <file export thật>` để chạy đủ 27; không có file này thì chạy 25 test)
 python qa/t32_grade_student/test_grade_student.py --packs data_pack/teacher
 python tools/prep_demo_data.py
 python converter/grade_student.py \
@@ -50,7 +50,7 @@ python tools/m43_studio.py
 | **TV1 — Dương Quốc Anh** | Lead & Tích hợp | Thiết kế kiến trúc pipeline 1 lệnh (`converter/build_pack.py`, `config.yaml`), đóng gói chống rò rỉ GT & `MANIFEST.json` SHA-256 (`T19`), tích hợp `M43 Studio v2` (Multi-Dataset Adapters, CVAT Local/Online API, Batch Class Grading & Plagiarism, Cross-QA Consensus GT, Visual Diff 6-Cam, Docker), quản lý Git `main` (0 conflict) & slide/tài liệu demo. |
 | **TV2 — Trương Duy Anh** | Dữ liệu & Media | Chuyển đổi mây điểm LiDAR `.pcd.bin` (5 kênh) → `.pcd` (4 kênh chuẩn CVAT), đồng bộ thời gian LiDAR ↔ Camera (1-cam & 6-cam), tối ưu nén JPEG `quality=80` và kiểm định media (`converter/lidar_media.py`, `T16`). |
 | **TV3 — Nguyễn Bình Anh** | Lõi 3D & Converter | Xây dựng bộ chuyển đổi hệ tọa độ `Global → Ego → LiDAR` (`converter/convert_annotations.py`), sửa gốc `BUG-05` (`attributes.track_id` khôi phục `72 + 98` tracks), sửa `BUG-06` (đủ 3 góc Euler `Rx·Ry·Rz`), phát triển module chiếu 3D lên camera + BEV `converter/preview_qa.py` (`T31`, fix `BUG-15`, sai số `0.033 px`). |
-| **TV4 — Hà Tiến Trịnh** | QA & Metrics | Xây dựng bộ kiểm định định lượng GT Fidelity `converter/verify_gt.py` (`0.00%` JSON / `0.51%` sau CVAT), thực hiện Baseline QA (`T11`) & Pilot QA trên CVAT `2.81.0` (`T18`, 14/14 TC PASS), phát hiện `BUG-07` (làm tròn 2 chữ số thập phân của CVAT), phát triển công cụ chấm bài tự động `converter/grade_student.py` (`T32`, 22/22 test PASS) & review tài liệu (`T23`). |
+| **TV4 — Hà Tiến Trịnh** | QA & Metrics | Xây dựng bộ kiểm định định lượng GT Fidelity `converter/verify_gt.py` (`0.00%` JSON / `0.51%` sau CVAT), thực hiện Baseline QA (`T11`) & Pilot QA trên CVAT `2.81.0` (`T18`, 14/14 TC PASS), phát hiện `BUG-07` (làm tròn 2 chữ số thập phân của CVAT), phát triển công cụ chấm bài tự động `converter/grade_student.py` (`T32`, 27/27 test PASS, gồm 2 test trên file export thật từ CVAT 2.81.0) & review tài liệu (`T23`). |
 | **TV5 — Lê Hoàng Đức** | Tài liệu & UX | Biên soạn trọn bộ tài liệu giảng dạy (`instructions/README.md`, `student_guide.md`, `teacher_guide.md`, `label.json` 6 lớp chuẩn), chụp & chú thích 9 ảnh thao tác thực tế trên CVAT `2.81.0` (bao gồm hướng dẫn phím `O` Outside giữ track) và hoàn thiện quy cách bàn giao `data_pack/README.md`. |
 
 ---
