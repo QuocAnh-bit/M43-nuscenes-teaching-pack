@@ -5,7 +5,7 @@
 - **CVAT:** `CVAT 2.81.0` (Docker Local `http://localhost:8080`, tương thích API v2 trên `https://app.cvat.ai`)
 - **Định dạng dữ liệu 3D:** `Datumaro 3D 1.0`
 - **Toolkit dự án:** `M43 Teaching Pack & M43 Studio v2.0` (`converter/` + `tools/m43_studio.py` + `Docker`)
-- **Bộ dữ liệu chuẩn:** `nuScenes v1.0-mini` (`nuscenes-devkit 1.1.11`), hỗ trợ mở rộng Adapter `KITTI 3D` & `Custom Raw LiDAR (.pcd/.bin)`
+- **Bộ dữ liệu chuẩn:** `nuScenes v1.0-mini` (`nuscenes-devkit 1.2.0`, Python 3.12; build lại cho ra annotation, `.pcd` và ảnh giống từng byte gói T19), hỗ trợ mở rộng Adapter `KITTI 3D` & `Custom Raw LiDAR (.pcd/.bin)`
 - **Guideline giảng dạy:** `M43 Instructions v1.2` (`instructions/student_guide.md`, `instructions/teacher_guide.md`, `instructions/data/label.json`, 9 ảnh minh họa thật từ CVAT `2.81.0`)
 
 ---
