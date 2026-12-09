@@ -217,6 +217,26 @@ class CVATClient:
             })
         return out
 
+    def list_all_jobs(self, max_pages: int = 20) -> dict[int, list[dict[str, Any]]]:
+        """Mọi job trong tổ chức, gom theo task_id — chỉ 1 request / 100 job (dùng cho tự động cập nhật)."""
+        by_task: dict[int, list[dict[str, Any]]] = {}
+        page = 1
+        while page <= max_pages:
+            _, data = self._req("GET", f"/api/jobs?page_size=100&page={page}")
+            results = data.get("results", []) if isinstance(data, dict) else []
+            for j in results:
+                a = j.get("assignee") or {}
+                by_task.setdefault(int(j["task_id"]), []).append({
+                    "id": j["id"], "state": j.get("state", ""), "stage": j.get("stage", ""),
+                    "assignee_id": a.get("id") if isinstance(a, dict) else a,
+                    "assignee": a.get("username") if isinstance(a, dict) else None,
+                    "updated": j.get("updated_date"),
+                })
+            if not (isinstance(data, dict) and data.get("next")):
+                break
+            page += 1
+        return by_task
+
     def patch_task(self, task_id: int, fields: dict[str, Any]) -> dict[str, Any]:
         _, data = self._req("PATCH", f"/api/tasks/{task_id}", body=json.dumps(fields).encode("utf-8"),
                             content_type="application/json")

@@ -350,6 +350,7 @@
               <button class="btn sm" id="btnAsgDelete" onclick="cvatDeleteAssigned()" title="Xóa task của bài đã chấm trên CVAT để giải phóng giới hạn gói. Điểm và Visual Diff vẫn được giữ.">Xóa task</button>
               <button class="btn sm" id="btnAsgRevoke" onclick="cvatFinish('revoke')" title="Bỏ gán học viên: học viên không còn thấy bài, giảng viên vẫn chấm được">Thu hồi quyền</button>
             </div>
+            <label class="muted" style="display:flex;gap:6px;align-items:center;font-size:12px;margin-bottom:4px;"><input type="checkbox" id="asgAuto" onchange="onAsgAutoChange()" checked /> Tự động cập nhật trạng thái mỗi 30 giây (khi đang mở tab này)</label>
             <div id="asgNote" class="muted" style="min-height:20px; margin-bottom:6px; font-weight:600;"></div>
             <div id="cvatAssignTable" class="muted" style="max-height:300px; overflow:auto;">Chưa giao bài nào.</div>
             <div id="cvatGradeOut" style="margin-top:14px;"></div>

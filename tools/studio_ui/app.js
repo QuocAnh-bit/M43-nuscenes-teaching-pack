@@ -617,18 +617,23 @@ function renderAssignments(){
   if(!box) return;
   const list = CVAT_ASSIGN;
   if(!list.length){ box.innerHTML = '<span class="muted">Chưa giao bài nào cho tổ chức / CVAT này.</span>'; return; }
+  const keep = new Set(selectedAssignIds());   // giữ nguyên các ô đã tích khi bảng tự cập nhật
   box.innerHTML = `<table>
     <thead><tr><th><input type="checkbox" onchange="document.querySelectorAll('.cvat-a-chk').forEach(c=>c.checked=this.checked)" /></th>
-    <th>Học viên</th><th>Scene</th><th>Task</th><th>Trạng thái</th><th>Điểm</th></tr></thead>
+    <th>Học viên</th><th>Task</th><th>Trạng thái</th><th>Điểm</th></tr></thead>
     <tbody>${list.map(a => {
       const g = a.last_grade;
-      const grade = g ? `<strong>${Number(g.score).toFixed(1)}</strong> <button class="btn sm" onclick="openVisualDiff('${esc(g.diff_id)}')">Diff</button> <a class="btn sm" href="${esc(g.md_url)}" target="_blank">Báo cáo</a>` : '<span class="muted">—</span>';
-      return `<tr><td><input type="checkbox" class="cvat-a-chk" value="${esc(a.id)}" /></td>
-        <td><strong>${esc(a.username)}</strong></td>
-        <td title="Bộ đề: ${esc(a.pack_id)}"><code>${esc(a.scene_id)}</code></td>
-        <td class="nowrap"><a href="${esc(a.url)}" target="_blank">#${a.task_id}</a></td>
-        <td>${asgStatus(a)}</td><td>${grade}</td></tr>`;
+      const grade = g ? `<span class="asg-grade"><strong>${Number(g.score).toFixed(1)}</strong><button class="btn sm" onclick="openVisualDiff('${esc(g.diff_id)}')">Diff</button><a class="btn sm" href="${esc(reportHref(g.md_url))}" target="_blank">Báo cáo</a></span>` : '<span class="muted">—</span>';
+      return `<tr><td><input type="checkbox" class="cvat-a-chk" value="${esc(a.id)}" ${keep.has(a.id) ? 'checked' : ''} /></td>
+        <td><strong class="asg-user" title="${esc(a.username)}">${esc(a.username)}</strong></td>
+        <td class="nowrap" title="Bộ đề: ${esc(a.pack_id)}"><a href="${esc(a.url)}" target="_blank">#${a.task_id}</a><div class="muted" style="font-size:11px;">${esc(a.scene_id)}</div></td>
+        <td>${asgStatus(a)}</td><td class="nowrap">${grade}</td></tr>`;
     }).join('')}</tbody></table>`;
+}
+/* /files/<đường dẫn>.md  ->  trang báo cáo đã dựng HTML (/report?file=...) */
+function reportHref(u){
+  const m = /^\/files\/(.+\.md)$/i.exec(String(u || ''));
+  return m ? '/report?file=' + encodeURIComponent(decodeURIComponent(m[1])) : u;
 }
 function asgNote(msg, kind){
   const el = document.getElementById('asgNote');
@@ -662,18 +667,52 @@ async function cvatAssignBatch(){
   finally { clearInterval(tm); setBtnLoading(btn, false); }
 }
 
-async function cvatRefreshAssign(){
+const ASG_LABEL = {'new': 'Chưa làm', 'in progress': 'Đang làm', 'completed': 'Học viên báo xong', 'rejected': 'Bị trả lại'};
+let ASG_BUSY = false, ASG_LAST = 0;
+function cvatHasCreds(){
+  const c = cvatCreds();
+  return !!(c.api_token || (c.username && c.password));
+}
+/* silent = true: lần tự động, không bật spinner / không ghi log, chỉ báo khi có thay đổi */
+async function cvatRefreshAssign(silent){
+  silent = silent === true;
   const log = document.getElementById('cvatLog'), btn = document.getElementById('btnAsgRefresh');
-  if(!CVAT_ASSIGN.length){ asgNote('Chưa có bài nào để làm mới. Giao bài trước, hoặc bấm Kết nối để khôi phục từ CVAT.', 'err'); return; }
-  setBtnLoading(btn, true, 'Đang cập nhật...');
-  asgNote('Đang hỏi CVAT trạng thái từng bài...');
+  if(ASG_BUSY) return;
+  if(!CVAT_ASSIGN.length){ if(!silent) asgNote('Chưa có bài nào để làm mới. Giao bài trước, hoặc bấm Kết nối để khôi phục từ CVAT.', 'err'); return; }
+  if(silent && !cvatHasCreds()) return;
+  ASG_BUSY = true;
+  if(!silent){ setBtnLoading(btn, true, 'Đang cập nhật...'); asgNote('Đang hỏi CVAT trạng thái...'); }
+  const before = Object.fromEntries(CVAT_ASSIGN.map(a => [a.id, a.job_state]));
   try {
     const d = await cvatPost('/api/cvat/refresh_assignments', {});
-    if(d.ok){ CVAT_ASSIGN = d.assignments || []; renderAssignments(); renderMembers(); log.textContent = `✔ Đã cập nhật trạng thái ${CVAT_ASSIGN.length} bài từ CVAT.`;  asgNote(`Đã cập nhật ${CVAT_ASSIGN.length} bài (${new Date().toLocaleTimeString()}).`, 'ok'); }
-    else { log.textContent = 'Lỗi: ' + d.error; asgNote('Lỗi: ' + d.error, 'err'); }
-  } catch(e){ log.textContent = 'Lỗi: ' + e; asgNote('Lỗi: ' + e, 'err'); }
-  finally { setBtnLoading(btn, false); }
+    ASG_LAST = Date.now();
+    if(d.ok){
+      CVAT_ASSIGN = d.assignments || []; renderAssignments(); renderMembers();
+      const changed = CVAT_ASSIGN.filter(a => a.id in before && before[a.id] !== a.job_state);
+      const t = new Date().toLocaleTimeString();
+      if(changed.length) asgNote(`${t} · ` + changed.map(a => `${a.username}: ${ASG_LABEL[before[a.id]] || 'chưa rõ'} → ${ASG_LABEL[a.job_state] || a.job_state || 'chưa rõ'}`).join(' · '), 'ok');
+      else asgNote(silent ? `Tự động cập nhật lúc ${t} · không có thay đổi` : `Đã cập nhật ${CVAT_ASSIGN.length} bài (${t}).`, silent ? '' : 'ok');
+      if(!silent) log.textContent = `✔ Đã cập nhật trạng thái ${CVAT_ASSIGN.length} bài từ CVAT.`;
+    } else if(!silent){ log.textContent = 'Lỗi: ' + d.error; asgNote('Lỗi: ' + d.error, 'err'); }
+    else asgNote('Tự động cập nhật thất bại: ' + d.error, 'err');
+  } catch(e){ if(!silent){ log.textContent = 'Lỗi: ' + e; asgNote('Lỗi: ' + e, 'err'); } }
+  finally { ASG_BUSY = false; if(!silent) setBtnLoading(btn, false); }
 }
+/* Tự động cập nhật: CVAT không đẩy thông báo về máy giảng viên, nên hỏi lại định kỳ (1 request cho cả lớp) */
+function asgAutoTick(){
+  const auto = document.getElementById('asgAuto');
+  if(!auto || !auto.checked || document.hidden) return;
+  const pane = document.getElementById('t-cvat');
+  if(!pane || !pane.classList.contains('active')) return;
+  cvatRefreshAssign(true);
+}
+function onAsgAutoChange(){
+  try { localStorage.setItem('m43_asg_auto', document.getElementById('asgAuto').checked ? '1' : '0'); } catch(_) {}
+  if(document.getElementById('asgAuto').checked) asgAutoTick();
+}
+setInterval(asgAutoTick, 30000);
+document.addEventListener('visibilitychange', () => { if(!document.hidden && Date.now() - ASG_LAST > 30000) asgAutoTick(); });
+try { if(localStorage.getItem('m43_asg_auto') === '0') document.getElementById('asgAuto').checked = false; } catch(_) {}
 
 async function cvatGradeAssigned(){
   const out = document.getElementById('cvatGradeOut'), log = document.getElementById('cvatLog'), btn = document.getElementById('btnAsgGrade');
@@ -769,7 +808,7 @@ function renderRunHtml(run){
       <td><strong>${esc(r.student)}</strong></td>
       <td style="font-weight:800;">${Number(r.score).toFixed(1)}</td><td>${pct(r.f1)}</td><td>${r.iou3d ?? '—'}</td>
       <td>${r.fn} / ${r.fp}</td>
-      <td class="nowrap"><button class="btn sm primary" onclick="openVisualDiff('${esc(r.diff_id)}')">Soi lỗi</button> <a class="btn sm" href="${esc(r.md_url)}" target="_blank">Báo cáo</a></td></tr>`
+      <td class="nowrap"><button class="btn sm primary" onclick="openVisualDiff('${esc(r.diff_id)}')">Soi lỗi</button> <a class="btn sm" href="${esc(reportHref(r.md_url))}" target="_blank">Báo cáo</a></td></tr>`
     : `<tr><td><strong>${esc(r.student)}</strong></td><td colspan="5"><span class="pill red">Lỗi</span> <span class="muted">${esc(r.error)}</span></td></tr>`).join('');
   const detail = (run.batch && !run.batch.error && run.batch.rows) ? `<details class="log-box"><summary>Xếp hạng, chống chép bài &amp; xuất CSV</summary>${renderBatchHtml(run.batch)}</details>` : '';
   return `<h3>Kết quả chấm lần gần nhất <span class="muted" style="font-weight:400;">· ${esc(run.at)} · ${esc(run.scene_id)} · ${run.graded}/${run.count} bài · TB ${run.avg_score ?? '—'}</span></h3>

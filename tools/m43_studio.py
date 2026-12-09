@@ -52,6 +52,7 @@ from converter.consensus_qa import (  # noqa: E402
     run_consensus_qa,
 )
 from tools.cvat_client import CVATClient  # noqa: E402
+from tools.md_render import render_report_page  # noqa: E402
 from tools.studio_state import StudioState  # noqa: E402
 
 UI_DIR = REPO_ROOT / "tools" / "studio_ui"
@@ -595,15 +596,19 @@ def _cvat_refresh(client: CVATClient, body: dict[str, Any]) -> dict[str, Any]:
     ids = set(body.get("assignment_ids") or [])
     mine = [a for a in _assignments_for(client) if not ids or a["id"] in ids]
     updates: dict[str, dict[str, Any]] = {}
+    try:
+        all_jobs = client.list_all_jobs()   # 1 request cho cả lớp, đủ nhẹ để tự động gọi mỗi ~30 giây
+    except RuntimeError as exc:
+        return {"ok": False, "error": _friendly_cvat_error(exc)}
     for a in mine:
+        jobs = all_jobs.get(a["task_id"])
         try:
-            task = client.get_task(a["task_id"])
-            jobs = client.list_jobs(a["task_id"])
+            if jobs is None:
+                client.get_task(a["task_id"])   # không có job nào: kiểm tra task còn tồn tại không (404 = đã bị xóa)
+                jobs = []
             state, stage = _job_summary(jobs)
-            asg = task.get("assignee") or {}
             updates[a["id"]] = {"job_state": state, "job_stage": stage, "job_ids": [j["id"] for j in jobs],
-                                "cvat_assignee": asg.get("username") if isinstance(asg, dict) else None,
-                                "task_size": task.get("size"), "cvat_updated": task.get("updated_date"),
+                                "cvat_updated": max((j.get("updated") or "" for j in jobs), default=None) or None,
                                 "missing": False, "refreshed_at": _now()}
         except RuntimeError as exc:
             if "HTTP 404" in str(exc):
@@ -774,6 +779,8 @@ class M43Handler(BaseHTTPRequestHandler):
             ctype = "text/css; charset=utf-8"
         elif target.suffix == ".html":
             ctype = "text/html; charset=utf-8"
+        elif target.suffix in (".md", ".csv", ".txt", ".json"):
+            ctype = {".md": "text/plain", ".csv": "text/csv", ".txt": "text/plain", ".json": "application/json"}[target.suffix] + "; charset=utf-8"
         data = target.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", ctype or default_ctype)
@@ -826,6 +833,22 @@ class M43Handler(BaseHTTPRequestHandler):
             rid = parse_qs(parsed.query).get("id", [""])[0]
             run = next((h for h in STATE.history() if h.get("id") == rid), None)
             self._send_json({"ok": True, "run": run} if run else {"ok": False, "error": "Không thấy lần chấm này."}, 200 if run else 404)
+            return
+        if parsed.path == "/report":
+            # Báo cáo chấm bài (.md) dựng thành trang HTML đọc được; chỉ cho phép file .md trong data_pack
+            rel = parse_qs(parsed.query).get("file", [""])[0]
+            target = (REPO_ROOT / rel).resolve()
+            allowed = (REPO_ROOT / "data_pack").resolve()
+            if target.suffix != ".md" or not target.is_file() or allowed not in target.parents:
+                self.send_error(HTTPStatus.NOT_FOUND, "Report not found")
+                return
+            page = render_report_page(target.read_text(encoding="utf-8", errors="replace"), target.parent.name, "/files/" + rel)
+            data = page.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
             return
         if parsed.path.startswith("/files/"):
             rel = parsed.path[len("/files/"):]
