@@ -535,5 +535,21 @@
   </div>
 
   <script src="/ui/app.js"></script>
+  <!-- Hộp thoại xác nhận / thông báo dùng chung (thay confirm()/alert() mặc định của trình duyệt) -->
+  <dialog id="m43Dialog" class="m43-dialog" role="alertdialog" aria-labelledby="m43DlgTitle" aria-describedby="m43DlgDesc">
+    <div class="m43-dlg-box">
+      <div class="m43-dlg-head">
+        <span class="m43-dlg-icon" id="m43DlgIcon" aria-hidden="true"></span>
+        <h3 id="m43DlgTitle"></h3>
+      </div>
+      <p id="m43DlgDesc" class="m43-dlg-desc"></p>
+      <ul id="m43DlgList" class="m43-dlg-list"></ul>
+      <p id="m43DlgNote" class="m43-dlg-note"></p>
+      <div class="m43-dlg-actions">
+        <button type="button" class="btn" id="m43DlgCancel"></button>
+        <button type="button" class="btn" id="m43DlgOk"></button>
+      </div>
+    </div>
+  </dialog>
 </body>
 </html>

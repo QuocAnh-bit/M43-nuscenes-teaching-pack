@@ -495,6 +495,43 @@ async function cvatBatchGrade(){
 }
 
 
+/* --- Hộp thoại xác nhận / thông báo dùng chung (thay confirm()/alert()) --- */
+const DLG_ICONS = {
+  danger: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg>',
+  warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>'
+};
+/* m43Confirm({title, message, items, note, confirmText, cancelText, tone}) -> Promise<boolean>
+   tone: 'danger' (xóa, không hoàn tác) | 'warn' | 'info'. Với danger/warn, focus mặc định ở nút Hủy. */
+function m43Confirm(o){ return m43Dialog(Object.assign({cancelText: 'Hủy', tone: 'info', confirmText: 'Đồng ý'}, o)); }
+function m43Alert(o){ return m43Dialog(Object.assign({cancelText: '', tone: 'info', confirmText: 'Đã hiểu'}, o)).then(() => undefined); }
+function m43Dialog(o){
+  return new Promise(resolve => {
+    const dlg = document.getElementById('m43Dialog');
+    if(!dlg || typeof dlg.showModal !== 'function'){ resolve(o.cancelText ? window.confirm([o.title, o.message].filter(Boolean).join('\n')) : (window.alert(o.title + ' ' + (o.message || '')), true)); return; }
+    const tone = o.tone || 'info';
+    dlg.dataset.tone = tone;
+    document.getElementById('m43DlgIcon').innerHTML = DLG_ICONS[tone] || DLG_ICONS.info;
+    document.getElementById('m43DlgTitle').textContent = o.title || '';
+    document.getElementById('m43DlgDesc').textContent = o.message || '';
+    document.getElementById('m43DlgNote').textContent = o.note || '';
+    const list = document.getElementById('m43DlgList');
+    list.innerHTML = (o.items || []).map(x => `<li>${esc(x)}</li>`).join('');
+    const ok = document.getElementById('m43DlgOk'), cancel = document.getElementById('m43DlgCancel');
+    ok.textContent = o.confirmText || 'Đồng ý';
+    ok.className = 'btn ' + (tone === 'danger' ? 'danger' : (tone === 'warn' ? 'amber' : 'primary'));
+    cancel.textContent = o.cancelText || '';
+    cancel.style.display = o.cancelText ? '' : 'none';
+    ok.onclick = () => dlg.close('ok');
+    cancel.onclick = () => dlg.close('cancel');
+    dlg.onclick = e => { if(e.target === dlg && o.cancelText) dlg.close('cancel'); };   // bấm ra ngoài = hủy
+    dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), {once: true});
+    dlg.returnValue = '';
+    dlg.showModal();
+    (o.cancelText && tone !== 'info' ? cancel : ok).focus();   // thao tác nguy hiểm: mặc định focus vào Hủy
+  });
+}
+
 /* --- CVAT: giao bài theo tổ chức, thu hồi / chốt, kéo về chấm cả lớp; trạng thái lưu ở server --- */
 let CVAT_MEMBERS = [], CVAT_ASSIGN = [], CVAT_EXTRA = [];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -663,8 +700,11 @@ async function cvatFinish(action){
   const log = document.getElementById('cvatLog');
   const ids = selectedAssignIds();
   if(!ids.length){ asgNote('Hãy tích chọn ít nhất 1 bài trong bảng bên dưới trước khi ' + (action === 'close' ? 'chốt bài.' : 'thu hồi quyền.'), 'err'); return; }
-  const what = action === 'close' ? 'CHỐT' : 'THU HỒI QUYỀN (học viên sẽ không còn thấy bài)';
-  if(!confirm(`${what} ${ids.length} bài đã chọn?`)) return;
+  const n = ids.length;
+  const ok = await m43Confirm(action === 'close'
+    ? {title: `Chốt ${n} bài?`, message: 'Mọi job của các bài đã chọn sẽ chuyển sang trạng thái Completed / Acceptance trên CVAT.', confirmText: 'Chốt bài', tone: 'warn'}
+    : {title: `Thu hồi quyền ${n} bài?`, message: 'Học viên sẽ không còn thấy bài trên CVAT. Giảng viên vẫn chấm được bình thường.', confirmText: 'Thu hồi quyền', tone: 'warn'});
+  if(!ok) return;
   try {
     const d = await cvatPost('/api/cvat/finish_assignments', {action, assignment_ids: ids});
     if(d.ok){
@@ -682,12 +722,19 @@ async function cvatDeleteAssigned(){
   if(!ids.length){ asgNote('Hãy tích chọn ít nhất 1 bài cần xóa trong bảng bên dưới.', 'err'); return; }
   const picked = CVAT_ASSIGN.filter(a => ids.includes(a.id));
   const ungraded = picked.filter(a => !a.last_grade);
-  const NL = String.fromCharCode(10);
-  if(!confirm(`XÓA ${picked.length} task trên CVAT?` + NL + NL + picked.map(a => `• ${a.username} (task #${a.task_id})`).join(NL) +
-              NL + NL + 'Bài làm của học viên trên CVAT sẽ mất vĩnh viễn, không khôi phục được. Điểm, báo cáo và Visual Diff đã chấm vẫn được giữ trong tool.')) return;
+  if(!await m43Confirm({
+    title: `Xóa ${picked.length} task trên CVAT?`,
+    message: 'Bài làm của học viên trên CVAT sẽ mất vĩnh viễn, không khôi phục được. Điểm, báo cáo và Visual Diff đã chấm vẫn được giữ trong tool.',
+    items: picked.map(a => `${a.username} (task #${a.task_id})`),
+    confirmText: 'Xóa task', tone: 'danger'})) return;
   let force = false;
   if(ungraded.length){
-    if(!confirm(`CẢNH BÁO: ${ungraded.length} bài CHƯA CHẤM (${ungraded.map(a => a.username).join(', ')}).` + NL + 'Xóa sẽ mất bài làm mà chưa có điểm. Vẫn xóa?')) return;
+    if(!await m43Confirm({
+      title: `${ungraded.length} bài chưa chấm`,
+      message: 'Xóa lúc này sẽ mất bài làm mà chưa có điểm nào được lưu.',
+      items: ungraded.map(a => a.username),
+      note: 'Hành động này không thể hoàn tác.',
+      confirmText: 'Vẫn xóa', tone: 'danger'})) return;
     force = true;
   }
   asgNote('Đang xóa task trên CVAT...');
@@ -703,8 +750,10 @@ async function cvatDeleteAssigned(){
 }
 async function cvatDeleteAnswer(tid, name){
   const log = document.getElementById('cvatLog');
-  const NL = String.fromCharCode(10);
-  if(!confirm(`Xóa task đáp án "${name}" (#${tid}) trên CVAT?` + NL + 'Có thể tạo lại bất cứ lúc nào bằng nút "Tạo Task Đáp Án".')) return;
+  if(!await m43Confirm({
+    title: 'Xóa task đáp án?',
+    message: `Task "${name}" (#${tid}) sẽ bị xóa khỏi CVAT. Có thể tạo lại bất cứ lúc nào bằng nút "Tạo Task Đáp Án".`,
+    confirmText: 'Xóa task', tone: 'danger'})) return;
   try {
     const d = await cvatPost('/api/cvat/delete_tasks', {answer_task_ids: [tid]});
     if(d.ok){
@@ -1105,7 +1154,7 @@ async function runConsensusQa(){
 async function openVisualDiff(diffId, jumpFrameId){
   const res = await fetch(`/api/diff?id=${encodeURIComponent(diffId)}`);
   const d = await res.json();
-  if(!d.ok){ alert(d.error || 'Không tải được Visual Diff'); return; }
+  if(!d.ok){ await m43Alert({title: 'Không tải được Visual Diff', message: d.error || 'Dữ liệu Visual Diff không còn trên máy chủ. Hãy chấm lại bài để tạo lại.', tone: 'warn'}); return; }
   ACTIVE_DIFF = d; vFocus = null; ISSUE_FILTER = 'all'; _issueKey = '';
   if(d.pack_id && d.pack_id !== ACTIVE_PACK_ID){
     ACTIVE_PACK_ID = d.pack_id;
