@@ -5,7 +5,11 @@ services:
       dockerfile: Dockerfile
     container_name: m43-studio
     ports:
-      - "8765:8765"
+      # Chỉ mở cho chính máy này. Studio không có đăng nhập; muốn mở cho máy khác trong mạng tin cậy thì đổi thành
+      # "8765:8765" và khai báo tên host truy cập qua biến môi trường M43_ALLOWED_HOSTS (vd: m43.lop.local).
+      - "127.0.0.1:8765:8765"
+    environment:
+      - M43_ALLOWED_HOSTS=${M43_ALLOWED_HOSTS:-}
     volumes:
       - ./data:/app/data
       - ./data_pack:/app/data_pack
