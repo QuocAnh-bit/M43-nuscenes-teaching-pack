@@ -646,6 +646,8 @@ function renderAssignments(){
   const box = document.getElementById('cvatAssignTable');
   if(!box) return;
   const list = CVAT_ASSIGN;
+  /* Mục 2 là nơi quản lý (cần CVAT): chưa kết nối thì không hiện bản lưu cũ để khỏi nhầm trạng thái. Điểm đã lưu xem ở Mục 3. */
+  if(!CVAT_ONLINE){ box.innerHTML = `<span class="muted">Kết nối CVAT để xem và quản lý bài đã giao${list.length ? ` (đã lưu ${list.length} bài; điểm xem ở Mục 3. Chấm Bài)` : ''}.</span>`; return; }
   if(!list.length){ box.innerHTML = '<span class="muted">Chưa giao bài nào cho tổ chức / CVAT này.</span>'; return; }
   const keep = new Set(selectedAssignIds());   // giữ nguyên các ô đã tích khi bảng tự cập nhật
   box.innerHTML = `<table>
@@ -673,9 +675,9 @@ function asgNote(msg, kind){
 }
 /* --- Mục 3 > Từ CVAT: một bảng điểm duy nhất cho bài đã giao --- */
 let LAST_RUN = null, GRADE_PRESEL = new Set(), CVAT_ONLINE = false, CVAT_ONLINE_URL = '';
-const NEEDS_CVAT = ['btnAsgRefresh', 'btnAsgClose', 'btnAsgDelete', 'btnAsgRevoke', 'btnAsgGrade', 'btnCvatBatch',
+const NEEDS_CVAT = ['asgAuto', 'btnAsgRefresh', 'btnAsgClose', 'btnAsgDelete', 'btnAsgRevoke', 'btnAsgGrade', 'btnCvatBatch',
                     'btnAssignBatch', 'btnCreateTea', 'btnAssignStu', 'btnCreatePair'];
-function setCvatOnline(on, url){ CVAT_ONLINE = !!on; if(url) CVAT_ONLINE_URL = url; updateConnChip(); }
+function setCvatOnline(on, url){ CVAT_ONLINE = !!on; if(url) CVAT_ONLINE_URL = url; renderAssignments(); }
 /* Chip "đã kết nối / chưa kết nối" + làm mờ các nút bắt buộc phải có CVAT (Diff, Báo cáo vẫn dùng được offline) */
 function updateConnChip(){
   const t = CVAT_ASSIGN.map(a => a.refreshed_at || '').sort().pop() || '';
