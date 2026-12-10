@@ -489,9 +489,38 @@ def _norm_base(url: str) -> str:
     return url.strip().rstrip("/").lower()
 
 
+def _owner(client: CVATClient) -> str:
+    """Tài khoản CVAT đã đăng nhập thành công = giảng viên sở hữu 'lớp'. Mỗi giảng viên chỉ thấy bài / điểm của mình."""
+    return str(client.username or "").strip().lower()
+
+
 def _assignments_for(client: CVATClient) -> list[dict[str, Any]]:
     base = _norm_base(client.public_url)
-    return [a for a in STATE.assignments() if a.get("base") == base and a.get("org", "") == client.org]
+    owner = _owner(client)
+    return [a for a in STATE.assignments()
+            if a.get("base") == base and a.get("org", "") == client.org and a.get("owner") == owner]
+
+
+def _history_for(client: CVATClient) -> list[dict[str, Any]]:
+    owner = _owner(client)
+    return [h for h in STATE.history() if h.get("owner") == owner]
+
+
+def _claim_legacy(client: CVATClient) -> int:
+    """Dữ liệu lưu từ bản chưa có 'owner' được gán cho tài khoản đầu tiên kết nối đúng CVAT + tổ chức đó."""
+    base, owner = _norm_base(client.public_url), _owner(client)
+    n = 0
+
+    def claim(items: list[dict[str, Any]]) -> None:
+        nonlocal n
+        for a in items:
+            if not a.get("owner") and a.get("base") == base and a.get("org", "") == client.org:
+                a["owner"] = owner
+                n += 1
+
+    STATE.update_assignments(claim)
+    STATE.claim_history(lambda h: not h.get("owner") and h.get("org", "") == client.org, owner)
+    return n
 
 
 def _friendly_cvat_error(exc: Exception) -> str:
@@ -513,9 +542,12 @@ def _adopt_from_cvat(client: CVATClient, tasks: list[dict[str, Any]]) -> int:
     mà trạng thái cục bộ chưa có (mất file state, đổi máy...). Task đáp án (M43-ANSWER-...) bị bỏ qua."""
     base = _norm_base(client.public_url)
     known = {a["task_id"] for a in STATE.assignments() if a.get("base") == base and a.get("org", "") == client.org}
+    owner = _owner(client)
     found: list[dict[str, Any]] = []
     for t in tasks:
         if t["id"] in known or t["name"].startswith("M43-ANSWER-") or not t.get("assignee_id"):
+            continue
+        if t.get("owner") and str(t["owner"]).lower() != owner:   # task do giảng viên khác tạo: không nhận về lớp này
             continue
         m = _ASSIGN_NAME.match(t["name"])
         if not m or m.group("user").lower() != str(t.get("assignee", "")).lower():
@@ -525,7 +557,7 @@ def _adopt_from_cvat(client: CVATClient, tasks: list[dict[str, Any]]) -> int:
         except RuntimeError:
             jobs = []
         state, stage = _job_summary(jobs)
-        found.append({"id": uuid.uuid4().hex[:8], "base": base, "org": client.org, "pack_id": m.group("pack"),
+        found.append({"id": uuid.uuid4().hex[:8], "base": base, "org": client.org, "owner": owner, "pack_id": m.group("pack"),
                       "scene_id": m.group("scene"), "username": t["assignee"], "user_id": t["assignee_id"],
                       "task_id": t["id"], "task_name": t["name"], "url": t["url"], "job_ids": [j["id"] for j in jobs],
                       "job_state": state, "job_stage": stage, "state": "assigned", "assigned_at": _now(),
@@ -584,7 +616,7 @@ def _cvat_assign_batch(client: CVATClient, body: dict[str, Any], labels: list[di
             up = client.upload_student_zip(tid, stu_zip)
             info = client.assign_task(tid, uid)   # đảm bảo task + job đều gán đúng người, đọc lại để xác nhận
             state, stage = _job_summary(info["jobs"])
-            rec = {"id": uuid.uuid4().hex[:8], "base": base, "org": client.org, "pack_id": pack_id, "scene_id": scene_id,
+            rec = {"id": uuid.uuid4().hex[:8], "base": base, "org": client.org, "owner": _owner(client), "pack_id": pack_id, "scene_id": scene_id,
                    "username": uname, "user_id": uid, "task_id": tid, "task_name": tname, "url": up["url"],
                    "job_ids": [j["id"] for j in info["jobs"]], "job_state": state, "job_stage": stage,
                    "state": "assigned", "assigned_at": _now(), "last_grade": None}
@@ -743,7 +775,7 @@ def _cvat_grade_assignments(client: CVATClient, body: dict[str, Any], pack_id: s
             batch = {"error": str(exc)[:300]}
 
     scored = [r["score"] for r in rows if r.get("ok") and r.get("score") is not None]
-    entry = {"id": run_id, "at": _now(), "pack_id": pack_id, "scene_id": scene_id, "org": client.org,
+    entry = {"id": run_id, "at": _now(), "pack_id": pack_id, "scene_id": scene_id, "org": client.org, "owner": _owner(client),
              "count": len(rows), "graded": len(scored), "avg_score": round(sum(scored) / len(scored), 2) if scored else None,
              "rows": rows, "batch": batch}
     STATE.add_history(entry)
@@ -753,7 +785,8 @@ def _cvat_grade_assignments(client: CVATClient, body: dict[str, Any], pack_id: s
         for it in items:
             r = by.get(it["id"])
             if r:
-                it["last_grade"] = {"score": r["score"], "f1": r["f1"], "at": entry["at"], "run_id": run_id,
+                it["last_grade"] = {"score": r["score"], "f1": r["f1"], "iou3d": r.get("iou3d"),
+                                    "fn": r.get("fn"), "fp": r.get("fp"), "at": entry["at"], "run_id": run_id,
                                     "diff_id": r["diff_id"], "md_url": r["md_url"]}
 
     STATE.update_assignments(apply)
@@ -841,14 +874,8 @@ class M43Handler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "error": "Không tìm thấy dữ liệu Visual Diff."}, 404)
             return
         if parsed.path == "/api/state":
-            hist = STATE.history()
-            self._send_json({"ok": True, "assignments": STATE.assignments(),
-                             "history": [{k: h.get(k) for k in ("id", "at", "pack_id", "scene_id", "org", "count", "avg_score")} for h in hist]})
-            return
-        if parsed.path == "/api/state/run":
-            rid = parse_qs(parsed.query).get("id", [""])[0]
-            run = next((h for h in STATE.history() if h.get("id") == rid), None)
-            self._send_json({"ok": True, "run": run} if run else {"ok": False, "error": "Không thấy lần chấm này."}, 200 if run else 404)
+            # Bài đã giao / điểm gắn với tài khoản CVAT của giảng viên: chỉ trả sau khi kết nối CVAT (/api/cvat/connect).
+            self._send_json({"ok": True, "assignments": [], "history": [], "need_connect": True})
             return
         if parsed.path == "/report":
             # Báo cáo chấm bài (.md) dựng thành trang HTML đọc được; chỉ cho phép file .md trong data_pack
@@ -1012,6 +1039,8 @@ class M43Handler(BaseHTTPRequestHandler):
                 org=str(body.get("org", "")),
             )
             client.login()
+            if not _owner(client):
+                raise RuntimeError("Không xác định được tài khoản CVAT đang đăng nhập (thiếu username).")
 
             if path == "/api/cvat/connect":
                 members: list[dict[str, Any]] = []
@@ -1024,12 +1053,14 @@ class M43Handler(BaseHTTPRequestHandler):
                 tasks = client.list_tasks(100)
                 recovered = 0
                 try:
+                    _claim_legacy(client)
                     recovered = _adopt_from_cvat(client, tasks)
                 except Exception as exc:  # khôi phục lỗi không được làm hỏng việc kết nối
                     warn = (warn + " " if warn else "") + f"Không khôi phục được bài đã giao: {exc}"
                 self._send_json({"ok": True, "base_url": client.public_url, "username": client.username, "org": client.org,
                                  "members": members, "warning": warn, "tasks": tasks, "recovered": recovered,
-                                 "assignments": _assignments_for(client)})
+                                 "assignments": _assignments_for(client),
+                                 "last_run": next(iter(_history_for(client)), None)})
                 return
 
             labels = json.loads(LABELS_JSON.read_text(encoding="utf-8"))

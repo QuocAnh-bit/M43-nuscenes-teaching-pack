@@ -476,7 +476,8 @@ html:has(body.theme-dark) { color-scheme: dark; }
   .m43-dlg-actions .btn { justify-content: center; width: 100%; }
   .m43-dlg-box { padding: 18px 16px 14px; }
   .m43-dialog { max-height: 92dvh; overflow: auto; }
-  #asgNote { font-size: 12px; }
+  #asgNote, #gradeCvatNote { font-size: 12px; }
+  .conn-chip { white-space: normal; }
 }
 
 @media (max-width: 520px) {
