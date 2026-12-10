@@ -396,6 +396,17 @@ function renderCvatTasks(tasks){
     </tr>`; }).join('')}</tbody></table>`;
 }
 
+/* Nút Kết nối <-> Ngắt kết nối. Ngắt: xóa mật khẩu / token khỏi ô nhập và khỏi tab, ẩn dữ liệu lớp (dữ liệu vẫn nằm trên đĩa) */
+function cvatConnToggle(){ CVAT_ONLINE ? cvatDisconnect() : cvatConnect(); }
+function cvatDisconnect(){
+  try { sessionStorage.removeItem('m43_cvat_secret'); } catch(_) {}
+  document.getElementById('cvatPass').value = '';
+  document.getElementById('cvatToken').value = '';
+  CVAT_USER = ''; CVAT_MEMBERS = [];
+  setCvatOnline(false); renderMembers();
+  document.getElementById('cvatConnMsg').innerHTML = 'Đã ngắt kết nối. Mật khẩu / token đã được xóa khỏi tab này. Nhập lại rồi bấm <strong>Kết nối</strong> để tiếp tục.';
+  document.getElementById('cvatLog').textContent = 'Đã ngắt kết nối CVAT.';
+}
 async function cvatConnect(){
   const log = document.getElementById('cvatLog'), msg = document.getElementById('cvatConnMsg'), btn = document.getElementById('btnCvatConn');
   const creds = cvatCreds();
@@ -426,7 +437,7 @@ async function cvatConnect(){
       log.textContent = '✘ ' + d.error;
     }
   } catch(e){ setCvatOnline(false); msg.innerHTML = `<span style="color:var(--red);">✘ ${e}</span>`; log.textContent = '✘ ' + e; }
-  finally { clearInterval(tm); setBtnLoading(btn, false); }
+  finally { clearInterval(tm); setBtnLoading(btn, false); updateConnChip(); }
 }
 
 async function cvatAssignStudent(){
@@ -698,9 +709,14 @@ function updateConnChip(){
       el.title = 'Kết nối ở Mục 2 để xem bài đã giao và điểm của lớp bạn.';
     }
   });
+  const cb = document.getElementById('btnCvatConn');
+  if(cb && !cb.querySelector('.spinner')){   // không đụng vào nút lúc đang quay "Đang kết nối..."
+    cb.textContent = CVAT_ONLINE ? 'Ngắt kết nối' : 'Kết nối';
+    cb.className = CVAT_ONLINE ? 'btn amber' : 'btn primary';
+  }
   NEEDS_CVAT.forEach(id => {
     const b = document.getElementById(id);
-    if(!b || b.dataset.origHtml) return;   // đang quay spinner: để setBtnLoading lo
+    if(!b || b.querySelector('.spinner')) return;   // đang quay spinner: để setBtnLoading lo
     b.disabled = !CVAT_ONLINE;
   });
 }
