@@ -400,6 +400,7 @@ async function cvatConnect(){
   const log = document.getElementById('cvatLog'), msg = document.getElementById('cvatConnMsg'), btn = document.getElementById('btnCvatConn');
   const creds = cvatCreds();
   saveCvatForm();
+  setCvatOnline(false);   // đang đổi / nối lại tài khoản: bỏ dữ liệu lớp cũ khỏi màn hình
   setBtnLoading(btn, true, 'Đang kết nối...');
   let sec = 0;
   msg.innerHTML = `<span style="color:var(--cyan);font-weight:700;"><span class="spinner"></span>Đang kết nối tới ${creds.base_url} (0s)...</span>`;
@@ -415,7 +416,9 @@ async function cvatConnect(){
       renderCvatTasks(d.tasks);
       CVAT_MEMBERS = d.members || [];
       CVAT_ASSIGN = d.assignments || [];
-      setCvatOnline(true, d.base_url);
+      CVAT_USER = d.username || '';
+      CVAT_ONLINE = true; CVAT_ONLINE_URL = d.base_url;
+      if(d.last_run){ LAST_RUN = d.last_run; document.getElementById('cvatGradeOut').innerHTML = renderRunHtml(d.last_run); }
       renderMembers(); renderAssignments();
     } else {
       setCvatOnline(false);
@@ -599,10 +602,6 @@ function restoreCvatForm(){
   return hasSecret;
 }
 function normBase(u){ return String(u || '').trim().replace(/\/+$/, '').toLowerCase(); }
-function filterAssignments(list){
-  const base = normBase(document.getElementById('cvatUrl').value), org = document.getElementById('cvatOrg').value.trim();
-  return (list || []).filter(a => a.base === base && (a.org || '') === org);
-}
 
 function renderMembers(){
   const box = document.getElementById('cvatMembers');
@@ -647,7 +646,7 @@ function renderAssignments(){
   if(!box) return;
   const list = CVAT_ASSIGN;
   /* Mục 2 là nơi quản lý (cần CVAT): chưa kết nối thì không hiện bản lưu cũ để khỏi nhầm trạng thái. Điểm đã lưu xem ở Mục 3. */
-  if(!CVAT_ONLINE){ box.innerHTML = `<span class="muted">Kết nối CVAT để xem và quản lý bài đã giao${list.length ? ` (đã lưu ${list.length} bài; điểm xem ở Mục 3. Chấm Bài)` : ''}.</span>`; return; }
+  if(!CVAT_ONLINE){ box.innerHTML = '<span class="muted">Kết nối CVAT để xem và quản lý bài đã giao của lớp bạn.</span>'; return; }
   if(!list.length){ box.innerHTML = '<span class="muted">Chưa giao bài nào cho tổ chức / CVAT này.</span>'; return; }
   const keep = new Set(selectedAssignIds());   // giữ nguyên các ô đã tích khi bảng tự cập nhật
   box.innerHTML = `<table>
@@ -674,19 +673,29 @@ function asgNote(msg, kind){
   el.textContent = msg || '';
 }
 /* --- Mục 3 > Từ CVAT: một bảng điểm duy nhất cho bài đã giao --- */
-let LAST_RUN = null, GRADE_PRESEL = new Set(), CVAT_ONLINE = false, CVAT_ONLINE_URL = '';
+let LAST_RUN = null, GRADE_PRESEL = new Set(), CVAT_ONLINE = false, CVAT_ONLINE_URL = '', CVAT_USER = '';
 const NEEDS_CVAT = ['asgAuto', 'btnAsgRefresh', 'btnAsgClose', 'btnAsgDelete', 'btnAsgRevoke', 'btnAsgGrade', 'btnCvatBatch',
                     'btnAssignBatch', 'btnCreateTea', 'btnAssignStu', 'btnCreatePair'];
-function setCvatOnline(on, url){ CVAT_ONLINE = !!on; if(url) CVAT_ONLINE_URL = url; renderAssignments(); }
+/* Bài đã giao / điểm thuộc về tài khoản CVAT đang đăng nhập: chưa kết nối thì không hiện gì (mỗi giảng viên một lớp) */
+function setCvatOnline(on, url){
+  CVAT_ONLINE = !!on; if(url) CVAT_ONLINE_URL = url;
+  if(!CVAT_ONLINE){
+    CVAT_ASSIGN = []; LAST_RUN = null; GRADE_PRESEL = new Set();
+    const out = document.getElementById('cvatGradeOut'); if(out) out.innerHTML = '';
+    const tt = document.getElementById('cvatTaskTable'); if(tt) tt.innerHTML = 'Kết nối CVAT để tải danh sách Task.';
+    const bb = document.getElementById('btnCvatBatch'); if(bb) bb.style.display = 'none';
+    gradeNote('');
+  }
+  renderAssignments();
+}
 /* Chip "đã kết nối / chưa kết nối" + làm mờ các nút bắt buộc phải có CVAT (Diff, Báo cáo vẫn dùng được offline) */
 function updateConnChip(){
-  const t = CVAT_ASSIGN.map(a => a.refreshed_at || '').sort().pop() || '';
   document.querySelectorAll('.conn-chip').forEach(el => {
-    if(CVAT_ONLINE){ el.className = 'conn-chip pill'; el.textContent = '● Đã kết nối'; el.title = CVAT_ONLINE_URL; }
+    if(CVAT_ONLINE){ el.className = 'conn-chip pill'; el.textContent = '● Đã kết nối' + (CVAT_USER ? ' · ' + CVAT_USER : ''); el.title = CVAT_ONLINE_URL; }
     else {
       el.className = 'conn-chip pill amber';
-      el.textContent = '○ Chưa kết nối CVAT · đang hiện dữ liệu đã lưu' + (t ? ` (trạng thái lúc ${t.slice(0, 16)})` : '');
-      el.title = 'Kết nối ở Mục 2 để làm mới trạng thái, giao bài và kéo bài về chấm.';
+      el.textContent = '○ Chưa kết nối CVAT';
+      el.title = 'Kết nối ở Mục 2 để xem bài đã giao và điểm của lớp bạn.';
     }
   });
   NEEDS_CVAT.forEach(id => {
@@ -716,6 +725,7 @@ function gradeMetrics(a){
 function renderGradeTable(){
   const box = document.getElementById('cvatGradeTable');
   if(!box) return;
+  if(!CVAT_ONLINE){ box.innerHTML = '<span class="muted">Kết nối CVAT ở Mục 2 để xem bài đã giao và điểm của lớp bạn (mỗi giảng viên chỉ thấy lớp của tài khoản mình).</span>'; return; }
   const scene = document.getElementById('gradeScene').value;
   const list = CVAT_ASSIGN.filter(a => a.scene_id === scene);
   if(!list.length){
@@ -925,18 +935,7 @@ function renderRunHtml(run){
 /* --- Khôi phục trạng thái sau F5 --- */
 async function restoreStudioState(){
   const hasSecret = restoreCvatForm();
-  try {
-    const d = await (await fetch('/api/state')).json();
-    if(d.ok){
-      CVAT_ASSIGN = filterAssignments(d.assignments);
-      renderAssignments(); renderMembers();
-      const last = (d.history || [])[0];
-      if(last){
-        const rd = await (await fetch('/api/state/run?id=' + encodeURIComponent(last.id))).json();
-        if(rd.ok){ LAST_RUN = rd.run; document.getElementById('cvatGradeOut').innerHTML = renderRunHtml(rd.run); renderGradeTable(); }
-      }
-    }
-  } catch(_) {}
+  renderAssignments(); renderMembers();   // chưa kết nối: chỉ hiện lời nhắc kết nối
   if(hasSecret) cvatConnect();   // nối lại CVAT ngầm bằng thông tin còn trong tab
 }
 function restoreUiState(){

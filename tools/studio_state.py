@@ -4,6 +4,7 @@ Không cần cơ sở dữ liệu: dữ liệu nhỏ, một giảng viên dùng 
 `data_pack/studio_state/` (đã nằm trong .gitignore qua `data_pack/**/*.json`). KHÔNG lưu mật khẩu / API token.
 
   assignments.json   bài đã giao: học viên ↔ task CVAT ↔ bộ đề / scene, trạng thái, điểm gần nhất
+                     (mỗi bản ghi có `owner` = tài khoản CVAT của giảng viên; mỗi giảng viên chỉ thấy lớp của mình)
   history.json       các lần chấm cả lớp (bảng điểm, đường dẫn báo cáo)
   diffs/<id>.json    dữ liệu Visual Diff của từng bài đã chấm (để mở lại sau F5 / restart)
 """
@@ -74,6 +75,16 @@ class StudioState:
             items = [h for h in self.history() if h.get("id") != entry.get("id")]
             items.insert(0, entry)
             self._write(self.root / "history.json", items[:MAX_HISTORY])
+
+    def claim_history(self, pred, owner: str) -> None:
+        """Gán 'owner' cho các lần chấm cũ (lưu từ bản chưa có owner) thỏa pred."""
+        with _LOCK:
+            items = self.history()
+            hit = [h for h in items if pred(h)]
+            if hit:
+                for h in hit:
+                    h["owner"] = owner
+                self._write(self.root / "history.json", items)
 
     # ---- Visual Diff ----
     def save_diff(self, diff_id: str, payload: dict[str, Any]) -> None:
