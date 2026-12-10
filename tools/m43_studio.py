@@ -753,7 +753,8 @@ def _cvat_grade_assignments(client: CVATClient, body: dict[str, Any], pack_id: s
         for it in items:
             r = by.get(it["id"])
             if r:
-                it["last_grade"] = {"score": r["score"], "f1": r["f1"], "at": entry["at"], "run_id": run_id,
+                it["last_grade"] = {"score": r["score"], "f1": r["f1"], "iou3d": r.get("iou3d"),
+                                    "fn": r.get("fn"), "fp": r.get("fp"), "at": entry["at"], "run_id": run_id,
                                     "diff_id": r["diff_id"], "md_url": r["md_url"]}
 
     STATE.update_assignments(apply)

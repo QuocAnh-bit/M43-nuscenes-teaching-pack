@@ -299,8 +299,8 @@
       <!-- SECTION 2: CVAT — giao bài theo tổ chức, thu hồi / chốt, kéo về chấm cả lớp -->
       <section id="t-cvat" class="pane">
         <div class="page-head">
-          <h2>Giao Bài &amp; Chấm Bài Qua CVAT</h2>
-          <p>Kết nối CVAT (Local hoặc Online) → giao bài cho học viên trong tổ chức → học viên làm trên CVAT → kéo bài về chấm cả lớp. Dữ liệu được lưu trên máy: F5 hay khởi động lại không mất.</p>
+          <h2>Giao Bài &amp; Quản Lý Bài Qua CVAT</h2>
+          <p>Kết nối CVAT (Local hoặc Online) → giao bài cho học viên trong tổ chức → theo dõi, chốt, thu hồi, xóa. Việc <strong>chấm điểm</strong> nằm ở mục <strong>3. Chấm Bài</strong>. Dữ liệu được lưu trên máy: F5 hay khởi động lại không mất.</p>
         </div>
 
         <div class="grid2">
@@ -328,7 +328,7 @@
 
             <h3>2. Giao bài cho lớp</h3>
             <div class="row">
-              <select id="cvatScene" style="min-width:155px;" onchange="renderMembers()"></select>
+              <select id="cvatScene" style="min-width:155px;" onchange="onCvatSceneChange()"></select>
               <span class="muted" style="font-size:12px;">Bộ đề đang chọn ở thanh trên</span>
             </div>
             <label class="muted" style="display:flex;gap:6px;align-items:center;font-size:12px;margin-bottom:6px;"><input type="checkbox" id="cvatShowAll" onchange="renderMembers()" /> Hiện cả giảng viên / quản trị viên (mặc định chỉ hiện học viên)</label>
@@ -341,6 +341,10 @@
               <button class="btn primary" id="btnAssignBatch" onclick="cvatAssignBatch()">Giao bài cho học viên đã chọn</button>
               <button class="btn green" id="btnCreateTea" onclick="cvatCreateTeacher()">Tạo Task Đáp Án (Teacher)</button>
             </div>
+            <div class="row">
+              <input type="text" id="cvatStudentName" placeholder="Tên (giao nhanh 1 task không gán tài khoản)" style="flex:1; min-width:180px;" />
+              <button class="btn sm" id="btnAssignStu" onclick="cvatAssignStudent()">Giao nhanh</button>
+            </div>
             <details class="log-box" open>
               <summary>Trạng thái thao tác CVAT</summary>
               <pre class="term" id="cvatLog">Sẵn sàng kết nối CVAT...</pre>
@@ -348,27 +352,17 @@
           </div>
 
           <div class="card">
-            <h3>3. Bài đã giao</h3>
+            <h3>3. Bài đã giao <span class="conn-chip pill" style="vertical-align:middle;"></span></h3>
             <div class="row">
               <button class="btn sm" id="btnAsgRefresh" onclick="cvatRefreshAssign()">Làm mới trạng thái</button>
-              <button class="btn green sm" id="btnAsgGrade" onclick="cvatGradeAssigned()">Kéo về &amp; chấm</button>
+              <button class="btn primary sm" id="btnAsgGo" onclick="goGradeFromAssign()" title="Mở mục Chấm Bài với các bài đã tích">Chấm các bài đã chọn →</button>
               <button class="btn sm" id="btnAsgClose" onclick="cvatFinish('close')" title="Đặt mọi job của bài đã chọn sang Completed / Acceptance">Chốt bài</button>
               <button class="btn sm" id="btnAsgDelete" onclick="cvatDeleteAssigned()" title="Xóa task của bài đã chấm trên CVAT để giải phóng giới hạn gói. Điểm và Visual Diff vẫn được giữ.">Xóa task</button>
               <button class="btn sm" id="btnAsgRevoke" onclick="cvatFinish('revoke')" title="Bỏ gán học viên: học viên không còn thấy bài, giảng viên vẫn chấm được">Thu hồi quyền</button>
             </div>
             <label class="muted" style="display:flex;gap:6px;align-items:center;font-size:12px;margin-bottom:4px;"><input type="checkbox" id="asgAuto" onchange="onAsgAutoChange()" checked /> Tự động cập nhật trạng thái mỗi 30 giây (khi đang mở tab này)</label>
             <div id="asgNote" class="muted" style="min-height:20px; margin-bottom:6px; font-weight:600;"></div>
-            <div id="cvatAssignTable" class="muted" style="max-height:300px; overflow:auto;">Chưa giao bài nào.</div>
-            <div id="cvatGradeOut" style="margin-top:14px;"></div>
-            <details class="log-box" style="margin-top:12px;">
-              <summary>Tất cả Task trên CVAT (chấm thủ công theo ID)</summary>
-              <div class="row" style="margin:8px 0;">
-                <input type="text" id="cvatStudentName" placeholder="Tên (giao nhanh 1 task không gán tài khoản)" style="flex:1; min-width:180px;" />
-                <button class="btn sm" id="btnAssignStu" onclick="cvatAssignStudent()">Giao nhanh</button>
-                <button class="btn green sm" id="btnCvatBatch" onclick="cvatBatchGrade()" style="display:none;">Chấm hàng loạt Task đã tích</button>
-              </div>
-              <div id="cvatTaskTable" class="muted" style="max-height:240px; overflow:auto;">Kết nối CVAT để tải danh sách Task.</div>
-            </details>
+            <div id="cvatAssignTable" class="muted" style="max-height:340px; overflow:auto;">Chưa giao bài nào.</div>
             <div class="row ext-only" style="padding-top:10px;">
               <input type="text" id="qaNameA" value="NguoiA" style="width:110px;" />
               <input type="text" id="qaNameB" value="NguoiB" style="width:110px;" />
@@ -382,16 +376,40 @@
       <section id="t-grade" class="pane">
         <div class="page-head">
           <h2>Chấm Bài Tự Động (T32), Xếp Hạng Lớp &amp; Chống Chép Bài</h2>
-          <p>Chấm bài <code>Datumaro 3D 1.0</code> theo bảng Rubric (3D IoU, Yaw, Class, Đáy, Tracking IDSW, phủ FP/FN), mở <strong>Visual Diff 6-Cam</strong> soi từng hộp lỗi và chấm đồng loạt cả lớp xuất Excel (<code>.csv</code>).</p>
+          <p>Mọi cách chấm nằm ở đây. Chấm bài <code>Datumaro 3D 1.0</code> theo bảng Rubric (3D IoU, Yaw, Class, Đáy, Tracking IDSW, phủ FP/FN), mở <strong>Visual Diff 6-Cam</strong> soi từng hộp lỗi, xếp hạng lớp, quét chép bài và xuất Excel (<code>.csv</code>).</p>
         </div>
 
         <div class="subtabs teacher-only">
-          <button class="subtab active" id="stSingle" onclick="switchGradeSub('single')">Chấm 1 Bài Chi Tiết</button>
-          <button class="subtab" id="stBatch" onclick="switchGradeSub('batch')">Chấm Cả Lớp + Chống Chép Bài + Xuất Excel</button>
+          <button class="subtab active" id="stCvat" onclick="switchGradeSub('cvat')" title="Bài giao qua Studio, hoặc task có sẵn trên CVAT">Từ CVAT</button>
+          <button class="subtab" id="stSingle" onclick="switchGradeSub('single')" title="Học viên nộp 1 file export .zip">1 file .zip</button>
+          <button class="subtab" id="stBatch" onclick="switchGradeSub('batch')" title="Nhiều file .zip: xếp hạng, chống chép bài, xuất Excel">Nhiều file .zip + Chống chép + Excel</button>
+        </div>
+
+        <!-- Từ CVAT: bài giao qua Studio + task thủ công -->
+        <div id="gradeCvatPane" class="teacher-only">
+          <div class="card">
+            <h3>Chấm bài lấy từ CVAT <span class="conn-chip pill" style="vertical-align:middle;"></span></h3>
+            <div class="row">
+              <label class="muted">Scene: <select id="gradeScene" onchange="onGradeSceneChange()"></select></label>
+              <button class="btn green" id="btnAsgGrade" onclick="cvatGradeAssigned()" title="Kéo bài từ CVAT, chấm điểm và dựng Visual Diff">Kéo về &amp; chấm</button>
+              <button class="btn sm" onclick="openTab('t-cvat')">Sang Mục 2 (giao bài / kết nối)</button>
+            </div>
+            <p class="muted" style="margin:6px 0;">Tích chọn học viên cần chấm; không tích gì thì chấm tất cả bài của scene đang chọn. Điểm, báo cáo và Visual Diff đã chấm luôn xem được, kể cả khi chưa kết nối CVAT.</p>
+            <div id="gradeCvatNote" class="muted" style="min-height:20px; margin-bottom:6px; font-weight:600;"></div>
+            <div id="cvatGradeTable" class="muted" style="max-height:360px; overflow:auto;">Chưa giao bài nào.</div>
+            <div id="cvatGradeOut" style="margin-top:14px;"></div>
+            <details class="log-box" style="margin-top:12px;">
+              <summary>Task khác trên CVAT (chưa giao qua Studio, chấm theo ID)</summary>
+              <div class="row" style="margin:8px 0;">
+                <button class="btn green sm" id="btnCvatBatch" onclick="cvatBatchGrade()" style="display:none;">Chấm hàng loạt Task đã tích</button>
+              </div>
+              <div id="cvatTaskTable" class="muted" style="max-height:240px; overflow:auto;">Kết nối CVAT để tải danh sách Task.</div>
+            </details>
+          </div>
         </div>
 
         <!-- Single Grade -->
-        <div id="gradeSinglePane" class="grid2">
+        <div id="gradeSinglePane" class="grid2" style="display:none;">
           <div class="card">
             <h3>Nạp Bài Làm (Datumaro 3D 1.0 · .zip / .json)</h3>
             <div class="row">

@@ -150,10 +150,14 @@ function openTab(tabId){
 document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => openTab(b.dataset.tab)));
 
 function switchGradeSub(mode){
-  document.getElementById('stSingle').classList.toggle('active', mode === 'single');
-  document.getElementById('stBatch').classList.toggle('active', mode === 'batch');
-  document.getElementById('gradeSinglePane').style.display = mode === 'single' ? 'grid' : 'none';
-  document.getElementById('gradeBatchPane').style.display = mode === 'batch' ? 'block' : 'none';
+  if(CURRENT_ROLE === 'student') mode = 'single';   // học viên chỉ có chấm 1 file
+  const panes = {cvat: ['stCvat', 'gradeCvatPane', 'block'], single: ['stSingle', 'gradeSinglePane', 'grid'], batch: ['stBatch', 'gradeBatchPane', 'block']};
+  Object.keys(panes).forEach(k => {
+    const [btn, pane, disp] = panes[k];
+    document.getElementById(btn).classList.toggle('active', k === mode);
+    document.getElementById(pane).style.display = k === mode ? disp : 'none';
+  });
+  if(mode === 'cvat') renderGradeTable();
 }
 
 /* --- STATUS, ADAPTERS & PACKS --- */
@@ -222,6 +226,7 @@ function renderActivePackDetails(){
   const sceneIds = (p.teacher_zips.length ? p.teacher_zips.map(z => z.replace(/_teacher\.zip$/, '')) : p.student_zips.map(z => z.replace(/_student\.zip$/, '')));
   const optHtml = sceneIds.map(s => `<option value="${s}">${s}</option>`).join('');
   document.getElementById('cvatScene').innerHTML = optHtml;
+  document.getElementById('gradeScene').innerHTML = optHtml;
   document.getElementById('vScene').innerHTML = optHtml;
   document.getElementById('consScene').innerHTML = `<option value="">(Không chọn — chỉ QA hộp 3D)</option>` + optHtml;
 
@@ -410,12 +415,14 @@ async function cvatConnect(){
       renderCvatTasks(d.tasks);
       CVAT_MEMBERS = d.members || [];
       CVAT_ASSIGN = d.assignments || [];
+      setCvatOnline(true, d.base_url);
       renderMembers(); renderAssignments();
     } else {
+      setCvatOnline(false);
       msg.innerHTML = `<span style="color:var(--red);">✘ ${d.error}</span>`;
       log.textContent = '✘ ' + d.error;
     }
-  } catch(e){ msg.innerHTML = `<span style="color:var(--red);">✘ ${e}</span>`; log.textContent = '✘ ' + e; }
+  } catch(e){ setCvatOnline(false); msg.innerHTML = `<span style="color:var(--red);">✘ ${e}</span>`; log.textContent = '✘ ' + e; }
   finally { clearInterval(tm); setBtnLoading(btn, false); }
 }
 
@@ -635,6 +642,7 @@ function asgStatus(a){
   return `<span class="pill ${col}">${txt}</span>${a.refresh_error ? ' <span class="muted" title="' + esc(a.refresh_error) + '">⚠</span>' : ''}`;
 }
 function renderAssignments(){
+  renderGradeTable(); updateConnChip();
   const box = document.getElementById('cvatAssignTable');
   if(!box) return;
   const list = CVAT_ASSIGN;
@@ -645,7 +653,7 @@ function renderAssignments(){
     <th>Học viên</th><th>Task</th><th>Trạng thái</th><th>Điểm</th></tr></thead>
     <tbody>${list.map(a => {
       const g = a.last_grade;
-      const grade = g ? `<span class="asg-grade"><strong>${Number(g.score).toFixed(1)}</strong><button class="btn sm" onclick="openVisualDiff('${esc(g.diff_id)}')">Diff</button><a class="btn sm" href="${esc(reportHref(g.md_url))}" target="_blank">Báo cáo</a></span>` : '<span class="muted">—</span>';
+      const grade = g ? `<strong title="Xem chi tiết ở mục 3. Chấm Bài">${Number(g.score).toFixed(1)}</strong>` : '<span class="muted">—</span>';
       return `<tr><td><input type="checkbox" class="cvat-a-chk" value="${esc(a.id)}" ${keep.has(a.id) ? 'checked' : ''} /></td>
         <td><strong class="asg-user" title="${esc(a.username)}">${esc(a.username)}</strong></td>
         <td class="nowrap" title="Bộ đề: ${esc(a.pack_id)}"><a href="${esc(a.url)}" target="_blank">#${a.task_id}</a><div class="muted" style="font-size:11px;">${esc(a.scene_id)}</div></td>
@@ -662,6 +670,84 @@ function asgNote(msg, kind){
   if(!el) return;
   el.style.color = kind === 'err' ? 'var(--color-destructive)' : (kind === 'ok' ? 'var(--green)' : 'var(--muted)');
   el.textContent = msg || '';
+}
+/* --- Mục 3 > Từ CVAT: một bảng điểm duy nhất cho bài đã giao --- */
+let LAST_RUN = null, GRADE_PRESEL = new Set(), CVAT_ONLINE = false, CVAT_ONLINE_URL = '';
+const NEEDS_CVAT = ['btnAsgRefresh', 'btnAsgClose', 'btnAsgDelete', 'btnAsgRevoke', 'btnAsgGrade', 'btnCvatBatch',
+                    'btnAssignBatch', 'btnCreateTea', 'btnAssignStu', 'btnCreatePair'];
+function setCvatOnline(on, url){ CVAT_ONLINE = !!on; if(url) CVAT_ONLINE_URL = url; updateConnChip(); }
+/* Chip "đã kết nối / chưa kết nối" + làm mờ các nút bắt buộc phải có CVAT (Diff, Báo cáo vẫn dùng được offline) */
+function updateConnChip(){
+  const t = CVAT_ASSIGN.map(a => a.refreshed_at || '').sort().pop() || '';
+  document.querySelectorAll('.conn-chip').forEach(el => {
+    if(CVAT_ONLINE){ el.className = 'conn-chip pill'; el.textContent = '● Đã kết nối'; el.title = CVAT_ONLINE_URL; }
+    else {
+      el.className = 'conn-chip pill amber';
+      el.textContent = '○ Chưa kết nối CVAT · đang hiện dữ liệu đã lưu' + (t ? ` (trạng thái lúc ${t.slice(0, 16)})` : '');
+      el.title = 'Kết nối ở Mục 2 để làm mới trạng thái, giao bài và kéo bài về chấm.';
+    }
+  });
+  NEEDS_CVAT.forEach(id => {
+    const b = document.getElementById(id);
+    if(!b || b.dataset.origHtml) return;   // đang quay spinner: để setBtnLoading lo
+    b.disabled = !CVAT_ONLINE;
+  });
+}
+function gradeNote(msg, kind){
+  const el = document.getElementById('gradeCvatNote');
+  if(!el) return;
+  el.style.color = kind === 'err' ? 'var(--color-destructive)' : (kind === 'ok' ? 'var(--green)' : 'var(--muted)');
+  el.textContent = msg || '';
+}
+function selectedGradeIds(){ return Array.from(document.querySelectorAll('.cvat-g-chk:checked')).map(c => c.value); }
+function onCvatSceneChange(){ const g = document.getElementById('gradeScene'); if(g) g.value = document.getElementById('cvatScene').value; renderMembers(); renderGradeTable(); }
+function onGradeSceneChange(){ document.getElementById('cvatScene').value = document.getElementById('gradeScene').value; GRADE_PRESEL = new Set(); renderMembers(); renderGradeTable(); }
+function gradeMetrics(a){
+  const g = a.last_grade;
+  let iou = g.iou3d, fn = g.fn, fp = g.fp;
+  if(iou === undefined && LAST_RUN && LAST_RUN.id === g.run_id){   // bản lưu cũ chưa có chỉ số: lấy từ lần chấm gần nhất
+    const r = (LAST_RUN.rows || []).find(x => x.ok && x.assignment_id === a.id);
+    if(r){ iou = r.iou3d; fn = r.fn; fp = r.fp; }
+  }
+  return {iou: iou ?? null, fn: fn ?? null, fp: fp ?? null};
+}
+function renderGradeTable(){
+  const box = document.getElementById('cvatGradeTable');
+  if(!box) return;
+  const scene = document.getElementById('gradeScene').value;
+  const list = CVAT_ASSIGN.filter(a => a.scene_id === scene);
+  if(!list.length){
+    box.innerHTML = `<span class="muted">${CVAT_ASSIGN.length ? `Chưa có bài nào của scene ${esc(scene)}.` : 'Chưa giao bài nào cho tổ chức / CVAT này.'} Giao bài ở Mục 2.</span>`;
+    return;
+  }
+  const keep = new Set(selectedGradeIds()); GRADE_PRESEL.forEach(i => keep.add(i)); GRADE_PRESEL = new Set();
+  box.innerHTML = `<table>
+    <thead><tr><th><input type="checkbox" onchange="document.querySelectorAll('.cvat-g-chk').forEach(c=>c.checked=this.checked)" /></th>
+    <th>Học viên</th><th>Task</th><th>Trạng thái</th><th>Điểm</th><th>F1</th><th>3D IoU</th><th>Sót / Thừa</th><th></th></tr></thead>
+    <tbody>${list.map(a => {
+      const g = a.last_grade, m = g ? gradeMetrics(a) : null;
+      const cells = g
+        ? `<td style="font-weight:800;">${Number(g.score).toFixed(1)}</td><td>${pct(g.f1)}</td><td>${m.iou ?? '—'}</td><td>${m.fn ?? '—'} / ${m.fp ?? '—'}</td>
+           <td class="nowrap"><button class="btn sm primary" onclick="openVisualDiff('${esc(g.diff_id)}')">Soi lỗi</button> <a class="btn sm" href="${esc(reportHref(g.md_url))}" target="_blank">Báo cáo</a></td>`
+        : '<td colspan="5"><span class="muted">Chưa chấm</span></td>';
+      return `<tr><td><input type="checkbox" class="cvat-g-chk" value="${esc(a.id)}" ${keep.has(a.id) ? 'checked' : ''} /></td>
+        <td><strong class="asg-user" title="${esc(a.username)}">${esc(a.username)}</strong></td>
+        <td class="nowrap"><a href="${esc(a.url)}" target="_blank">#${a.task_id}</a></td>
+        <td>${asgStatus(a)}</td>${cells}</tr>`;
+    }).join('')}</tbody></table>`;
+}
+/* Mục 2 -> Mục 3: chuyển các bài đã tích sang tab "Từ CVAT" */
+function goGradeFromAssign(){
+  const ids = selectedAssignIds();
+  if(ids.length){
+    const picked = CVAT_ASSIGN.filter(a => ids.includes(a.id));
+    const scene = picked[0].scene_id, same = picked.filter(a => a.scene_id === scene);
+    document.getElementById('cvatScene').value = scene; document.getElementById('gradeScene').value = scene; renderMembers();
+    GRADE_PRESEL = new Set(same.map(a => a.id));
+    openTab('t-grade'); switchGradeSub('cvat');
+    if(same.length < picked.length) gradeNote(`Các bài thuộc nhiều scene: chỉ chọn ${same.length} bài của ${scene}. Chấm scene khác riêng.`, 'err');
+    else gradeNote(`Đã chọn ${same.length} bài từ Mục 2. Bấm Kéo về & chấm.`);
+  } else { openTab('t-grade'); switchGradeSub('cvat'); gradeNote(''); }
 }
 function selectedAssignIds(){ return Array.from(document.querySelectorAll('.cvat-a-chk:checked')).map(c => c.value); }
 
@@ -709,7 +795,7 @@ async function cvatRefreshAssign(silent){
     const d = await cvatPost('/api/cvat/refresh_assignments', {});
     ASG_LAST = Date.now();
     if(d.ok){
-      CVAT_ASSIGN = d.assignments || []; renderAssignments(); renderMembers();
+      CVAT_ASSIGN = d.assignments || []; setCvatOnline(true); renderAssignments(); renderMembers();
       const changed = CVAT_ASSIGN.filter(a => a.id in before && before[a.id] !== a.job_state);
       const t = new Date().toLocaleTimeString();
       if(changed.length) asgNote(`${t} · ` + changed.map(a => `${a.username}: ${ASG_LABEL[before[a.id]] || 'chưa rõ'} → ${ASG_LABEL[a.job_state] || a.job_state || 'chưa rõ'}`).join(' · '), 'ok');
@@ -738,22 +824,23 @@ try { if(localStorage.getItem('m43_asg_auto') === '0') document.getElementById('
 
 async function cvatGradeAssigned(){
   const out = document.getElementById('cvatGradeOut'), log = document.getElementById('cvatLog'), btn = document.getElementById('btnAsgGrade');
-  const ids = selectedAssignIds();
-  const scene = document.getElementById('cvatScene').value;
+  const ids = selectedGradeIds();
+  const scene = document.getElementById('gradeScene').value;
   const target = ids.length ? ids.length : CVAT_ASSIGN.filter(a => a.pack_id === ACTIVE_PACK_ID && a.scene_id === scene).length;
-  if(!target){ asgNote(CVAT_ASSIGN.length ? `Không có bài nào của scene ${scene} (bộ đề ${ACTIVE_PACK_ID}). Đổi bộ đề / scene hoặc tích chọn bài cần chấm.` : 'Chưa giao bài nào. Hãy giao bài trước.', 'err'); return; }
-  asgNote(`Đang chấm ${target} bài...`);
+  if(!target){ gradeNote(CVAT_ASSIGN.length ? `Không có bài nào của scene ${scene} (bộ đề ${ACTIVE_PACK_ID}). Đổi bộ đề / scene hoặc tích chọn bài cần chấm.` : 'Chưa giao bài nào. Hãy giao bài ở Mục 2 trước.', 'err'); return; }
+  gradeNote(`Đang chấm ${target} bài...`);
   setBtnLoading(btn, true, `Đang chấm ${target} bài...`);
   out.innerHTML = `<div class="alert-cyan"><span class="spinner"></span>Đang kéo ${target} bài từ CVAT, chấm điểm và dựng Visual Diff...</div>`;
   try {
     const d = await cvatPost('/api/cvat/grade_assignments', {scene_id: scene, assignment_ids: ids});
     if(d.ok){
+      LAST_RUN = d.run;
       CVAT_ASSIGN = d.assignments || CVAT_ASSIGN; renderAssignments();
       out.innerHTML = renderRunHtml(d.run);
       log.textContent = `✔ Đã chấm ${d.run.graded}/${d.run.count} bài. Điểm trung bình: ${d.run.avg_score ?? '—'}`;
-      asgNote(`Đã chấm ${d.run.graded}/${d.run.count} bài, điểm trung bình ${d.run.avg_score ?? '—'}. Xem kết quả bên dưới.`, d.run.graded ? 'ok' : 'err');
-    } else { out.innerHTML = `<div class="alert-red">Lỗi: ${esc(d.error)}</div>`; asgNote('Lỗi: ' + d.error, 'err'); }
-  } catch(e){ out.innerHTML = `<div class="alert-red">Lỗi: ${esc(e)}</div>`; asgNote('Lỗi: ' + e, 'err'); }
+      gradeNote(`Đã chấm ${d.run.graded}/${d.run.count} bài, điểm trung bình ${d.run.avg_score ?? '—'}. Kết quả ở bảng bên trên.`, d.run.graded ? 'ok' : 'err');
+    } else { out.innerHTML = `<div class="alert-red">Lỗi: ${esc(d.error)}</div>`; gradeNote('Lỗi: ' + d.error, 'err'); }
+  } catch(e){ out.innerHTML = `<div class="alert-red">Lỗi: ${esc(e)}</div>`; gradeNote('Lỗi: ' + e, 'err'); }
   finally { setBtnLoading(btn, false); }
 }
 
@@ -824,17 +911,13 @@ async function cvatDeleteAnswer(tid, name){
   } catch(e){ log.textContent = 'Lỗi: ' + e; }
 }
 
+/* Tóm tắt lần chấm gần nhất. Điểm từng học viên nằm ở bảng "Từ CVAT" phía trên, ở đây chỉ báo lỗi + xếp hạng / chống chép */
 function renderRunHtml(run){
   const rows = run.rows || [];
-  const body = rows.map(r => r.ok ? `<tr>
-      <td><strong>${esc(r.student)}</strong></td>
-      <td style="font-weight:800;">${Number(r.score).toFixed(1)}</td><td>${pct(r.f1)}</td><td>${r.iou3d ?? '—'}</td>
-      <td>${r.fn} / ${r.fp}</td>
-      <td class="nowrap"><button class="btn sm primary" onclick="openVisualDiff('${esc(r.diff_id)}')">Soi lỗi</button> <a class="btn sm" href="${esc(reportHref(r.md_url))}" target="_blank">Báo cáo</a></td></tr>`
-    : `<tr><td><strong>${esc(r.student)}</strong></td><td colspan="5"><span class="pill red">Lỗi</span> <span class="muted">${esc(r.error)}</span></td></tr>`).join('');
+  const errs = rows.filter(r => !r.ok);
+  const errHtml = errs.length ? `<div class="alert-red" style="margin:8px 0;">${errs.map(r => `<div><strong>${esc(r.student)}</strong>: ${esc(r.error)}</div>`).join('')}</div>` : '';
   const detail = (run.batch && !run.batch.error && run.batch.rows) ? `<details class="log-box"><summary>Xếp hạng, chống chép bài &amp; xuất CSV</summary>${renderBatchHtml(run.batch)}</details>` : '';
-  return `<h3>Kết quả chấm lần gần nhất <span class="muted" style="font-weight:400;">· ${esc(run.at)} · ${esc(run.scene_id)} · ${run.graded}/${run.count} bài · TB ${run.avg_score ?? '—'}</span></h3>
-    <table><thead><tr><th>Học viên</th><th>Điểm</th><th>F1</th><th>3D IoU</th><th>Sót / Thừa</th><th></th></tr></thead><tbody>${body}</tbody></table>${detail}`;
+  return `<h3>Lần chấm gần nhất <span class="muted" style="font-weight:400;">· ${esc(run.at)} · ${esc(run.scene_id)} · ${run.graded}/${run.count} bài · TB ${run.avg_score ?? '—'}</span></h3>${errHtml}${detail}`;
 }
 
 /* --- Khôi phục trạng thái sau F5 --- */
@@ -848,7 +931,7 @@ async function restoreStudioState(){
       const last = (d.history || [])[0];
       if(last){
         const rd = await (await fetch('/api/state/run?id=' + encodeURIComponent(last.id))).json();
-        if(rd.ok) document.getElementById('cvatGradeOut').innerHTML = renderRunHtml(rd.run);
+        if(rd.ok){ LAST_RUN = rd.run; document.getElementById('cvatGradeOut').innerHTML = renderRunHtml(rd.run); renderGradeTable(); }
       }
     }
   } catch(_) {}
@@ -1724,4 +1807,5 @@ document.getElementById('bev').addEventListener('click', e => {
   drawViewer();
 });
 
+updateConnChip();
 refreshStatus().then(() => { scanDataset(); restoreStudioState(); restoreUiState(); });

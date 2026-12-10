@@ -79,7 +79,7 @@ python tools/m43_studio.py
   1. Chỉ 2 nút chuyển nhanh **`💻 CVAT Local (localhost:8080)` ↔ `☁️ CVAT Online (app.cvat.ai)`** (hỗ trợ cả Username/Password và API Token).
   2. Bấm **Kết nối** (nhập tổ chức và tài khoản / API Token) → danh sách học viên của tổ chức và các bài đã giao hiện ra ngay.
   3. Phần **2. Giao bài cho lớp**: chọn scene, tick học viên (danh sách lấy từ tổ chức CVAT, tự ẩn giảng viên / quản trị viên) → bấm **Giao bài cho học viên đã chọn**: mỗi người 1 task riêng, gán đúng tài khoản, 0 GT. Nút **Tạo Task Đáp Án (Teacher)** tạo task đáp án; nhánh QA chéo (2 người vẽ độc lập) vẫn có ở phía dưới.
-  4. Phần **3. Bài đã giao**: trạng thái học viên tự cập nhật mỗi 30 giây (*Đang làm* → *Học viên báo xong*). Bấm **Kéo về & chấm** để chấm cả lớp ngay, mở link **Báo cáo** xem báo cáo chấm trên web, rồi **Chốt bài / Thu hồi quyền / Xóa task** để kết thúc và dọn CVAT. Dữ liệu lưu bền, F5 không mất.
+  4. Phần **3. Bài đã giao**: trạng thái học viên tự cập nhật mỗi 30 giây (*Đang làm* → *Học viên báo xong*). Tick các bài rồi bấm **Chấm các bài đã chọn →**: Studio nhảy sang **Mục 3, tab `Từ CVAT`** (bấm **Kéo về & chấm** để chấm cả lớp ngay, bảng điểm có link **Báo cáo** và **Soi lỗi**). Quay lại Mục 2 bấm **Chốt bài / Thu hồi quyền / Xóa task** để kết thúc và dọn CVAT. Dữ liệu lưu bền, F5 không mất; khi chưa kết nối CVAT vẫn xem được điểm đã lưu.
 - **Câu nói ăn điểm:**
   > *"M43 gọi REST API v2 của CVAT 2.81.0: giao bài theo tổ chức cho từng học viên, tự theo dõi ai đã làm xong, kéo bài về chấm tự động hàng loạt rồi dọn task, tất cả bằng vài cú click và không mất dữ liệu khi tải lại trang."*
 
@@ -89,14 +89,14 @@ python tools/m43_studio.py
 *(Dùng sẵn 3 file trong `data_pack/demo_kit/` vừa tạo ở Bước 1.2!)*
 
 - **Bước 4A — Chấm 1 bài chi tiết + Visual Diff + In Chứng Chỉ:**
-  1. Vào **Mục 3 (`🎓 3. Chấm Bài & Xếp Hạng Lớp`)** → Tab con **`📄 Chấm 1 Bài Chi Tiết`**.
+  1. Vào **Mục 3 (`🎓 3. Chấm Bài & Xếp Hạng Lớp`)** → Tab con **`1 file .zip`** (Mục 3 còn có tab **`Từ CVAT`** cho bài giao qua Studio).
   2. Chọn file **`data_pack/demo_kit/HocVien_C_CanSua.zip`**, Đáp án Teacher = `scene_01_easy_teacher.zip` → bấm **`🎓 Chấm Bài Thật Ngay`**.
   3. Chỉ cho Thầy bảng điểm trực quan (Điểm tổng, 4 thẻ KPI, thanh Rubric màu, bảng từng lớp, Top 8 hộp vẽ sai nhiều nhất).
   4. **ĐIỂM "WOW":** Bấm trực tiếp vào **dòng đầu tiên của bảng Top hộp sai** (hoặc nút **`🔍 Soi Visual Diff (6-Cam)`**) → web tự nhảy sang Mục 5, vẽ chồng **nét đứt xanh (Đáp án Teacher)** với **khung đỏ đậm (Hộp học viên vẽ sai)** ngay trên BEV và đủ 6 camera!
   5. Quay lại Mục 3, bấm **`🖨️ In Chứng Chỉ PDF`** để cho Thầy thấy mẫu phiếu đánh giá/chứng nhận in ra PDF chuyên nghiệp.
 
 - **Bước 4B — Chấm cả lớp hàng loạt + Chống chép bài + Xuất Excel:**
-  1. Chuyển sang tab con **`🏆 Chấm Cả Lớp + Chống Chép Bài + Xuất Excel`**.
+  1. Chuyển sang tab con **`Nhiều file .zip + Chống chép + Excel`**.
   2. Bấm chọn **cùng lúc cả 3 file** trong `data_pack/demo_kit/`: `HocVien_A_Gioi.zip`, `HocVien_B_ChepBai.zip`, `HocVien_C_CanSua.zip` → bấm **`🚀 Chấm Cả Lớp & Xuất Excel`**.
   3. **ĐIỂM "WOW" THỨ 2:** Hiện ngay **cảnh báo đỏ `🚨 CẢNH BÁO CHỐNG CHÉP BÀI: HocVien_A_Gioi.zip ↔ HocVien_B_ChepBai.zip giống nhau 100%`**, kèm Bảng xếp hạng lớp, Thống kê lỗi hay mắc nhất cả lớp và nút **`⬇ Xuất Bảng Điểm Excel (.csv)`**!
 
