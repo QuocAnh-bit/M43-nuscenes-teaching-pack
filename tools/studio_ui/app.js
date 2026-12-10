@@ -19,6 +19,63 @@ let ISSUE_FILTER = 'all', ISSUE_ONLY_FRAME = false, _issueKey = '';
 
 function trackCol(t){ return `hsl(${(Math.abs(t)*53)%360}, 85%, 62%)`; }
 function pct(v){ return (v === null || v === undefined) ? '—' : `${(v * 100).toFixed(1)}%`; }
+const NL = '\n';
+
+/* --- Thành phần giao diện dùng chung: icon (nét kiểu Lucide), empty state, toast, mức điểm --- */
+const IC = {
+  database: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  server: '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  external: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+  eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+  box: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>',
+  plug: '<path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  printer: '<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
+  play: '<path d="M7 4.5v15l12-7.5z"/>',
+  pause: '<rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  fit: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+  expand: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
+  shrink: '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>',
+  arrow: '<path d="M5 12h14M13 5l7 7-7 7"/>'
+};
+function ico(name, cls){ return `<svg class="ico${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${IC[name] || ''}</svg>`; }
+/* Empty state: nói rõ vì sao trống và cách làm cho có dữ liệu */
+function emptyHtml(icon, title, desc, actionHtml, compact){
+  return `<div class="empty${compact ? ' compact' : ''}"><div class="empty-ico">${ico(icon)}</div><div class="empty-title">${title}</div>${desc ? `<div class="empty-desc">${desc}</div>` : ''}${actionHtml || ''}</div>`;
+}
+function noticeHtml(tone, html){
+  const icon = {ok: 'check', err: 'alert', warn: 'alert', info: 'info'}[tone] || 'info';
+  return `<div class="notice ${tone}">${ico(icon)}<div>${html}</div></div>`;
+}
+function loadingHtml(text){ return `<div class="loading-line"><span class="spinner"></span>${text}</div>`; }
+function toast(msg, tone){
+  const host = document.getElementById('toastHost');
+  if(!host) return;
+  const el = document.createElement('div');
+  el.className = 'toast ' + (tone || 'info');
+  el.setAttribute('role', tone === 'err' ? 'alert' : 'status');
+  el.innerHTML = ico({ok: 'check', err: 'alert', warn: 'alert'}[tone] || 'info') + `<div>${esc(msg)}</div>`;
+  host.appendChild(el);
+  setTimeout(() => { el.classList.add('leaving'); setTimeout(() => el.remove(), 180); }, tone === 'err' ? 6500 : 3800);
+}
+/* Mức điểm theo ngưỡng đang dùng của tool (≥85 đạt chứng chỉ, ≥65 đạt cơ bản) — chỉ để tô màu, không đổi điểm */
+function scoreTone(s){ s = Number(s); return s >= 85 ? 'ok' : (s >= 65 ? 'warn' : 'err'); }
+function fmtSize(mb){ if(mb === null || mb === undefined || isNaN(mb)) return '—'; return mb >= 1024 ? `${(mb/1024).toFixed(2)} GB` : `${Number(mb).toFixed(mb >= 100 ? 0 : 1)} MB`; }
 
 function setBtnLoading(btn, loading, text){
   if(!btn) return;
@@ -37,11 +94,22 @@ function applyTheme(dark){
   document.body.classList.toggle('theme-dark', !!dark);
   const btn = document.getElementById('btnTheme');
   if(btn){
-    btn.innerHTML = dark
-      ? '<svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg> <span class="lbl">Sáng</span>'
-      : '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg> <span class="lbl">Tối</span>';
+    btn.innerHTML = ico(dark ? 'sun' : 'moon');
+    btn.title = dark ? 'Giao diện sáng' : 'Giao diện tối';
   }
 }
+/* Thu gọn thanh bên thành dải icon (màn hình rộng); lưu lựa chọn */
+function applySidebarCollapse(on){
+  document.body.classList.toggle('nav-collapsed', !!on);
+  const b = document.getElementById('btnCollapse');
+  if(b){ b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.title = on ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'; b.setAttribute('aria-label', b.title); }
+}
+function toggleSidebarCollapse(){
+  const next = !document.body.classList.contains('nav-collapsed');
+  try { localStorage.setItem('m43_nav_collapsed', next ? '1' : '0'); } catch(_) {}
+  applySidebarCollapse(next);
+}
+(function initSidebar(){ try { applySidebarCollapse(localStorage.getItem('m43_nav_collapsed') === '1'); } catch(_) {} })();
 function toggleTheme(){
   const next = !document.body.classList.contains('theme-dark');
   try { localStorage.setItem('m43_theme', next ? 'dark' : 'light'); } catch(_) {}
@@ -70,13 +138,13 @@ function applyFeatureMode(isFull){
   document.body.classList.toggle('mode-core', !FULL_MODE);
   document.body.classList.toggle('mode-full', FULL_MODE);
   const foot = document.getElementById('modeFootText');
-  if(foot) foot.textContent = FULL_MODE ? 'M43 Full Mode (All Extensions)' : 'M43 Teacher Studio · nuScenes-mini';
+  if(foot) foot.textContent = FULL_MODE ? 'Full Mode · có công cụ mở rộng' : 'Teacher Core Mode';
   if(!FULL_MODE){
     CURRENT_ROLE = 'teacher';
     document.body.classList.remove('role-student');
     document.body.classList.add('role-teacher');
     const badge = document.getElementById('roleTopBadge');
-    if(badge){ badge.className = 'pill amber'; badge.textContent = 'TEACHER STUDIO'; }
+    if(badge){ badge.className = 'pill ext-only'; badge.textContent = 'Giảng viên'; }
     syncViewerAccess();
   }
 }
@@ -92,17 +160,17 @@ function setRole(role){
   bTea.classList.toggle('active', role === 'teacher');
   bStu.setAttribute('aria-pressed', role === 'student' ? 'true' : 'false');
   bTea.setAttribute('aria-pressed', role === 'teacher' ? 'true' : 'false');
-  document.getElementById('roleSubTitle').textContent = role === 'student' ? 'Cổng Tự Học 3D (Học Viên)' : 'Công Cụ Giảng Viên & QA 3D';
+  document.getElementById('roleSubTitle').textContent = role === 'student' ? 'Cổng tự học 3D (học viên)' : 'Đào tạo & QA 3D LiDAR';
   const badge = document.getElementById('roleTopBadge');
   if(badge){
-    badge.className = role === 'student' ? 'pill' : 'pill amber';
-    badge.textContent = role === 'student' ? 'CHẾ ĐỘ HỌC VIÊN' : 'TEACHER STUDIO';
+    badge.className = role === 'student' ? 'pill cyan ext-only' : 'pill ext-only';
+    badge.textContent = role === 'student' ? 'Chế độ học viên' : 'Giảng viên';
   }
   if(role === 'student'){
     switchGradeSub('single');
     openTab('t-learn');
   } else {
-    openTab('t-packs');
+    openTab('t-home');
   }
   syncViewerAccess();
 }
@@ -142,6 +210,9 @@ function openTab(tabId){
   try { localStorage.setItem('m43_tab', tabId); } catch(_) {}
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === tabId));
+  document.body.classList.toggle('view-viewer', tabId === 't-viewer');   // Soi 3D: vùng làm việc tối
+  window.scrollTo(0, 0);
+  if(tabId === 't-home') renderWorkspace();
   if(tabId === 't-grade' && CURRENT_ROLE === 'student') switchGradeSub('single');
   if(tabId === 't-viewer'){
     if(syncViewerAccess() && !vData) loadScene();
@@ -167,11 +238,11 @@ function getActivePack(){
 
 function renderAdapters(){
   const wrap = document.getElementById('adapterGrid');
-  const tagMap = { nuscenes: '6-CAM · GT', kitti: 'KITTI · GT', custom_pcd: 'RAW · NO GT' };
+  const tagMap = { nuscenes: '6 cam · GT', kitti: 'KITTI · GT', custom_pcd: 'Raw · không GT' };
   wrap.innerHTML = ALL_ADAPTERS.map(a => `
-    <div class="adapter-card ${a.id === ACTIVE_ADAPTER ? 'active' : ''}" role="button" tabindex="0" onclick="selectAdapter('${a.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectAdapter('${a.id}');}">
-      <div class="a-title"><span>${a.name}</span><span class="pill" style="margin-left:auto;font-size:10px;padding:1px 7px;">${tagMap[a.id]||'PLUGIN'}</span></div>
-      <div class="a-desc">${a.description}</div>
+    <div class="adapter-card ${a.id === ACTIVE_ADAPTER ? 'active' : ''}" role="button" tabindex="0" aria-pressed="${a.id === ACTIVE_ADAPTER}" onclick="selectAdapter('${a.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectAdapter('${a.id}');}">
+      <div class="a-title"><span>${esc(a.name)}</span><span class="pill" style="margin-left:auto;">${tagMap[a.id] || 'Plugin'}</span></div>
+      <div class="a-desc">${esc(a.description)}</div>
     </div>
   `).join('');
   const cur = ALL_ADAPTERS.find(a => a.id === ACTIVE_ADAPTER);
@@ -188,25 +259,41 @@ function selectAdapter(id){
   if(SCAN_CACHE[id]){
     document.getElementById('sceneScanWrap').innerHTML = SCAN_CACHE[id];
   } else {
-    document.getElementById('sceneScanWrap').innerHTML = '<div class="muted" style="padding:12px;">Bấm <strong>🔍 Quét dữ liệu</strong> để nạp danh sách scene từ nguồn này.</div>';
+    document.getElementById('sceneScanWrap').innerHTML = emptyHtml('search', 'Chưa quét nguồn này', 'Bấm <strong>Quét dữ liệu</strong> để nạp danh sách scene.', '', true);
   }
+  updateSceneSelCount();
+}
+
+/* Thông tin tóm tắt một bộ đề, chỉ lấy từ dữ liệu /api/status trả về (thư mục + MANIFEST) */
+function packName(p){ return String(p.label || p.id).replace(/^Bộ đề:\s*/, ''); }
+function packScenes(p){ return p.teacher_zips.length ? p.teacher_zips.map(z => z.replace(/_teacher\.zip$/, '')) : p.student_zips.map(z => z.replace(/_student\.zip$/, '')); }
+function packSizeMb(p){
+  const list = p.manifest && Array.isArray(p.manifest.packs) ? p.manifest.packs : null;
+  if(!list || !list.length) return null;
+  return list.reduce((s, x) => s + (Number(x.size_mb) || 0), 0);
 }
 
 function populatePackSelectors(){
   const sel = document.getElementById('activePackSelect');
-  sel.innerHTML = ALL_PACKS.map(p => `<option value="${p.id}" ${p.id===ACTIVE_PACK_ID?'selected':''}>${p.label} (${p.student_zips.length} đề)</option>`).join('');
+  sel.innerHTML = ALL_PACKS.map(p => `<option value="${esc(p.id)}" ${p.id===ACTIVE_PACK_ID?'selected':''}>${esc(packName(p))} · ${packScenes(p).length} scene</option>`).join('');
   document.getElementById('packCount').textContent = ALL_PACKS.length;
 
-  document.getElementById('allPacksWrap').innerHTML = `<table>
-    <thead><tr><th>Tên Bộ Đề</th><th>Thư mục</th><th class="nowrap">Gói ZIP</th><th></th></tr></thead>
-    <tbody>${ALL_PACKS.map(p => `<tr style="${p.id===ACTIVE_PACK_ID?'background:rgba(56,189,248,0.1);':''}">
-      <td><strong>${p.label}</strong></td>
-      <td><code class="path-cell" title="${p.rel_root}">${p.rel_root}</code></td>
-      <td class="nowrap">${p.student_zips.length} stu / ${p.teacher_zips.length} tea</td>
-      <td class="nowrap"><button class="btn sm ${p.id===ACTIVE_PACK_ID?'primary':''}" onclick="selectPack('${p.id}')">${p.id===ACTIVE_PACK_ID?'✔ Đang chọn':'Chọn'}</button></td>
-    </tr>`).join('')}</tbody></table>`;
+  const wrap = document.getElementById('allPacksWrap');
+  wrap.innerHTML = ALL_PACKS.length ? `<table>
+    <thead><tr><th>Bộ đề</th><th class="num">Scene</th><th class="num">Gói ZIP</th><th class="num">Dung lượng</th><th></th></tr></thead>
+    <tbody>${ALL_PACKS.map(p => {
+      const on = p.id === ACTIVE_PACK_ID;
+      return `<tr class="${on ? 'is-active' : ''}">
+      <td><strong>${esc(packName(p))}</strong><div class="cell-sub"><span class="path-cell" title="${esc(p.rel_root)}">${esc(p.rel_root)}</span></div></td>
+      <td class="num">${packScenes(p).length}</td>
+      <td class="num" title="${p.student_zips.length} bản học viên · ${p.teacher_zips.length} bản đáp án">${p.student_zips.length + p.teacher_zips.length}</td>
+      <td class="num">${fmtSize(packSizeMb(p))}</td>
+      <td class="num">${on ? '<span class="pill cyan">Đang chọn</span>' : `<button class="btn sm" onclick="selectPack('${esc(p.id)}')">Chọn</button>`}</td>
+    </tr>`; }).join('')}</tbody></table>`
+    : emptyHtml('box', 'Chưa có bộ đề nào', 'Quét nuScenes-mini và đóng gói bộ đề đầu tiên ở khung bên trái.');
 
   renderActivePackDetails();
+  renderWorkspace();
 }
 
 function selectPack(pid){
@@ -221,47 +308,71 @@ function renderActivePackDetails(){
   const p = getActivePack();
   if(!p) return;
   try { localStorage.setItem('m43_pack', ACTIVE_PACK_ID); } catch(_) {}
-  document.getElementById('activePackMeta').textContent = `${p.rel_root}/ · ${p.student_zips.length} Student · ${p.teacher_zips.length} Teacher`;
+  const sceneIds = packScenes(p);
+  document.getElementById('activePackMeta').textContent = `${sceneIds.length} scene · ${p.student_zips.length + p.teacher_zips.length} gói ZIP`;
+  document.getElementById('activePackMeta').title = p.rel_root + '/';
+  const zsub = document.getElementById('zipPanelSub');
+  if(zsub) zsub.textContent = packName(p);
 
-  const sceneIds = (p.teacher_zips.length ? p.teacher_zips.map(z => z.replace(/_teacher\.zip$/, '')) : p.student_zips.map(z => z.replace(/_student\.zip$/, '')));
-  const optHtml = sceneIds.map(s => `<option value="${s}">${s}</option>`).join('');
+  const optHtml = sceneIds.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
   document.getElementById('cvatScene').innerHTML = optHtml;
   document.getElementById('gradeScene').innerHTML = optHtml;
   document.getElementById('vScene').innerHTML = optHtml;
-  document.getElementById('consScene').innerHTML = `<option value="">(Không chọn — chỉ QA hộp 3D)</option>` + optHtml;
+  document.getElementById('consScene').innerHTML = `<option value="">Không chọn (chỉ QA hộp 3D)</option>` + optHtml;
 
-  const teaHtml = p.teacher_zips.map(z => `<option value="${z}">${z}</option>`).join('');
+  const teaHtml = p.teacher_zips.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join('');
   document.getElementById('teacherSelect').innerHTML = teaHtml;
   document.getElementById('batchTeacherSelect').innerHTML = teaHtml;
 
+  const box = document.getElementById('packTableWrap');
   if(p.manifest && p.manifest.packs){
-    document.getElementById('packTableWrap').innerHTML = `<table>
-      <thead><tr><th>Gói ZIP</th><th>Frames / Ảnh</th><th>Size</th><th>SHA-256</th><th>Tải</th></tr></thead>
+    box.innerHTML = `<table>
+      <thead><tr><th>Gói ZIP</th><th>Loại</th><th class="num">Frame / ảnh</th><th class="num">Dung lượng</th><th>SHA-256</th><th></th></tr></thead>
       <tbody>${p.manifest.packs.map(x => `<tr>
-        <td><code>${x.scene_id}_${x.role}.zip</code></td>
-        <td>${x.pcd_count} / ${x.image_count}</td>
-        <td>${x.size_mb} MB</td>
-        <td><code>${x.sha256.slice(0,10)}...</code></td>
-        <td><a class="btn sm" aria-label="Tải ${x.scene_id}_${x.role}.zip" href="/files/${x.file.replace(/\\/g,'/')}" download>Tải</a></td>
+        <td><code>${esc(x.scene_id)}_${esc(x.role)}.zip</code></td>
+        <td>${x.role === 'teacher' ? '<span class="pill">Đáp án</span>' : '<span class="pill">Học viên</span>'}</td>
+        <td class="num">${x.pcd_count} / ${x.image_count}</td>
+        <td class="num">${fmtSize(x.size_mb)}</td>
+        <td><code title="${esc(x.sha256)}">${esc(String(x.sha256).slice(0,10))}…</code></td>
+        <td class="num"><a class="btn sm" aria-label="Tải ${esc(x.scene_id)}_${esc(x.role)}.zip" href="/files/${x.file.replace(/\\/g,'/')}" download>${ico('download','ico-sm')}Tải</a></td>
       </tr>`).join('')}</tbody></table>`;
   } else {
-    const zlist = [...p.student_zips.map(z => `student/${z}`), ...p.teacher_zips.map(z => `teacher/${z}`)];
-    document.getElementById('packTableWrap').innerHTML = zlist.length
-      ? zlist.map(z => `<div style="margin-bottom:4px;"><code>${p.rel_root}/${z}</code> <a class="btn sm" href="/files/${p.rel_root}/${z}" download>⬇</a></div>`).join('')
-      : '<span class="muted">Bộ đề này chưa có file ZIP.</span>';
+    const zlist = [...p.student_zips.map(z => ['student', z]), ...p.teacher_zips.map(z => ['teacher', z])];
+    box.innerHTML = zlist.length
+      ? `<table><thead><tr><th>Gói ZIP</th><th>Loại</th><th></th></tr></thead><tbody>${zlist.map(([role, z]) => `<tr>
+          <td><code>${esc(z)}</code></td><td><span class="pill">${role === 'teacher' ? 'Đáp án' : 'Học viên'}</span></td>
+          <td class="num"><a class="btn sm" aria-label="Tải ${esc(z)}" href="/files/${p.rel_root}/${role}/${z}" download>${ico('download','ico-sm')}Tải</a></td></tr>`).join('')}</tbody></table>
+         <p class="hint" style="padding:8px 12px;">Bộ đề này không có MANIFEST.json nên không hiện được số frame, dung lượng và SHA-256.</p>`
+      : emptyHtml('box', 'Bộ đề chưa có file ZIP', 'Đóng gói lại bộ đề này để tạo bản học viên và bản đáp án.', '', true);
   }
 }
 
+let STATUS = null, STATUS_ERR = '', STATUS_AT = null;
 async function refreshStatus(selectId){
-  const res = await fetch('/api/status');
-  const st = await res.json();
+  const btn = document.getElementById('btnRefresh');
+  setBtnLoading(btn, true, '<span class="lbl">Đang tải</span>');
+  let st;
+  try {
+    const res = await fetch('/api/status');
+    if(!res.ok) throw new Error(`HTTP ${res.status}`);
+    st = await res.json();
+    STATUS = st; STATUS_ERR = ''; STATUS_AT = new Date();
+  } catch(e){
+    STATUS_ERR = String(e && e.message || e); STATUS_AT = new Date();
+    document.getElementById('envBadge').innerHTML = '<span class="dot err"></span>Không kết nối được máy chủ';
+    const ns = document.getElementById('nuscStatus');
+    ns.className = 'status-chip sys-chip err'; ns.innerHTML = ico('alert', 'ico-sm') + 'Máy chủ không phản hồi';
+    renderWorkspace();
+    toast('Không đọc được trạng thái máy chủ Studio: ' + STATUS_ERR, 'err');
+    return;
+  } finally { setBtnLoading(btn, false); }
   const urlFull = new URLSearchParams(window.location.search).get('mode') === 'full';
   applyFeatureMode(Boolean(st.full_mode || urlFull));
-  document.getElementById('envBadge').innerHTML = st.in_docker
-    ? '<span class="pill cyan">Docker Container</span>'
-    : '<span class="pill">Local Python</span>';
+  document.getElementById('envBadge').innerHTML = `<span class="dot ok"></span>${st.in_docker ? 'Docker container' : 'Python local'}`;
   const ns = document.getElementById('nuscStatus');
-  ns.textContent = st.nuscenes_ready ? 'nuScenes-mini sẵn sàng' : 'Chưa có data/nuScenes-mini';
+  ns.className = 'status-chip sys-chip ' + (st.nuscenes_ready ? 'ok' : 'warn');
+  ns.innerHTML = st.nuscenes_ready ? ico('check', 'ico-sm') + 'Hệ thống sẵn sàng' : ico('alert', 'ico-sm') + 'Thiếu nuScenes-mini';
+  ns.title = st.nuscenes_ready ? 'Máy chủ Studio đang chạy, đã có data/nuScenes-mini/v1.0-mini' : 'Máy chủ đang chạy nhưng chưa có data/nuScenes-mini/v1.0-mini';
   ALL_ADAPTERS = st.adapters || [];
   ALL_PACKS = st.packs || [];
   if(selectId){
@@ -276,12 +387,231 @@ async function refreshStatus(selectId){
   populatePackSelectors();
 }
 
+/* --- WORKSPACE (Tổng quan): chỉ hiện dữ liệu thật đã có; thiếu dữ liệu thì hiện trạng thái trống --- */
+function fmtWhen(s){
+  if(!s) return '';
+  const d = new Date(String(s).replace(' ', 'T'));
+  if(isNaN(d)) return String(s);
+  const now = new Date(), sameDay = d.toDateString() === now.toDateString();
+  return sameDay ? d.toLocaleTimeString('vi-VN', {hour: '2-digit', minute: '2-digit'}) : d.toLocaleDateString('vi-VN', {day: '2-digit', month: '2-digit'}) + ' ' + d.toLocaleTimeString('vi-VN', {hour: '2-digit', minute: '2-digit'});
+}
+function renderWorkspace(){
+  const g = document.getElementById('wsGreeting');
+  if(!g) return;
+  const p = getActivePack();
+  g.innerHTML = `Xin chào, ${CVAT_ONLINE && CVAT_USER ? esc(CVAT_USER) : 'Giảng viên'}! <span class="wave" aria-hidden="true">👋</span>`;
+  const sum = document.getElementById('wsSummary');
+  if(STATUS_ERR && !STATUS) sum.textContent = 'Không đọc được trạng thái máy chủ Studio. Kiểm tra cửa sổ chạy m43_studio.py rồi bấm Làm mới.';
+  else if(!STATUS) sum.textContent = 'Đang đọc trạng thái máy chủ…';
+  else if(!p) sum.textContent = 'Chưa có bộ đề nào. Bắt đầu bằng việc quét nuScenes-mini và đóng gói bộ đề đầu tiên.';
+  else {
+    const graded = CVAT_ASSIGN.filter(a => a.last_grade).length;
+    sum.innerHTML = `Bộ đề đang chọn: <strong>${esc(packName(p))}</strong> · ${packScenes(p).length} scene. ` +
+      (CVAT_ONLINE ? `Lớp trên CVAT có ${CVAT_ASSIGN.length} bài đã giao, ${graded} bài đã chấm.` : 'Chưa kết nối CVAT trong phiên này.');
+  }
+  renderHero();
+
+  // Trạng thái hệ thống: chỉ báo những gì đã thật sự kiểm tra
+  const sys = document.getElementById('wsSys');
+  const row = (icon, name, desc, tone, label, title) => `<li ${title ? `title="${esc(title)}"` : ''}>
+    <span class="sys-ico">${ico(icon)}</span><span class="sys-k">${name}</span><span class="sys-d">${desc}</span>
+    <span class="pill sq ${tone}">${tone === 'ok' ? ico('check', 'ico-sm') : ''}${label}</span></li>`;
+  const rows = [];
+  if(STATUS){
+    rows.push(row('database', 'nuScenes-mini', STATUS.nuscenes_ready ? 'Bộ dữ liệu sẵn sàng' : 'Chưa có data/nuScenes-mini', STATUS.nuscenes_ready ? 'ok' : 'warn', STATUS.nuscenes_ready ? 'Sẵn sàng' : 'Thiếu', 'data/nuScenes-mini/v1.0-mini'));
+  } else rows.push(row('database', 'nuScenes-mini', 'Chưa rõ', '', 'Chưa rõ'));
+  rows.push(CVAT_ONLINE
+    ? row('monitor', 'CVAT', `Đã kết nối (${esc(cvatHost(CVAT_ONLINE_URL))})`, 'ok', 'Đã kết nối', CVAT_ONLINE_URL)
+    : row('monitor', 'CVAT', 'Chưa kết nối trong phiên này', '', 'Chưa kết nối', 'Kết nối ở mục Giao bài & CVAT'));
+  rows.push(p ? row('box', 'Bộ đề đang chọn', esc(packName(p)), 'info', `${packScenes(p).length} scene`, p.rel_root)
+              : row('box', 'Bộ đề đang chọn', 'Chưa có', '', '—'));
+  if(STATUS_ERR) rows.push(row('server', 'Máy chủ Studio', esc(STATUS_ERR), 'err', 'Lỗi', STATUS_ERR));
+  else if(STATUS) rows.push(row('server', 'Máy chủ Studio', `${STATUS.in_docker ? 'Docker' : 'Python local'} · ${FULL_MODE ? 'Full Mode' : 'Teacher Core'}`, 'ok', 'Online', 'Kiểm tra lúc ' + (STATUS_AT ? STATUS_AT.toLocaleTimeString('vi-VN') : '')));
+  else rows.push(row('server', 'Máy chủ Studio', 'Đang kiểm tra…', '', '…'));
+  sys.innerHTML = rows.join('');
+
+  // Bộ đề gần đây (thứ tự server trả về), ảnh thu nhỏ lấy từ frame đầu của scene đầu tiên
+  const wp = document.getElementById('wsPacks');
+  document.getElementById('wsPackCount').textContent = STATUS ? `${ALL_PACKS.length} bộ` : '';
+  if(!STATUS){ if(STATUS_ERR) wp.innerHTML = emptyHtml('alert', 'Không tải được danh sách bộ đề', esc(STATUS_ERR), '<button class="btn sm" onclick="refreshStatus()">Thử lại</button>', true); }
+  else if(!ALL_PACKS.length) wp.innerHTML = emptyHtml('box', 'Chưa có bộ đề nào', 'Quét nuScenes-mini, chọn scene và đóng gói bộ đề đầu tiên.', `<button class="btn sm primary" onclick="openTab('t-packs')">Tạo bộ đề</button>`);
+  else wp.innerHTML = `<table class="ws-pack-table"><thead><tr><th>Tên bộ đề</th><th class="num">Số scene</th><th class="num">Kích thước</th><th class="num">Thao tác</th></tr></thead><tbody>${
+    ALL_PACKS.slice(0, 4).map(x => {
+      const on = x.id === ACTIVE_PACK_ID, sc = packScenes(x), id = esc(x.id).replace(/'/g, '');
+      const mb = packSizeMb(x);
+      return `<tr class="${on ? 'is-active' : ''}">
+        <td><div class="pk">${thumbHtml(x)}<div class="pk-txt"><strong title="${on ? 'Bộ đề đang chọn' : ''}">${esc(packName(x))}</strong><div class="cell-sub">${esc(sc.slice(0, 2).join(', '))}${sc.length > 2 ? '…' : ''}</div></div></div></td>
+        <td class="num">${sc.length}</td><td class="num">${mb === null ? '—' : '~ ' + fmtSize(mb)}</td>
+        <td class="num nowrap"><button class="btn sm soft" onclick="wsPackDetail('${id}')">Chi tiết</button>
+          <button class="btn sm icon" onclick="wsPackView('${id}')" title="Soi 3D bộ đề này" aria-label="Soi 3D ${esc(packName(x))}">${ico('eye', 'ico-sm')}</button></td></tr>`;
+    }).join('')}</tbody></table>`;
+
+  renderCta(p);
+
+  // Hoạt động gần đây: lần chấm cả lớp gần nhất + điểm từng bài (dữ liệu thật của tài khoản CVAT đang kết nối)
+  const act = document.getElementById('wsActivity');
+  if(!CVAT_ONLINE){
+    act.innerHTML = emptyHtml('clock', 'Chưa có hoạt động để hiện', 'Lịch sử chấm bài gắn với tài khoản CVAT của từng giảng viên. Kết nối CVAT để xem hoạt động của lớp bạn.', `<button class="btn sm" onclick="openTab('t-cvat')">Kết nối CVAT</button>`, true);
+    return;
+  }
+  const items = [];
+  if(LAST_RUN) items.push({at: LAST_RUN.at, tone: LAST_RUN.graded ? '' : 'err', title: `Chấm cả lớp: ${LAST_RUN.graded}/${LAST_RUN.count} bài · ${esc(LAST_RUN.scene_id || '')}`, who: esc(CVAT_USER || '')});
+  CVAT_ASSIGN.filter(a => a.last_grade && a.last_grade.at).forEach(a => items.push({
+    at: a.last_grade.at, tone: scoreTone(a.last_grade.score), title: `Chấm bài task <a href="${esc(a.url)}" target="_blank" rel="noopener">#${a.task_id}</a> · <strong>${Number(a.last_grade.score).toFixed(1)}</strong> điểm`, who: esc(a.username)}));
+  items.sort((x, y) => String(y.at).localeCompare(String(x.at)));
+  const top = items.slice(0, 6);
+  const today = new Date().toDateString();
+  const allToday = top.every(i => { const d = new Date(String(i.at).replace(' ', 'T')); return !isNaN(d) && d.toDateString() === today; });
+  act.innerHTML = top.length
+    ? `<ul class="tl ${allToday ? 'short' : ''}">${top.map(i => `<li><span class="tl-time">${esc(fmtWhen(i.at))}</span><span class="tl-dot ${i.tone}"></span><span class="tl-text">${i.title}</span><span class="tl-who">${i.who}</span></li>`).join('')}</ul>`
+    : emptyHtml('clock', 'Chưa chấm bài nào', 'Giao bài cho lớp, rồi kéo bài về chấm ở mục Chấm bài & Xếp hạng.', `<button class="btn sm" onclick="openTab('t-grade')">Sang Chấm bài</button>`, true);
+}
+
+function cvatHost(u){ try { return new URL(u).host; } catch(_) { return String(u || ''); } }
+function wsPackDetail(pid){ selectPack(pid); openTab('t-packs'); }
+function wsPackView(pid){
+  selectPack(pid);
+  openTab('t-viewer');
+  if(vData && vData.pack_id && vData.pack_id !== ACTIVE_PACK_ID && !ACTIVE_DIFF) loadScene();
+}
+
+/* Ảnh camera thật trong bộ đề: <rel_root>/<teacher|student>/<scene>/related_images/default/<frame>/<cam> */
+function packImgBase(p, scene){
+  const role = p.teacher_zips.length ? 'teacher' : 'student';
+  return `/files/${String(p.rel_root).split('/').map(encodeURIComponent).join('/')}/${role}/${encodeURIComponent(scene)}/related_images/default`;
+}
+/* Tên file ảnh camera: bộ 6 camera lưu CAM_*.jpg, bộ 1 camera lưu image_0.jpg.
+   Suy ra từ MANIFEST (số ảnh / số frame) để không phải đoán thử gây lỗi 404. */
+function heroCams(p, scene){
+  const m = p.manifest && Array.isArray(p.manifest.packs) ? p.manifest.packs.find(x => x.scene_id === scene) : null;
+  if(m && Number(m.pcd_count) > 0) return Number(m.image_count) / Number(m.pcd_count) >= 2 ? ['CAM_FRONT.jpg'] : ['image_0.jpg'];
+  return ['CAM_FRONT.jpg', 'image_0.jpg'];
+}
+function thumbHtml(p){
+  const sc = packScenes(p)[0];
+  if(!sc) return `<span class="pk-thumb none">${ico('box', 'ico-sm')}</span>`;
+  const base = packImgBase(p, sc) + '/frame_000000/', cams = heroCams(p, sc);
+  return `<img class="pk-thumb" loading="lazy" alt="" src="${base}${cams[0]}" ${cams[1] ? `data-alt="${base}${cams[1]}"` : ''} onerror="thumbFallback(this)" />`;
+}
+function thumbFallback(img){
+  const alt = img.getAttribute('data-alt');
+  if(alt){ img.removeAttribute('data-alt'); img.src = alt; return; }
+  const sp = document.createElement('span');
+  sp.className = 'pk-thumb none'; sp.innerHTML = ico('box', 'ico-sm');
+  img.replaceWith(sp);
+}
+
+/* Banner Tổng quan: frame camera thật của bộ đề đang chọn + hộp 3D đáp án chiếu lên ảnh (từ /api/scene, server đã cache) */
+let HERO_PACK = null, HERO_LAST = null;
+const HERO_SCENE = {};
+function loadImg(src){ return new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; }); }
+async function renderHero(){
+  const box = document.getElementById('wsHeroMedia'), cap = document.getElementById('wsHeroCap');
+  if(!box) return;
+  const p = getActivePack();
+  if(!p){ HERO_PACK = null; HERO_LAST = null; box.classList.remove('has-img'); cap.textContent = ''; return; }
+  if(HERO_PACK === p.id){
+    // khung ảnh có thể đã đổi kích thước (hoặc lúc vẽ đang ẩn ở tab khác): vẽ lại từ ảnh đã tải
+    const cv = document.getElementById('wsHeroCanvas');
+    if(HERO_LAST && cv && cv.width !== Math.round(cv.parentElement.clientWidth * Math.min(window.devicePixelRatio || 1, 2))) heroPaint(...HERO_LAST);
+    return;
+  }
+  HERO_PACK = p.id;
+  const scene = packScenes(p)[0];
+  box.classList.remove('has-img'); cap.textContent = '';
+  if(!scene) return;
+  const base = packImgBase(p, scene);
+  let im = null, cam = null;
+  for(const c of heroCams(p, scene)){ try { im = await loadImg(`${base}/frame_000000/${c}`); cam = c; break; } catch(_) {} }
+  if(HERO_PACK !== p.id || !im) return;
+  heroPaint(im, null, null);
+  box.classList.add('has-img');
+  cap.textContent = `${scene} · frame_000000`;
+  try {
+    let sd = HERO_SCENE[p.id];
+    if(!sd){
+      const r = await fetch(`/api/scene?pack=${encodeURIComponent(p.id)}&id=${encodeURIComponent(scene)}`);
+      sd = await r.json();
+      if(sd && !sd.error) HERO_SCENE[p.id] = sd;
+    }
+    if(HERO_PACK !== p.id || !sd || sd.error || !Array.isArray(sd.frames)) return;
+    // frame có nhiều hộp chiếu lên camera trước nhất
+    let best = null, bestN = 0;
+    for(const f of sd.frames){
+      const c = f.cams.includes('CAM_FRONT.jpg') ? 'CAM_FRONT.jpg' : f.cams[0];
+      const n = (f.proj && f.proj[c] || []).length;
+      if(n > bestN){ bestN = n; best = [f, c]; }
+    }
+    if(!best) return;
+    const [f, c] = best;
+    const im2 = (f.id === 'frame_000000' && c === cam) ? im : await loadImg(`${sd.img_base_url}/${f.id}/${c}`);
+    if(HERO_PACK !== p.id) return;
+    heroPaint(im2, f, c);
+    cap.textContent = `${scene} · ${f.id} · ${bestN} hộp 3D đáp án`;
+  } catch(_) { /* giữ ảnh không có hộp */ }
+}
+function heroPaint(im, f, cam){
+  HERO_LAST = [im, f, cam];
+  const cv = document.getElementById('wsHeroCanvas');
+  if(!cv || !cv.parentElement.clientWidth) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.round(cv.parentElement.clientWidth * dpr), H = Math.round(cv.parentElement.clientHeight * dpr);
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  const nw = im.naturalWidth || 1600, nh = im.naturalHeight || 900;
+  const s = Math.max(W / nw, H / nh), dw = nw * s, dh = nh * s;
+  const ox = (W - dw) * 0.6, oy = (H - dh) * 0.55;
+  ctx.clearRect(0, 0, W, H);
+  ctx.drawImage(im, ox, oy, dw, dh);
+  if(!f || !f.proj || !f.proj[cam]) return;
+  ctx.save(); ctx.translate(ox, oy);
+  for(const [bIdx, flat] of f.proj[cam]){
+    const b = f.boxes[bIdx];
+    if(!b || !flat || flat.length < 16) continue;
+    const col = COLORS[b[0]] || '#38bdf8', pts = [];
+    for(let i = 0; i < 8; i++) pts.push([flat[i*2] * s, flat[i*2+1] * s]);
+    ctx.fillStyle = col; ctx.globalAlpha = 0.2;
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for(const i of [1, 2, 3]) ctx.lineTo(pts[i][0], pts[i][1]); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = 1.6 * dpr;
+    ctx.beginPath(); for(const [a, c] of BOX_EDGES){ ctx.moveTo(pts[a][0], pts[a][1]); ctx.lineTo(pts[c][0], pts[c][1]); } ctx.stroke();
+  }
+  ctx.restore();
+}
+let HERO_RT = null;
+window.addEventListener('resize', () => { clearTimeout(HERO_RT); HERO_RT = setTimeout(() => { if(HERO_LAST) heroPaint(...HERO_LAST); }, 120); });
+
+/* Thẻ "buổi học tiếp theo": gợi ý bước kế tiếp dựa trên trạng thái thật */
+function wsNextStep(){
+  if(!STATUS || !ALL_PACKS.length) return ['t-packs', 'Bước tiếp theo: quét nuScenes-mini và đóng gói bộ đề đầu tiên cho lớp.'];
+  if(!CVAT_ONLINE) return ['t-cvat', 'Bước tiếp theo: kết nối CVAT để giao bài cho lớp và theo dõi tiến độ.'];
+  const done = CVAT_ASSIGN.filter(a => !a.missing && a.state !== 'revoked' && a.job_state === 'completed' && !a.last_grade).length;
+  if(done) return ['t-grade', `Có ${done} bài học viên đã báo xong nhưng chưa chấm. Kéo về chấm và xem Visual Diff.`];
+  if(!CVAT_ASSIGN.length) return ['t-cvat', 'Lớp chưa có bài nào. Chọn scene và học viên để giao bài đầu tiên.'];
+  return ['t-cvat', `Lớp đang có ${CVAT_ASSIGN.length} bài đã giao. Theo dõi trạng thái hoặc giao thêm bài mới.`];
+}
+function renderCta(){
+  const t = document.getElementById('wsCtaText');
+  if(t) t.textContent = wsNextStep()[1];
+}
+function wsCtaGo(){ openTab(wsNextStep()[0]); }
+
 /* --- SECTION 1: SCAN & BUILD --- */
+function updateSceneSelCount(){
+  const el = document.getElementById('sceneSelCount');
+  if(!el) return;
+  const all = document.querySelectorAll('#sceneScanWrap .sc-chk');
+  const on = document.querySelectorAll('#sceneScanWrap .sc-chk:checked').length;
+  el.textContent = all.length ? `Đã chọn ${on} / ${all.length} scene` : '';
+  const head = document.getElementById('scAll');
+  if(head){ head.checked = all.length > 0 && on === all.length; head.indeterminate = on > 0 && on < all.length; }
+}
+document.addEventListener('change', e => { if(e.target && (e.target.classList.contains('sc-chk') || e.target.id === 'scAll')) updateSceneSelCount(); });
+
 async function scanDataset(){
   const btn = document.getElementById('btnScan');
-  setBtnLoading(btn, true, 'Đang quét...');
+  setBtnLoading(btn, true, 'Đang quét…');
   const wrap = document.getElementById('sceneScanWrap');
-  wrap.innerHTML = '<div class="muted" style="padding:12px;"><span class="spinner"></span>Đang quét nguồn dữ liệu...</div>';
+  wrap.innerHTML = loadingHtml('Đang quét nguồn dữ liệu…');
   try {
     const res = await fetch('/api/dataset/scan', {
       method:'POST', headers:{'Content-Type':'application/json'},
@@ -292,21 +622,28 @@ async function scanDataset(){
       })
     });
     const d = await res.json();
-    if(!d.ok){ wrap.innerHTML = `<div style="padding:12px; color:var(--red);">✘ ${d.error}</div>`; return; }
+    if(!d.ok){ wrap.innerHTML = `<div style="padding:12px;">${noticeHtml('err', esc(d.error))}</div>`; return; }
+    if(!d.scenes || !d.scenes.length){ wrap.innerHTML = emptyHtml('search', 'Không tìm thấy scene nào', 'Kiểm tra lại đường dẫn và phiên bản dữ liệu rồi quét lại.', '', true); return; }
     const html = `<table>
-      <thead><tr><th>Chọn</th><th class="nowrap">Scene / Đoạn</th><th class="nowrap">Frames</th><th>Nhãn / Điều kiện</th><th>Mô tả</th></tr></thead>
+      <thead><tr><th class="check-col"><input type="checkbox" id="scAll" aria-label="Chọn tất cả scene" onchange="document.querySelectorAll('#sceneScanWrap .sc-chk').forEach(c=>c.checked=this.checked)" /></th><th>Scene</th><th class="num">Frame</th><th>Điều kiện</th><th>Mô tả</th></tr></thead>
       <tbody>${d.scenes.map((s,i) => `<tr>
-        <td><input type="checkbox" class="sc-chk" value="${s.name}" ${i<2?'checked':''} /></td>
-        <td class="nowrap"><code>${s.name}</code></td>
-        <td class="nowrap">${s.nbr_samples}</td>
-        <td class="nowrap"><span style="color:var(--amber); font-size:12px;">${s.tags}</span></td>
-        <td class="muted">${s.description}</td>
+        <td class="check-col"><input type="checkbox" class="sc-chk" value="${esc(s.name)}" aria-label="Chọn ${esc(s.name)}" ${i<2?'checked':''} /></td>
+        <td class="nowrap"><code>${esc(s.name)}</code></td>
+        <td class="num">${s.nbr_samples}</td>
+        <td class="nowrap"><span class="tag">${esc(s.tags)}</span></td>
+        <td><div class="scene-desc">${esc(s.description)}</div></td>
       </tr>`).join('')}</tbody></table>`;
     SCAN_CACHE[ACTIVE_ADAPTER] = html;
     wrap.innerHTML = html;
-  } finally { setBtnLoading(btn, false); }
+  } catch(e){
+    wrap.innerHTML = `<div style="padding:12px;">${noticeHtml('err', 'Không quét được: ' + esc(e))}</div>`;
+  } finally { setBtnLoading(btn, false); updateSceneSelCount(); }
 }
 
+function setBuildResult(tone, html){
+  const el = document.getElementById('buildResult');
+  if(el) el.innerHTML = html ? noticeHtml(tone, html) : '';
+}
 async function runBuildPackSet(){
   const selected = Array.from(document.querySelectorAll('.sc-chk:checked')).map(el => el.value);
   const packName = document.getElementById('newPackName').value.trim() || `${ACTIVE_ADAPTER}_${new Date().toISOString().slice(11,19).replace(/:/g,'')}`;
@@ -325,30 +662,41 @@ async function runBuildPackSet(){
   const btn = document.getElementById('btnBuild');
   const log = document.getElementById('buildLog');
   document.getElementById('buildLogBox').open = true;
-  setBtnLoading(btn, true, 'Đang đóng gói...');
+  setBtnLoading(btn, true, 'Đang đóng gói…');
   let sec = 0;
-  log.textContent = `⏳ Đang đóng gói bộ đề mới [${packName}] từ nguồn ${ACTIVE_ADAPTER} (0s)...`;
-  const tm = setInterval(() => { sec++; log.textContent = `⏳ Đang đóng gói bộ đề mới [${packName}] (${sec}s)... không ghi đè bộ cũ...`; }, 1000);
+  setBuildResult('info', `Đang đóng gói <strong>${esc(packName)}</strong> từ ${selected.length} scene… (0 giây)`);
+  log.textContent = `Đang đóng gói bộ đề mới [${packName}] từ nguồn ${ACTIVE_ADAPTER} (0s)...`;
+  const tm = setInterval(() => { sec++; log.textContent = `Đang đóng gói bộ đề mới [${packName}] (${sec}s)... không ghi đè bộ cũ...`; setBuildResult('info', `Đang đóng gói <strong>${esc(packName)}</strong> từ ${selected.length} scene… (${sec} giây)`); }, 1000);
   try {
     const res = await fetch('/api/build_pack_set', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
     const d = await res.json();
     log.textContent = `[pack=${d.pack_id || ''}] [exit=${d.returncode}] (${sec}s)\n${d.stdout || ''}${d.stderr ? '\n--- STDERR ---\n' + d.stderr : ''}`;
     if(d.ok && d.pack_id){
       document.getElementById('newPackName').value = '';
+      setBuildResult('ok', `Đã đóng gói <strong>${esc(d.pack_id)}</strong> sau ${sec} giây và chọn làm bộ đề đang dùng.`);
+      toast(`Đã đóng gói bộ đề ${d.pack_id}`, 'ok');
       await refreshStatus(d.pack_id);
+    } else {
+      setBuildResult('err', `Đóng gói không thành công (mã thoát ${esc(d.returncode ?? '—')}). ${esc(d.error || 'Xem log bên dưới.')}`);
     }
-  } catch(e){ log.textContent = '✘ Lỗi: ' + e; }
+  } catch(e){ log.textContent = 'Lỗi: ' + e; setBuildResult('err', 'Lỗi: ' + esc(e)); }
   finally { clearInterval(tm); setBtnLoading(btn, false); }
 }
 
 async function runSelfTest(){
-  const log = document.getElementById('buildLog');
+  const log = document.getElementById('buildLog'), btn = document.getElementById('btnSelfTest');
   document.getElementById('buildLogBox').open = true;
-  log.textContent = '⏳ Đang chạy Self-Test (0 GT Leak)...';
-  const res = await fetch('/api/selftest', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
-  const d = await res.json();
-  log.textContent = `[exit=${d.returncode}]\n${d.stdout || ''}${d.stderr || ''}`;
+  log.textContent = 'Đang chạy Self-test (0 lộ GT)...';
+  setBtnLoading(btn, true, 'Đang kiểm tra…');
+  try {
+    const res = await fetch('/api/selftest', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
+    const d = await res.json();
+    log.textContent = `[exit=${d.returncode}]\n${d.stdout || ''}${d.stderr || ''}`;
+    setBuildResult(d.returncode === 0 ? 'ok' : 'err', d.returncode === 0 ? 'Self-test đạt: bản học viên không lộ đáp án.' : `Self-test không đạt (mã thoát ${esc(d.returncode)}). Xem log bên dưới.`);
+  } catch(e){ log.textContent = 'Lỗi: ' + e; setBuildResult('err', 'Lỗi: ' + esc(e)); }
+  finally { setBtnLoading(btn, false); }
 }
+
 
 /* --- SECTION 2: CVAT LOCAL & ONLINE --- */
 function setCvatPreset(mode){
@@ -375,23 +723,24 @@ function cvatCreds(){
 function renderCvatTasks(tasks){
   const btnBatch = document.getElementById('btnCvatBatch');
   if(!tasks || !tasks.length){
-    document.getElementById('cvatTaskTable').innerHTML = '<span class="muted">Chưa có Task nào trên CVAT.</span>';
+    document.getElementById('cvatTaskTable').innerHTML = emptyHtml('list', 'Chưa có task nào trên CVAT', '', '', true);
     btnBatch.style.display = 'none';
     return;
   }
   btnBatch.style.display = 'inline-flex';
   document.getElementById('cvatTaskTable').innerHTML = `<table>
-    <thead><tr><th><input type="checkbox" onchange="document.querySelectorAll('.cvat-t-chk').forEach(c=>c.checked=this.checked)" /></th><th>ID</th><th>Tên Task</th><th>Frames</th><th>Thao tác</th></tr></thead>
+    <thead><tr><th class="check-col"><input type="checkbox" aria-label="Chọn tất cả task" onchange="document.querySelectorAll('.cvat-t-chk').forEach(c=>c.checked=this.checked)" /></th><th>ID</th><th>Tên task</th><th class="num">Frame</th><th></th></tr></thead>
     <tbody>${tasks.map(t => {
       const isAns = String(t.name).startsWith('M43-ANSWER-');   // task đáp án của giảng viên: không chấm
+      const nm = String(t.name).replace(/['"\\<>]/g,'');
       return `<tr>
-      <td>${isAns ? '' : `<input type="checkbox" class="cvat-t-chk" value="${t.id}" />`}</td>
-      <td><strong>#${t.id}</strong></td>
-      <td>${esc(t.name)} ${isAns ? '<span class="pill amber">Đáp án</span>' : (t.assignee ? `<span class="pill">${esc(t.assignee)}</span>` : '')}</td>
-      <td>${t.size}</td>
-      <td style="white-space:nowrap;">
-        <a class="btn sm" href="${esc(t.url)}" target="_blank">🔗 Mở</a>
-        ${isAns ? `<button class="btn sm" onclick="cvatDeleteAnswer(${t.id}, '${String(t.name).replace(/'/g,'')}')">Xóa</button>` : `<button class="btn green sm" onclick="cvatGradeTask(${t.id}, '${String(t.name).replace(/'/g,'')}')">🎓 Chấm</button>`}
+      <td class="check-col">${isAns ? '' : `<input type="checkbox" class="cvat-t-chk" value="${t.id}" aria-label="Chọn task ${t.id}" />`}</td>
+      <td class="nowrap"><strong>#${t.id}</strong></td>
+      <td>${esc(t.name)} ${isAns ? '<span class="pill">Đáp án</span>' : (t.assignee ? `<span class="pill">${esc(t.assignee)}</span>` : '')}</td>
+      <td class="num">${t.size}</td>
+      <td class="num">
+        <a class="btn sm ghost" href="${esc(t.url)}" target="_blank" rel="noopener">${ico('external','ico-sm')}Mở</a>
+        ${isAns ? `<button class="btn sm danger-ghost" onclick="cvatDeleteAnswer(${t.id}, '${nm}')">Xóa</button>` : `<button class="btn sm primary" onclick="cvatGradeTask(${t.id}, '${nm}')">Chấm</button>`}
       </td>
     </tr>`; }).join('')}</tbody></table>`;
 }
@@ -404,7 +753,8 @@ function cvatDisconnect(){
   document.getElementById('cvatToken').value = '';
   CVAT_USER = ''; CVAT_MEMBERS = [];
   setCvatOnline(false); renderMembers();
-  document.getElementById('cvatConnMsg').innerHTML = 'Đã ngắt kết nối. Mật khẩu / token đã được xóa khỏi tab này. Nhập lại rồi bấm <strong>Kết nối</strong> để tiếp tục.';
+  document.getElementById('cvatConnMsg').innerHTML = '<span class="dot"></span> Đã ngắt kết nối. Mật khẩu / token đã được xóa khỏi tab này.';
+  toast('Đã ngắt kết nối CVAT', 'info'); renderWorkspace();
   document.getElementById('cvatLog').textContent = 'Đã ngắt kết nối CVAT.';
 }
 async function cvatConnect(){
@@ -414,29 +764,30 @@ async function cvatConnect(){
   setCvatOnline(false);   // đang đổi / nối lại tài khoản: bỏ dữ liệu lớp cũ khỏi màn hình
   setBtnLoading(btn, true, 'Đang kết nối...');
   let sec = 0;
-  msg.innerHTML = `<span style="color:var(--cyan);font-weight:700;"><span class="spinner"></span>Đang kết nối tới ${creds.base_url} (0s)...</span>`;
-  log.textContent = `⏳ Đang đăng nhập & tải danh sách Task từ ${creds.base_url}...`;
-  const tm = setInterval(() => { sec++; msg.innerHTML = `<span style="color:var(--cyan);font-weight:700;"><span class="spinner"></span>Đang kết nối tới ${creds.base_url} (${sec}s)...</span>`; }, 1000);
+  msg.innerHTML = `<span class="spinner"></span> Đang kết nối tới ${esc(creds.base_url)} (0 giây)…`;
+  log.textContent = `Đang đăng nhập & tải danh sách Task từ ${creds.base_url}...`;
+  const tm = setInterval(() => { sec++; msg.innerHTML = `<span class="spinner"></span> Đang kết nối tới ${esc(creds.base_url)} (${sec} giây)…`; }, 1000);
   try {
     const res = await fetch('/api/cvat/connect', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(creds) });
     const d = await res.json();
     if(d.ok){
-      msg.innerHTML = `<span style="color:var(--green);font-weight:700;">✔ Đã kết nối ${esc(d.base_url)}${d.org ? ' · tổ chức ' + esc(d.org) : ''} (${d.tasks.length} Task, ${(d.members||[]).length} thành viên)</span>`;
-      log.textContent = `✔ Kết nối CVAT thành công (${sec}s)! Đã tải ${d.tasks.length} Task.` + (d.recovered ? `
-↺ Đã khôi phục ${d.recovered} bài đã giao từ CVAT.` : '') + (d.warning ? `\n⚠ ${d.warning}` : '');
+      msg.innerHTML = noticeHtml('ok', `Đã kết nối <strong>${esc(d.base_url)}</strong>${d.org ? ' · tổ chức ' + esc(d.org) : ''} · ${d.tasks.length} task, ${(d.members||[]).length} thành viên`);
+      log.textContent = `✓ Kết nối CVAT thành công (${sec}s)! Đã tải ${d.tasks.length} Task.` + (d.recovered ? `
+↺ Đã khôi phục ${d.recovered} bài đã giao từ CVAT.` : '') + (d.warning ? `\n! ${d.warning}` : '');
       renderCvatTasks(d.tasks);
       CVAT_MEMBERS = d.members || [];
       CVAT_ASSIGN = d.assignments || [];
       CVAT_USER = d.username || '';
       CVAT_ONLINE = true; CVAT_ONLINE_URL = d.base_url;
       if(d.last_run){ LAST_RUN = d.last_run; document.getElementById('cvatGradeOut').innerHTML = renderRunHtml(d.last_run); }
-      renderMembers(); renderAssignments();
+      renderMembers(); renderAssignments(); renderWorkspace();
+      toast(`Đã kết nối CVAT${d.username ? ' · ' + d.username : ''}`, 'ok');
     } else {
       setCvatOnline(false);
-      msg.innerHTML = `<span style="color:var(--red);">✘ ${d.error}</span>`;
-      log.textContent = '✘ ' + d.error;
+      msg.innerHTML = noticeHtml('err', esc(d.error));
+      log.textContent = '✗ ' + d.error;
     }
-  } catch(e){ setCvatOnline(false); msg.innerHTML = `<span style="color:var(--red);">✘ ${e}</span>`; log.textContent = '✘ ' + e; }
+  } catch(e){ setCvatOnline(false); msg.innerHTML = noticeHtml('err', esc(e)); log.textContent = '✗ ' + e; }
   finally { clearInterval(tm); setBtnLoading(btn, false); updateConnChip(); }
 }
 
@@ -444,20 +795,20 @@ async function cvatAssignStudent(){
   const log = document.getElementById('cvatLog'), btn = document.getElementById('btnAssignStu');
   const stuName = document.getElementById('cvatStudentName').value.trim();
   if(!stuName){
-    log.textContent = '⚠ Hãy nhập Tên học viên / Mã lớp trước khi tạo Task giao bài (vd: NguyenVanA).';
+    log.textContent = '! Hãy nhập Tên học viên / Mã lớp trước khi tạo Task giao bài (vd: NguyenVanA).';
     document.getElementById('cvatStudentName').focus();
     return;
   }
   setBtnLoading(btn, true, 'Đang tạo Task...');
   let sec = 0;
-  const tm = setInterval(() => { sec++; log.textContent = `⏳ Đang tạo Task Student & upload ZIP (${sec}s)...`; }, 1000);
+  const tm = setInterval(() => { sec++; log.textContent = `Đang tạo Task Student & upload ZIP (${sec}s)...`; }, 1000);
   try {
     const payload = Object.assign(cvatCreds(), { scene_id: document.getElementById('cvatScene').value, student_name: stuName });
     const res = await fetch('/api/cvat/assign_student', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
     const d = await res.json();
-    log.textContent = d.ok ? `✔ ĐÃ GIAO BÀI (${sec}s)!\n• Task #${d.task_id}: ${d.task_name}\n• Link: ${d.url}` : ('✘ ' + d.error);
+    log.textContent = d.ok ? `✓ ĐÃ GIAO BÀI (${sec}s)!\n• Task #${d.task_id}: ${d.task_name}\n• Link: ${d.url}` : ('✗ ' + d.error);
     if(d.tasks) renderCvatTasks(d.tasks);
-  } catch(e){ log.textContent = '✘ ' + e; }
+  } catch(e){ log.textContent = '✗ ' + e; }
   finally { clearInterval(tm); setBtnLoading(btn, false); }
 }
 
@@ -465,18 +816,18 @@ async function cvatCreateTeacher(){
   const log = document.getElementById('cvatLog'), btn = document.getElementById('btnCreateTea');
   setBtnLoading(btn, true, 'Đang tạo Đáp Án...');
   let sec = 0;
-  const tm = setInterval(() => { sec++; log.textContent = `⏳ Đang tạo Task Đáp Án & nạp GT 3D (${sec}s)...`; }, 1000);
+  const tm = setInterval(() => { sec++; log.textContent = `Đang tạo Task Đáp Án & nạp GT 3D (${sec}s)...`; }, 1000);
   try {
     const payload = Object.assign(cvatCreds(), { scene_id: document.getElementById('cvatScene').value });
     const res = await fetch('/api/cvat/create_teacher', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
     const d = await res.json();
-    log.textContent = d.ok ? (d.existed ? `ℹ Task đáp án này đã có sẵn, không tạo thêm.
+    log.textContent = d.ok ? (d.existed ? `i Task đáp án này đã có sẵn, không tạo thêm.
 • Task #${d.task_id}: ${d.task_name}
-• Link: ${d.url}` : `✔ ĐÃ TẠO TASK ĐÁP ÁN (${sec}s)!
+• Link: ${d.url}` : `✓ ĐÃ TẠO TASK ĐÁP ÁN (${sec}s)!
 • Task #${d.task_id}: ${d.task_name}
-• Link: ${d.url}`) : ('✘ ' + d.error);
+• Link: ${d.url}`) : ('✗ ' + d.error);
     if(d.tasks) renderCvatTasks(d.tasks);
-  } catch(e){ log.textContent = '✘ ' + e; }
+  } catch(e){ log.textContent = '✗ ' + e; }
   finally { clearInterval(tm); setBtnLoading(btn, false); }
 }
 
@@ -484,7 +835,7 @@ async function cvatCreateQaPair(){
   const log = document.getElementById('cvatLog'), btn = document.getElementById('btnCreatePair');
   setBtnLoading(btn, true, 'Đang tạo cặp A+B...');
   let sec = 0;
-  const tm = setInterval(() => { sec++; log.textContent = `⏳ Đang nhân bản 2 Task độc lập cho Người A & B (${sec}s)...`; }, 1000);
+  const tm = setInterval(() => { sec++; log.textContent = `Đang nhân bản 2 Task độc lập cho Người A & B (${sec}s)...`; }, 1000);
   try {
     const payload = Object.assign(cvatCreds(), {
       scene_id: document.getElementById('cvatScene').value,
@@ -494,47 +845,48 @@ async function cvatCreateQaPair(){
     const res = await fetch('/api/cvat/create_qa_pair', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
     const d = await res.json();
     if(d.ok){
-      log.textContent = `✔ ĐÃ TẠO CẶP TASK QA CHÉO (${sec}s)!\n` + d.created.map(c => `• ${c.who}: Task #${c.task_id} -> ${c.url}`).join('\n');
+      log.textContent = `✓ ĐÃ TẠO CẶP TASK QA CHÉO (${sec}s)!\n` + d.created.map(c => `• ${c.who}: Task #${c.task_id} -> ${c.url}`).join('\n');
       if(d.tasks) renderCvatTasks(d.tasks);
-    } else { log.textContent = '✘ ' + d.error; }
-  } catch(e){ log.textContent = '✘ ' + e; }
+    } else { log.textContent = '✗ ' + d.error; }
+  } catch(e){ log.textContent = '✗ ' + e; }
   finally { clearInterval(tm); setBtnLoading(btn, false); }
 }
 
 async function cvatGradeTask(taskId, taskName){
   const log = document.getElementById('cvatLog'), out = document.getElementById('cvatGradeOut');
   let sec = 0;
-  out.innerHTML = `<div class="alert-cyan"><span class="spinner"></span>Đang xuất bài từ CVAT Task #${taskId} &amp; chấm tự động...</div>`;
-  const tm = setInterval(() => { sec++; log.textContent = `⏳ Đang kéo & chấm Task #${taskId} (${sec}s)...`; }, 1000);
+  out.innerHTML = noticeHtml('info', `<span class="spinner"></span> Đang xuất bài từ CVAT task #${taskId} và chấm tự động…`);
+  const tm = setInterval(() => { sec++; log.textContent = `Đang kéo & chấm Task #${taskId} (${sec}s)...`; }, 1000);
   try {
     const payload = Object.assign(cvatCreds(), { task_id: taskId, scene_id: document.getElementById('cvatScene').value });
     const res = await fetch('/api/cvat/grade_task', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
     const d = await res.json();
     if(d.ok){
       const sc = d.report_json?.score_100;
-      log.textContent = `✔ ĐÃ CHẤM XONG TASK #${taskId} (${sec}s) — ĐIỂM: ${sc !== undefined ? sc.toFixed(1) + '/100' : 'OK'}`;
+      log.textContent = `✓ ĐÃ CHẤM XONG TASK #${taskId} (${sec}s) — ĐIỂM: ${sc !== undefined ? sc.toFixed(1) + '/100' : 'OK'}`;
       out.innerHTML = renderGradeCardHtml(d, `KẾT QUẢ CHẤM TASK #${taskId} — ${taskName || ''}`, taskName || `Task #${taskId}`);
     } else {
-      log.textContent = '✘ ' + (d.error || d.stderr);
-      out.innerHTML = `<div class="alert-red">✘ ${d.error || d.stderr}</div>`;
+      log.textContent = '✗ ' + (d.error || d.stderr);
+      out.innerHTML = noticeHtml('err', esc(d.error || d.stderr));
     }
-  } catch(e){ log.textContent = '✘ ' + e; }
+  } catch(e){ log.textContent = '✗ ' + e; }
   finally { clearInterval(tm); }
 }
 
 async function cvatBatchGrade(){
   const tids = Array.from(document.querySelectorAll('.cvat-t-chk:checked')).map(c => +c.value);
   const out = document.getElementById('cvatGradeOut');
-  if(!tids.length){ out.innerHTML = '<div class="alert-red">⚠ Hãy tích chọn ít nhất 1 Task trong bảng phía trên để chấm hàng loạt.</div>'; return; }
+  if(!tids.length){ out.innerHTML = noticeHtml('warn', 'Hãy tích chọn ít nhất 1 task trong bảng để chấm hàng loạt.'); return; }
   const btn = document.getElementById('btnCvatBatch');
   setBtnLoading(btn, true, `Đang chấm ${tids.length} Task...`);
-  out.innerHTML = `<div class="alert-cyan"><span class="spinner"></span>Đang kéo &amp; chấm ${tids.length} Task từ CVAT + Quét chống chép bài...</div>`;
+  out.innerHTML = noticeHtml('info', `<span class="spinner"></span> Đang kéo và chấm ${tids.length} task từ CVAT, quét chống chép bài…`);
   try {
     const payload = Object.assign(cvatCreds(), { task_ids: tids, scene_id: document.getElementById('cvatScene').value });
     const res = await fetch('/api/cvat/batch_grade', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
     const d = await res.json();
-    out.innerHTML = d.ok ? renderBatchHtml(d) : `<div class="alert-red">✘ ${d.error}</div>`;
-  } finally { setBtnLoading(btn, false); }
+    out.innerHTML = d.ok ? renderBatchHtml(d) : noticeHtml('err', esc(d.error));
+  } catch(e){ out.innerHTML = noticeHtml('err', esc(e)); }
+  finally { setBtnLoading(btn, false); }
 }
 
 
@@ -622,13 +974,13 @@ function renderMembers(){
   const known = new Set(CVAT_MEMBERS.map(m => m.username.toLowerCase()));
   const showAll = document.getElementById('cvatShowAll').checked;
   const rows = [...CVAT_MEMBERS.filter(m => showAll || m.role === 'worker'), ...CVAT_EXTRA.filter(u => !known.has(u.toLowerCase())).map(u => ({user_id: null, username: u, name: '', role: 'nhập tay'}))];
-  if(!rows.length){ box.innerHTML = CVAT_MEMBERS.length ? '<span class="muted">Tổ chức chưa có học viên (role worker). Mời học viên vào tổ chức trên CVAT, hoặc nhập username bên dưới.</span>' : '<span class="muted">Kết nối CVAT và nhập tổ chức để tải danh sách học viên, hoặc nhập username bên dưới.</span>'; return; }
+  if(!rows.length){ box.innerHTML = CVAT_MEMBERS.length ? '<span class="muted">Tổ chức chưa có học viên (role worker). Mời học viên vào tổ chức trên CVAT, hoặc thêm username bên dưới.</span>' : '<span class="muted">Kết nối CVAT và nhập tổ chức để tải danh sách học viên, hoặc thêm username bên dưới.</span>'; return; }
   box.innerHTML = rows.map(m => {
     const done = m.user_id && have.has(m.user_id);
-    return `<label style="display:flex;gap:8px;align-items:center;padding:3px 0;">
+    return `<label>
       <input type="checkbox" class="cvat-m-chk" data-user="${esc(m.username)}" data-uid="${m.user_id ?? ''}" ${done ? 'disabled' : ''} />
-      <strong>${esc(m.username)}</strong> <span class="muted">${esc(m.name)}</span> <span class="pill">${esc(m.role)}</span>
-      ${done ? '<span class="pill cyan">đã giao</span>' : ''}</label>`;
+      <span style="min-width:0;flex:1;"><strong>${esc(m.username)}</strong> <span class="muted">${esc(m.name)}</span></span>
+      ${done ? '<span class="pill ok">Đã giao</span>' : `<span class="pill">${esc(m.role)}</span>`}</label>`;
   }).join('');
 }
 function addManualStudent(){
@@ -643,13 +995,13 @@ function addManualStudent(){
 }
 
 function asgStatus(a){
-  if(a.missing) return '<span class="pill red">Task đã bị xóa</span>';
-  if(a.state === 'revoked') return '<span class="pill amber">Đã thu hồi</span>';
-  if(a.state === 'closed') return '<span class="pill cyan">Đã chốt</span>';
+  if(a.missing) return '<span class="pill err">Task đã bị xóa</span>';
+  if(a.state === 'revoked') return '<span class="pill">Đã thu hồi</span>';
+  if(a.state === 'closed') return '<span class="pill ok">Đã chốt</span>';
   const m = {'new': 'Chưa làm', 'in progress': 'Đang làm', 'completed': 'Học viên báo xong', 'rejected': 'Bị trả lại'};
   const txt = m[a.job_state] || 'Đã giao';
-  const col = a.job_state === 'completed' ? '' : (a.job_state === 'in progress' ? 'cyan' : 'amber');
-  return `<span class="pill ${col}">${txt}</span>${a.refresh_error ? ' <span class="muted" title="' + esc(a.refresh_error) + '">⚠</span>' : ''}`;
+  const col = a.job_state === 'completed' ? 'ok' : (a.job_state === 'in progress' ? 'info' : (a.job_state === 'rejected' ? 'warn' : ''));
+  return `<span class="pill ${col}">${txt}</span>${a.refresh_error ? ` <span style="color:var(--warn);display:inline-flex;vertical-align:middle;" title="${esc(a.refresh_error)}">${ico('alert','ico-sm')}</span>` : ''}`;
 }
 function renderAssignments(){
   renderGradeTable(); updateConnChip();
@@ -657,19 +1009,19 @@ function renderAssignments(){
   if(!box) return;
   const list = CVAT_ASSIGN;
   /* Mục 2 là nơi quản lý (cần CVAT): chưa kết nối thì không hiện bản lưu cũ để khỏi nhầm trạng thái. Điểm đã lưu xem ở Mục 3. */
-  if(!CVAT_ONLINE){ box.innerHTML = '<span class="muted">Kết nối CVAT để xem và quản lý bài đã giao của lớp bạn.</span>'; return; }
-  if(!list.length){ box.innerHTML = '<span class="muted">Chưa giao bài nào cho tổ chức / CVAT này.</span>'; return; }
+  if(!CVAT_ONLINE){ box.innerHTML = emptyHtml('plug', 'Chưa kết nối CVAT', 'Kết nối ở khung bên trái để xem và quản lý bài đã giao của lớp bạn.', '', true); return; }
+  if(!list.length){ box.innerHTML = emptyHtml('list', 'Chưa giao bài nào', 'Chọn scene và học viên ở khung Giao bài cho lớp, rồi bấm Giao bài.', '', true); return; }
   const keep = new Set(selectedAssignIds());   // giữ nguyên các ô đã tích khi bảng tự cập nhật
   box.innerHTML = `<table>
-    <thead><tr><th><input type="checkbox" onchange="document.querySelectorAll('.cvat-a-chk').forEach(c=>c.checked=this.checked)" /></th>
-    <th>Học viên</th><th>Task</th><th>Trạng thái</th><th>Điểm</th></tr></thead>
+    <thead><tr><th class="check-col"><input type="checkbox" aria-label="Chọn tất cả bài" onchange="document.querySelectorAll('.cvat-a-chk').forEach(c=>c.checked=this.checked)" /></th>
+    <th>Học viên</th><th>Task · scene</th><th>Trạng thái</th><th class="num">Điểm</th></tr></thead>
     <tbody>${list.map(a => {
       const g = a.last_grade;
-      const grade = g ? `<strong title="Xem chi tiết ở mục 3. Chấm Bài">${Number(g.score).toFixed(1)}</strong>` : '<span class="muted">—</span>';
-      return `<tr><td><input type="checkbox" class="cvat-a-chk" value="${esc(a.id)}" ${keep.has(a.id) ? 'checked' : ''} /></td>
+      const grade = g ? `<span class="score ${scoreTone(g.score)}" title="Xem chi tiết ở mục Chấm bài & Xếp hạng">${Number(g.score).toFixed(1)}</span>` : '<span class="muted">—</span>';
+      return `<tr><td class="check-col"><input type="checkbox" class="cvat-a-chk" value="${esc(a.id)}" aria-label="Chọn bài ${esc(a.username)}" ${keep.has(a.id) ? 'checked' : ''} /></td>
         <td><strong class="asg-user" title="${esc(a.username)}">${esc(a.username)}</strong></td>
-        <td class="nowrap" title="Bộ đề: ${esc(a.pack_id)}"><a href="${esc(a.url)}" target="_blank">#${a.task_id}</a><div class="muted" style="font-size:11px;">${esc(a.scene_id)}</div></td>
-        <td>${asgStatus(a)}</td><td class="nowrap">${grade}</td></tr>`;
+        <td class="nowrap" title="Bộ đề: ${esc(a.pack_id)}"><a href="${esc(a.url)}" target="_blank" rel="noopener">#${a.task_id}</a><div class="cell-sub">${esc(a.scene_id)}</div></td>
+        <td>${asgStatus(a)}</td><td class="num">${grade}</td></tr>`;
     }).join('')}</tbody></table>`;
 }
 /* /files/<đường dẫn>.md  ->  trang báo cáo đã dựng HTML (/report?file=...) */
@@ -702,17 +1054,23 @@ function setCvatOnline(on, url){
 /* Chip "đã kết nối / chưa kết nối" + làm mờ các nút bắt buộc phải có CVAT (Diff, Báo cáo vẫn dùng được offline) */
 function updateConnChip(){
   document.querySelectorAll('.conn-chip').forEach(el => {
-    if(CVAT_ONLINE){ el.className = 'conn-chip pill'; el.textContent = '● Đã kết nối' + (CVAT_USER ? ' · ' + CVAT_USER : ''); el.title = CVAT_ONLINE_URL; }
+    if(CVAT_ONLINE){ el.innerHTML = `<span class="dot ok"></span>CVAT · ${esc(CVAT_USER || 'đã kết nối')}`; el.title = 'Đã kết nối ' + CVAT_ONLINE_URL; }
     else {
-      el.className = 'conn-chip pill amber';
-      el.textContent = '○ Chưa kết nối CVAT';
-      el.title = 'Kết nối ở Mục 2 để xem bài đã giao và điểm của lớp bạn.';
+      el.innerHTML = '<span class="dot"></span>CVAT chưa kết nối';
+      el.title = 'Kết nối ở mục Giao bài & CVAT để xem bài đã giao và điểm của lớp bạn.';
     }
   });
+  const sub = document.getElementById('sideCvatSub');
+  if(sub) sub.textContent = CVAT_ONLINE ? cvatHost(CVAT_ONLINE_URL) : 'Bấm để kết nối';
+  const av = document.getElementById('topAvatar');
+  if(av){
+    if(CVAT_ONLINE && CVAT_USER){ av.textContent = CVAT_USER.trim().charAt(0).toUpperCase(); av.title = 'CVAT: ' + CVAT_USER; }
+    else { av.innerHTML = '<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>'; av.title = 'Chưa kết nối CVAT'; }
+  }
   const cb = document.getElementById('btnCvatConn');
   if(cb && !cb.querySelector('.spinner')){   // không đụng vào nút lúc đang quay "Đang kết nối..."
     cb.textContent = CVAT_ONLINE ? 'Ngắt kết nối' : 'Kết nối';
-    cb.className = CVAT_ONLINE ? 'btn amber' : 'btn primary';
+    cb.className = CVAT_ONLINE ? 'btn' : 'btn primary';
   }
   NEEDS_CVAT.forEach(id => {
     const b = document.getElementById(id);
@@ -741,26 +1099,26 @@ function gradeMetrics(a){
 function renderGradeTable(){
   const box = document.getElementById('cvatGradeTable');
   if(!box) return;
-  if(!CVAT_ONLINE){ box.innerHTML = '<span class="muted">Kết nối CVAT ở Mục 2 để xem bài đã giao và điểm của lớp bạn (mỗi giảng viên chỉ thấy lớp của tài khoản mình).</span>'; return; }
+  if(!CVAT_ONLINE){ box.innerHTML = emptyHtml('plug', 'Chưa kết nối CVAT', 'Mỗi giảng viên chỉ thấy lớp của tài khoản mình. Kết nối CVAT để xem bài đã giao và điểm.', `<button class="btn sm" onclick="openTab('t-cvat')">Kết nối CVAT</button>`, true); return; }
   const scene = document.getElementById('gradeScene').value;
   const list = CVAT_ASSIGN.filter(a => a.scene_id === scene);
   if(!list.length){
-    box.innerHTML = `<span class="muted">${CVAT_ASSIGN.length ? `Chưa có bài nào của scene ${esc(scene)}.` : 'Chưa giao bài nào cho tổ chức / CVAT này.'} Giao bài ở Mục 2.</span>`;
+    box.innerHTML = emptyHtml('list', CVAT_ASSIGN.length ? `Chưa có bài nào của scene ${esc(scene)}` : 'Chưa giao bài nào', 'Giao bài ở mục Giao bài & CVAT, hoặc đổi scene.', `<button class="btn sm" onclick="openTab('t-cvat')">Sang Giao bài</button>`, true);
     return;
   }
   const keep = new Set(selectedGradeIds()); GRADE_PRESEL.forEach(i => keep.add(i)); GRADE_PRESEL = new Set();
   box.innerHTML = `<table>
-    <thead><tr><th><input type="checkbox" onchange="document.querySelectorAll('.cvat-g-chk').forEach(c=>c.checked=this.checked)" /></th>
-    <th>Học viên</th><th>Task</th><th>Trạng thái</th><th>Điểm</th><th>F1</th><th>3D IoU</th><th>Sót / Thừa</th><th></th></tr></thead>
+    <thead><tr><th class="check-col"><input type="checkbox" aria-label="Chọn tất cả" onchange="document.querySelectorAll('.cvat-g-chk').forEach(c=>c.checked=this.checked)" /></th>
+    <th>Học viên</th><th>Task</th><th>Trạng thái</th><th class="num">Điểm</th><th class="num">F1</th><th class="num">3D IoU</th><th class="num" title="Số hộp sót (FN) / thừa (FP)">Sót / Thừa</th><th></th></tr></thead>
     <tbody>${list.map(a => {
       const g = a.last_grade, m = g ? gradeMetrics(a) : null;
       const cells = g
-        ? `<td style="font-weight:800;">${Number(g.score).toFixed(1)}</td><td>${pct(g.f1)}</td><td>${m.iou ?? '—'}</td><td>${m.fn ?? '—'} / ${m.fp ?? '—'}</td>
-           <td class="nowrap"><button class="btn sm primary" onclick="openVisualDiff('${esc(g.diff_id)}')">Soi lỗi</button> <a class="btn sm" href="${esc(reportHref(g.md_url))}" target="_blank">Báo cáo</a></td>`
+        ? `<td class="num"><span class="score ${scoreTone(g.score)}">${Number(g.score).toFixed(1)}</span></td><td class="num">${pct(g.f1)}</td><td class="num">${m.iou ?? '—'}</td><td class="num">${m.fn ?? '—'} / ${m.fp ?? '—'}</td>
+           <td class="num"><button class="btn sm" onclick="openVisualDiff('${esc(g.diff_id)}')">${ico('eye','ico-sm')}Soi lỗi</button> <a class="btn sm ghost" href="${esc(reportHref(g.md_url))}" target="_blank" rel="noopener">${ico('file','ico-sm')}Báo cáo</a></td>`
         : '<td colspan="5"><span class="muted">Chưa chấm</span></td>';
-      return `<tr><td><input type="checkbox" class="cvat-g-chk" value="${esc(a.id)}" ${keep.has(a.id) ? 'checked' : ''} /></td>
+      return `<tr><td class="check-col"><input type="checkbox" class="cvat-g-chk" value="${esc(a.id)}" aria-label="Chọn bài ${esc(a.username)}" ${keep.has(a.id) ? 'checked' : ''} /></td>
         <td><strong class="asg-user" title="${esc(a.username)}">${esc(a.username)}</strong></td>
-        <td class="nowrap"><a href="${esc(a.url)}" target="_blank">#${a.task_id}</a></td>
+        <td class="nowrap"><a href="${esc(a.url)}" target="_blank" rel="noopener">#${a.task_id}</a></td>
         <td>${asgStatus(a)}</td>${cells}</tr>`;
     }).join('')}</tbody></table>`;
 }
@@ -787,19 +1145,19 @@ async function cvatPost(path, extra){
 async function cvatAssignBatch(){
   const log = document.getElementById('cvatLog'), btn = document.getElementById('btnAssignBatch');
   const students = Array.from(document.querySelectorAll('.cvat-m-chk:checked')).map(c => ({username: c.dataset.user, user_id: c.dataset.uid ? +c.dataset.uid : null}));
-  if(!students.length){ log.textContent = '⚠ Hãy tích chọn ít nhất 1 học viên trong danh sách.'; return; }
+  if(!students.length){ log.textContent = '! Hãy tích chọn ít nhất 1 học viên trong danh sách.'; return; }
   setBtnLoading(btn, true, `Đang giao ${students.length} bài...`);
   let sec = 0;
-  const tm = setInterval(() => { sec++; log.textContent = `⏳ Đang tạo task, nạp ZIP và gán ${students.length} học viên (${sec}s)... Mỗi bài có thể mất vài chục giây.`; }, 1000);
+  const tm = setInterval(() => { sec++; log.textContent = `Đang tạo task, nạp ZIP và gán ${students.length} học viên (${sec}s)... Mỗi bài có thể mất vài chục giây.`; }, 1000);
   try {
     const d = await cvatPost('/api/cvat/assign_batch', {scene_id: document.getElementById('cvatScene').value, students});
     if(d.ok){
-      log.textContent = `${d.created ? '✔' : '⚠'} Đã giao ${d.created}/${students.length} bài (${sec}s)\n` + d.results.map(r =>
-        r.ok ? `• ${r.username}: task #${r.task_id} ✔` : `• ${r.username}: ${r.skipped ? 'bỏ qua' : '✘'} ${r.error}${r.task_id && !r.skipped ? ' (task #' + r.task_id + ' đã tạo nhưng chưa hoàn tất — kiểm tra trên CVAT)' : ''}`).join('\n');
+      log.textContent = `${d.created ? '✓' : '!'} Đã giao ${d.created}/${students.length} bài (${sec}s)\n` + d.results.map(r =>
+        r.ok ? `• ${r.username}: task #${r.task_id} ✓` : `• ${r.username}: ${r.skipped ? 'bỏ qua' : '✗'} ${r.error}${r.task_id && !r.skipped ? ' (task #' + r.task_id + ' đã tạo nhưng chưa hoàn tất — kiểm tra trên CVAT)' : ''}`).join('\n');
       CVAT_ASSIGN = d.assignments || [];
       renderAssignments(); renderMembers();
-    } else { log.textContent = '✘ ' + d.error; }
-  } catch(e){ log.textContent = '✘ ' + e; }
+    } else { log.textContent = '✗ ' + d.error; }
+  } catch(e){ log.textContent = '✗ ' + e; }
   finally { clearInterval(tm); setBtnLoading(btn, false); }
 }
 
@@ -828,7 +1186,7 @@ async function cvatRefreshAssign(silent){
       const t = new Date().toLocaleTimeString();
       if(changed.length) asgNote(`${t} · ` + changed.map(a => `${a.username}: ${ASG_LABEL[before[a.id]] || 'chưa rõ'} → ${ASG_LABEL[a.job_state] || a.job_state || 'chưa rõ'}`).join(' · '), 'ok');
       else asgNote(silent ? `Tự động cập nhật lúc ${t} · không có thay đổi` : `Đã cập nhật ${CVAT_ASSIGN.length} bài (${t}).`, silent ? '' : 'ok');
-      if(!silent) log.textContent = `✔ Đã cập nhật trạng thái ${CVAT_ASSIGN.length} bài từ CVAT.`;
+      if(!silent) log.textContent = `✓ Đã cập nhật trạng thái ${CVAT_ASSIGN.length} bài từ CVAT.`;
     } else if(!silent){ log.textContent = 'Lỗi: ' + d.error; asgNote('Lỗi: ' + d.error, 'err'); }
     else asgNote('Tự động cập nhật thất bại: ' + d.error, 'err');
   } catch(e){ if(!silent){ log.textContent = 'Lỗi: ' + e; asgNote('Lỗi: ' + e, 'err'); } }
@@ -858,17 +1216,18 @@ async function cvatGradeAssigned(){
   if(!target){ gradeNote(CVAT_ASSIGN.length ? `Không có bài nào của scene ${scene} (bộ đề ${ACTIVE_PACK_ID}). Đổi bộ đề / scene hoặc tích chọn bài cần chấm.` : 'Chưa giao bài nào. Hãy giao bài ở Mục 2 trước.', 'err'); return; }
   gradeNote(`Đang chấm ${target} bài...`);
   setBtnLoading(btn, true, `Đang chấm ${target} bài...`);
-  out.innerHTML = `<div class="alert-cyan"><span class="spinner"></span>Đang kéo ${target} bài từ CVAT, chấm điểm và dựng Visual Diff...</div>`;
+  out.innerHTML = noticeHtml('info', `<span class="spinner"></span> Đang kéo ${target} bài từ CVAT, chấm điểm và dựng Visual Diff…`);
   try {
     const d = await cvatPost('/api/cvat/grade_assignments', {scene_id: scene, assignment_ids: ids});
     if(d.ok){
       LAST_RUN = d.run;
       CVAT_ASSIGN = d.assignments || CVAT_ASSIGN; renderAssignments();
       out.innerHTML = renderRunHtml(d.run);
-      log.textContent = `✔ Đã chấm ${d.run.graded}/${d.run.count} bài. Điểm trung bình: ${d.run.avg_score ?? '—'}`;
+      log.textContent = `✓ Đã chấm ${d.run.graded}/${d.run.count} bài. Điểm trung bình: ${d.run.avg_score ?? '—'}`;
       gradeNote(`Đã chấm ${d.run.graded}/${d.run.count} bài, điểm trung bình ${d.run.avg_score ?? '—'}. Kết quả ở bảng bên trên.`, d.run.graded ? 'ok' : 'err');
-    } else { out.innerHTML = `<div class="alert-red">Lỗi: ${esc(d.error)}</div>`; gradeNote('Lỗi: ' + d.error, 'err'); }
-  } catch(e){ out.innerHTML = `<div class="alert-red">Lỗi: ${esc(e)}</div>`; gradeNote('Lỗi: ' + e, 'err'); }
+      renderWorkspace();
+    } else { out.innerHTML = noticeHtml('err', 'Lỗi: ' + esc(d.error)); gradeNote('Lỗi: ' + d.error, 'err'); }
+  } catch(e){ out.innerHTML = noticeHtml('err', 'Lỗi: ' + esc(e)); gradeNote('Lỗi: ' + e, 'err'); }
   finally { setBtnLoading(btn, false); }
 }
 
@@ -885,7 +1244,7 @@ async function cvatFinish(action){
     const d = await cvatPost('/api/cvat/finish_assignments', {action, assignment_ids: ids});
     if(d.ok){
       CVAT_ASSIGN = d.assignments || CVAT_ASSIGN; renderAssignments(); renderMembers();
-      log.textContent = d.results.map(r => `• ${r.username}: ${r.ok ? '✔' : '✘ ' + r.error}`).join('\n');
+      log.textContent = d.results.map(r => `• ${r.username}: ${r.ok ? '✓' : '✗ ' + r.error}`).join('\n');
       const okN = d.results.filter(r => r.ok).length;
       asgNote(`${action === 'close' ? 'Đã chốt' : 'Đã thu hồi quyền'} ${okN}/${d.results.length} bài.`, okN === d.results.length ? 'ok' : 'err');
     } else { log.textContent = 'Lỗi: ' + d.error; asgNote('Lỗi: ' + d.error, 'err'); }
@@ -943,9 +1302,9 @@ async function cvatDeleteAnswer(tid, name){
 function renderRunHtml(run){
   const rows = run.rows || [];
   const errs = rows.filter(r => !r.ok);
-  const errHtml = errs.length ? `<div class="alert-red" style="margin:8px 0;">${errs.map(r => `<div><strong>${esc(r.student)}</strong>: ${esc(r.error)}</div>`).join('')}</div>` : '';
-  const detail = (run.batch && !run.batch.error && run.batch.rows) ? `<details class="log-box"><summary>Xếp hạng, chống chép bài &amp; xuất CSV</summary>${renderBatchHtml(run.batch)}</details>` : '';
-  return `<h3>Lần chấm gần nhất <span class="muted" style="font-weight:400;">· ${esc(run.at)} · ${esc(run.scene_id)} · ${run.graded}/${run.count} bài · TB ${run.avg_score ?? '—'}</span></h3>${errHtml}${detail}`;
+  const errHtml = errs.length ? noticeHtml('err', errs.map(r => `<div><strong>${esc(r.student)}</strong>: ${esc(r.error)}</div>`).join('')) : '';
+  const detail = (run.batch && !run.batch.error && run.batch.rows) ? `<details class="disclose" open style="margin-top:4px;"><summary>Xếp hạng, chống chép bài &amp; xuất CSV</summary><div style="margin-top:10px;">${renderBatchHtml(run.batch)}</div></details>` : '';
+  return `<div class="row" style="margin-bottom:8px;"><span class="section-title" style="margin:0;">Lần chấm gần nhất</span><span class="hint">${esc(fmtWhen(run.at))} · ${esc(run.scene_id)} · ${run.graded}/${run.count} bài · điểm TB ${run.avg_score ?? '—'}</span></div>${errHtml}${detail}`;
 }
 
 /* --- Khôi phục trạng thái sau F5 --- */
@@ -958,7 +1317,7 @@ function restoreUiState(){
   try {
     const t = localStorage.getItem('m43_tab');
     const btn = t && document.querySelector(`.nav-btn[data-tab="${t}"]`);
-    if(btn && btn.offsetParent !== null) openTab(t);
+    if(btn && btn.offsetParent !== null) openTab(t); else openTab('t-home');
   } catch(_) {}
 }
 
@@ -968,9 +1327,9 @@ function updateLearnChecklist(){
   const done = chks.filter(c => c.checked).length;
   const msg = document.getElementById('learnCheckMsg');
   if(done === chks.length){
-    msg.innerHTML = '<span style="color:var(--green);font-weight:700;">✔ Xuất sắc! Bạn đã hoàn tất 4/4 bước rà soát — sẵn sàng nộp bài nhận điểm &amp; Chứng Chỉ!</span>';
+    msg.innerHTML = '<span style="color:var(--ok);font-weight:600;">Đã rà soát đủ 4/4 mục, sẵn sàng nộp bài.</span>';
     document.getElementById('learnProgBar').style.width = '70%';
-    document.getElementById('learnProgBadge').textContent = 'Sẵn sàng thi · 70%';
+    document.getElementById('learnProgBadge').textContent = 'Sẵn sàng nộp · 70%';
   } else {
     msg.innerHTML = `Đã kiểm tra: <strong>${done} / ${chks.length}</strong> mục.`;
     document.getElementById('learnProgBar').style.width = `${25 + done * 10}%`;
@@ -993,240 +1352,246 @@ function buildGuidedFeedbackHtml(r, diffId){
   for(const x of (r.rubric || [])) rubMap[x.key] = x;
 
   if(r.yaw_err_deg?.flipped_180 > 0){
-    tips.push(`🔄 <strong>Xoay ngược đầu xe 180° (${r.yaw_err_deg.flipped_180} hộp):</strong> Hãy kiểm tra lại mũi tên đầu xe trên khung Top (mặt xanh hướng về phía trước).`);
+    tips.push(`<strong>Xoay ngược đầu xe 180° (${r.yaw_err_deg.flipped_180} hộp):</strong> kiểm tra lại mũi tên đầu xe trên khung Top (mặt xanh hướng về phía trước).`);
   } else if(rubMap.yaw && rubMap.yaw.ratio !== null && rubMap.yaw.ratio < 0.90){
-    tips.push(`🧭 <strong>Lệch hướng Yaw (${pct(rubMap.yaw.ratio)} đạt):</strong> Góc xoay trung bình đang lệch ${r.yaw_err_deg?.mean ?? '—'}° (yêu cầu ≤ 15°). Hãy chỉnh sát cạnh xe hơn ở khung Top.`);
+    tips.push(`<strong>Lệch hướng Yaw (${pct(rubMap.yaw.ratio)} đạt):</strong> góc xoay trung bình lệch ${r.yaw_err_deg?.mean ?? '—'}° (yêu cầu ≤ 15°). Chỉnh sát cạnh xe hơn ở khung Top.`);
   }
   if(rubMap.position_size && rubMap.position_size.ratio !== null && rubMap.position_size.ratio < 0.88){
-    tips.push(`📐 <strong>Vị trí &amp; kích thước 3D IoU (${pct(rubMap.position_size.ratio)} đạt):</strong> Một số hộp bị lệch tâm hoặc thiếu chiều dài/rộng — bấm soi trên Visual Diff 6-Cam để chỉnh ôm sát viền xe.`);
+    tips.push(`<strong>Vị trí &amp; kích thước 3D IoU (${pct(rubMap.position_size.ratio)} đạt):</strong> một số hộp lệch tâm hoặc thiếu chiều dài/rộng. Soi trên Visual Diff để chỉnh ôm sát viền xe.`);
   }
   if(rubMap.class && rubMap.class.ratio !== null && rubMap.class.ratio < 0.95){
-    tips.push(`🏷️ <strong>Nhầm nhãn Class (${pct(rubMap.class.ratio)} đạt):</strong> Hãy nhìn kỹ ảnh camera 2D trước khi chốt nhãn <code>car / truck / bus</code>.`);
+    tips.push(`<strong>Nhầm nhãn class (${pct(rubMap.class.ratio)} đạt):</strong> nhìn kỹ ảnh camera 2D trước khi chốt nhãn <code>car / truck / bus</code>.`);
   }
   if(rubMap.bottom && rubMap.bottom.ratio !== null && rubMap.bottom.ratio < 0.95){
-    tips.push(`⬇️ <strong>Đáy hộp chưa chạm mặt đường (${pct(rubMap.bottom.ratio)} đạt):</strong> Kiểm tra lại khung chiếu Side &amp; Front để kéo đáy hộp sát mặt đường (≤ 20 cm).`);
+    tips.push(`<strong>Đáy hộp chưa chạm mặt đường (${pct(rubMap.bottom.ratio)} đạt):</strong> kiểm tra khung Side &amp; Front, kéo đáy hộp sát mặt đường (≤ 20 cm).`);
   }
-  // Find most missed class
   let worstCls = null, worstFn = 0;
   for(const [c, pc] of Object.entries(r.per_class || {})){
     const fn = Math.max(0, (pc.gt || 0) - (pc.tp || 0));
     if(fn > worstFn){ worstFn = fn; worstCls = c; }
   }
   if(worstCls && worstFn >= 3){
-    tips.push(`👀 <strong>Bỏ sót nhiều <code>${worstCls}</code> (${worstFn} hộp):</strong> Hãy quét kỹ các góc camera phụ (<code>CAM_BACK</code>, <code>CAM_FRONT_LEFT</code>) để không bỏ lỡ vật thể nhỏ.`);
+    tips.push(`<strong>Bỏ sót nhiều <code>${esc(worstCls)}</code> (${worstFn} hộp):</strong> quét kỹ các camera phụ (<code>CAM_BACK</code>, <code>CAM_FRONT_LEFT</code>) để không bỏ lỡ vật thể nhỏ.`);
   }
   if(r.tracking?.id_switches > 0){
-    tips.push(`🔗 <strong>Nhảy Track ID (${r.tracking.id_switches} lần IDSW):</strong> Hãy dùng chế độ Track và bấm phím <code>O</code> (Outside) khi vật thể bị khuất thay vì tạo hộp mới.`);
+    tips.push(`<strong>Nhảy Track ID (${r.tracking.id_switches} lần IDSW):</strong> dùng chế độ Track và bấm phím <code>O</code> (Outside) khi vật thể bị khuất thay vì tạo hộp mới.`);
   }
-  if(!tips.length){
-    tips.push(`🏆 <strong>Kỹ năng xuất sắc (${sc.toFixed(1)}/100)!</strong> Bạn đã làm chủ toàn bộ tiêu chí 3D IoU, hướng Yaw, chạm đáy và phân loại — đủ điều kiện cấp Chứng Chỉ 3D Annotator!`);
+  const good = !tips.length;
+  if(good){
+    tips.push(`<strong>Bài làm tốt (${sc.toFixed(1)}/100):</strong> đạt toàn bộ tiêu chí 3D IoU, hướng Yaw, chạm đáy và phân loại.`);
   }
 
-  // Update Guided Learning progress bar if student passed >= 85!
+  // Lộ trình học viên (Full Mode): cập nhật tiến độ khi đạt ≥ 85
   if(sc >= 85){
     const bar = document.getElementById('learnProgBar');
     const bdg = document.getElementById('learnProgBadge');
     const txt = document.getElementById('learnProgText');
     if(bar) bar.style.width = '100%';
-    if(bdg){ bdg.className = 'pill'; bdg.textContent = '🏆 Hoàn thành 100% · Đã mở khóa Chứng Chỉ!'; }
-    if(txt) txt.innerHTML = `Chúc mừng! Bạn đã đạt <strong style="color:var(--green);">${sc.toFixed(1)}/100</strong> — đã đủ chuẩn cấp Chứng Chỉ 3D Annotator!`;
+    if(bdg){ bdg.className = 'pill ok'; bdg.textContent = 'Hoàn thành · đã mở phiếu đánh giá'; }
+    if(txt) txt.innerHTML = `Bạn đạt <strong style="color:var(--ok);">${sc.toFixed(1)}/100</strong>, đủ chuẩn phiếu đánh giá 3D Annotator.`;
   }
 
   const firstWorst = (r.worst_pairs && r.worst_pairs.length) ? r.worst_pairs[0].frame : null;
   const jumpBtn = (diffId && firstWorst)
-    ? `<button class="btn primary sm" style="margin-top:8px;" onclick="openVisualDiff('${diffId}', '${firstWorst}')">🔍 Mở ngay frame lỗi nặng nhất (${firstWorst}) trên 6 Camera</button>`
+    ? `<button class="btn sm" style="margin-top:10px;" onclick="openVisualDiff('${esc(diffId)}', '${esc(firstWorst)}')">${ico('eye','ico-sm')}Mở frame lỗi nặng nhất (${esc(firstWorst)}) trên 6 camera</button>`
     : '';
-  return `
-    <div style="background:var(--color-primary-soft); border:1px solid rgba(15,118,110,0.35); border-radius:10px; padding:12px 14px; margin-bottom:12px;">
-      <div style="font-weight:700; color:var(--color-primary); margin-bottom:6px;">Tóm Tắt Lỗi Cần Góp Ý (Tự động theo bảng Rubric)</div>
-      <div style="display:flex; flex-direction:column; gap:5px; font-size:12.5px;">${tips.map(t => `<div>${t}</div>`).join('')}</div>
-      ${jumpBtn}
-    </div>
-  `;
+  return `<div><h4>Nhận xét theo rubric</h4><div class="tips"><ul>${tips.map(t => `<li class="${good ? 'good' : ''}">${ico(good ? 'check' : 'alert', 'ico-sm')}<div>${t}</div></li>`).join('')}</ul>${jumpBtn}</div></div>`;
 }
 
-/* --- SECTION 3: EXECUTIVE SCORECARD, CERTIFICATE PDF & BATCH GRADING --- */
+/* --- SECTION 3: SCORECARD, PHIẾU ĐÁNH GIÁ (Full Mode) & CHẤM CẢ LỚP --- */
 function printCertificate(studentName, score, f1, iou, yaw, certStatus){
   const w = window.open('', '_blank', 'width=860,height=640');
   const today = new Date().toLocaleDateString('vi-VN');
   const pass = score >= 85;
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Phiếu Đánh Giá M43 — ${studentName}</title>
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Phiếu đánh giá M43 — ${esc(studentName)}</title>
   <style>
-    body{font-family:'Segoe UI',sans-serif;background:#f8fafc;color:#0f172a;padding:36px;}
-    .cert{max-width:740px;margin:0 auto;background:#fff;border:6px double ${pass?'#059669':'#0284c7'};border-radius:16px;padding:34px 40px;box-shadow:0 10px 30px rgba(0,0,0,.08);}
-    .top{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #e2e8f0;padding-bottom:14px;margin-bottom:20px;}
-    h1{margin:0;font-size:22px;color:#0f172a;} .sub{font-size:13px;color:#64748b;}
-    .badge{padding:6px 14px;border-radius:999px;font-weight:800;font-size:13px;background:${pass?'#d1fae5':'#fef3c7'};color:${pass?'#065f46':'#92400e'};}
-    .score{font-size:52px;font-weight:900;color:${pass?'#059669':'#0284c7'};margin:12px 0;}
-    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0;}
-    .box{background:#f1f5f9;border-radius:10px;padding:12px;text-align:center;}
-    .box .v{font-size:20px;font-weight:800;color:#0f172a;} .box .l{font-size:12px;color:#64748b;}
+    body{font-family:'Segoe UI',system-ui,sans-serif;background:#f4f6f9;color:#0f172a;padding:36px;}
+    .cert{max-width:740px;margin:0 auto;background:#fff;border:1px solid #cbd5e1;border-top:4px solid ${pass?'#0f766e':'#2563eb'};border-radius:10px;padding:34px 40px;}
+    .top{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:14px;margin-bottom:20px;gap:16px;}
+    h1{margin:0;font-size:20px;} .sub{font-size:13px;color:#64748b;}
+    .badge{padding:4px 12px;border-radius:999px;font-weight:600;font-size:12.5px;background:${pass?'#f0fdfa':'#fffbeb'};color:${pass?'#0f766e':'#b45309'};border:1px solid ${pass?'#99f6e4':'#fcd34d'};white-space:nowrap;}
+    .score{font-size:48px;font-weight:700;color:#0f172a;margin:12px 0;font-variant-numeric:tabular-nums;}
+    .grid{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid #e2e8f0;border-radius:6px;margin:20px 0;}
+    .box{padding:12px;text-align:center;} .box+.box{border-left:1px solid #e2e8f0;}
+    .box .v{font-size:19px;font-weight:650;} .box .l{font-size:12px;color:#64748b;}
     .foot{display:flex;justify-content:space-between;margin-top:28px;padding-top:14px;border-top:1px solid #e2e8f0;font-size:12.5px;color:#475569;}
-    @media print { .no-print{display:none;} body{background:#fff;padding:0;} .cert{box-shadow:none;} }
+    @media print { .no-print{display:none;} body{background:#fff;padding:0;} }
   </style></head><body>
   <div class="cert">
     <div class="top">
-      <div><h1>PHIẾU ĐÁNH GIÁ &amp; CHỨNG NHẬN GÁN NHÃN 3D LIDAR</h1><div class="sub">Hệ thống M43 Studio · Chuẩn CVAT Datumaro 3D 1.0</div></div>
-      <div class="badge">${certStatus}</div>
+      <div><h1>Phiếu đánh giá gán nhãn 3D LiDAR</h1><div class="sub">M43 Studio · chuẩn CVAT Datumaro 3D 1.0</div></div>
+      <div class="badge">${esc(certStatus)}</div>
     </div>
-    <p style="font-size:15px;">Học viên / Ứng viên: <strong style="font-size:18px;">${studentName}</strong></p>
-    <div class="score">${Number(score).toFixed(1)} <span style="font-size:22px;color:#64748b;">/ 100 điểm</span></div>
+    <p style="font-size:15px;">Học viên: <strong style="font-size:18px;">${esc(studentName)}</strong></p>
+    <div class="score">${Number(score).toFixed(1)} <span style="font-size:20px;color:#64748b;font-weight:500;">/ 100</span></div>
     <div class="grid">
-      <div class="box"><div class="v">${f1}</div><div class="l">Độ chính xác F1</div></div>
-      <div class="box"><div class="v">${iou}</div><div class="l">3D IoU trung bình</div></div>
-      <div class="box"><div class="v">${yaw}</div><div class="l">Sai số hướng Yaw TB</div></div>
+      <div class="box"><div class="v">${esc(f1)}</div><div class="l">F1</div></div>
+      <div class="box"><div class="v">${esc(iou)}</div><div class="l">3D IoU trung bình</div></div>
+      <div class="box"><div class="v">${esc(yaw)}</div><div class="l">Sai số Yaw trung bình</div></div>
     </div>
     <p style="font-size:13.5px;color:#334155;">${pass
-      ? '✔ Đủ điều kiện cấp chứng nhận thực hành gán nhãn 3D LiDAR (đạt ngưỡng ≥ 85/100) và tham gia dự án gán nhãn dữ liệu thực tế.'
-      : '⚠ Cần xem lại các khung hình sai lệch trên Visual Diff (6 Camera) và thực hành bổ sung trước khi cấp chứng nhận.'}</p>
+      ? 'Đạt ngưỡng ≥ 85/100: đủ điều kiện xác nhận thực hành gán nhãn 3D LiDAR.'
+      : 'Chưa đạt ngưỡng 85/100: cần xem lại các frame sai lệch trên Visual Diff 6 camera và thực hành bổ sung.'}</p>
     <div class="foot">
-      <div>Ngày cấp: <strong>${today}</strong></div>
-      <div>Xác thực tự động bởi <strong>M43 Auto-Grader (T32)</strong></div>
+      <div>Ngày: <strong>${today}</strong></div>
+      <div>Chấm tự động bởi <strong>M43 Auto-Grader (T32)</strong></div>
     </div>
   </div>
   <div class="no-print" style="text-align:center;margin-top:18px;">
-    <button onclick="window.print()" style="padding:10px 22px;background:#0284c7;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;">🖨️ In / Lưu thành PDF</button>
+    <button onclick="window.print()" style="padding:9px 20px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;font-size:14px;">In / Lưu PDF</button>
   </div></body></html>`);
   w.document.close();
 }
 
+function certLabel(sc){ return sc >= 85 ? 'Đạt chứng chỉ (≥ 85)' : (sc >= 65 ? 'Đạt cơ bản' : 'Cần vẽ lại'); }
+
 function renderGradeCardHtml(d, title, studentName){
   const r = d.report_json;
   if(!r){
-    return `<pre class="term">${(d.report_md || d.stdout || '').replace(/</g,'&lt;')}</pre>`;
+    return `<div class="grade-body">${d.ok === false && d.error ? noticeHtml('err', esc(d.error)) : ''}<pre class="term">${esc(d.report_md || d.stdout || d.stderr || 'Không có báo cáo.')}</pre></div>`;
   }
   const sc = Number(r.score_100 ?? 0);
-  const scCol = sc >= 85 ? 'var(--green)' : (sc >= 65 ? 'var(--amber)' : 'var(--red)');
-  const rank = sc >= 85 ? '🏆 ĐẠT CHỨNG CHỈ (≥85)' : (sc >= 65 ? '🟡 ĐẠT CƠ BẢN' : '🔴 CẦN VẼ LẠI');
-  const sName = (studentName || 'HocVien').replace(/'/g, '');
+  const tone = scoreTone(sc);
+  const rank = certLabel(sc);
+  const sName = (studentName || 'HocVien').replace(/['"\\<>]/g, '');
 
   const rubricRows = (r.rubric || []).map(item => {
     const ratio = item.ratio;
     const barW = ratio === null || ratio === undefined ? 0 : Math.min(100, Math.round(ratio * 100));
-    const barCol = barW >= 85 ? '#34d399' : (barW >= 60 ? '#fbbf24' : '#f87171');
+    const bt = barW >= 85 ? 'ok' : (barW >= 60 ? 'warn' : 'err');
     return `<tr>
-      <td><strong>${item.criterion}</strong></td>
-      <td class="muted">${item.weight}%</td>
-      <td style="min-width:120px;">${ratio === null ? '<span class="muted">Quy đổi</span>' : `
-        <div style="display:flex;align-items:center;gap:8px;">
-          <div style="flex:1;height:8px;background:#1e293b;border-radius:99px;overflow:hidden;"><div style="width:${barW}%;height:100%;background:${barCol};"></div></div>
-          <span style="font-weight:700;color:${barCol};min-width:44px;text-align:right;">${pct(ratio)}</span>
-        </div>`}</td>
-      <td style="font-weight:800;text-align:right;">${item.points === null ? '—' : item.points.toFixed(2)}</td>
+      <td>${esc(item.criterion)}</td>
+      <td class="num">${item.weight}%</td>
+      <td style="min-width:160px;">${ratio === null ? '<span class="muted">Quy đổi</span>' : `<div class="bar-cell"><div class="bar"><i class="${bt}" style="width:${barW}%"></i></div><span class="num">${pct(ratio)}</span></div>`}</td>
+      <td class="num"><strong>${item.points === null ? '—' : item.points.toFixed(2)}</strong></td>
     </tr>`;
   }).join('');
 
   const classRows = Object.entries(r.per_class || {})
     .filter(([, c]) => (c.gt || 0) > 0 || (c.pred || 0) > 0)
     .map(([name, c]) => `<tr>
-      <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${COLORS[name]||'#38bdf8'};margin-right:6px;"></span><strong>${name}</strong></td>
-      <td>${c.gt}</td><td>${c.pred}</td><td style="color:var(--green);font-weight:700;">${c.tp}</td><td>${pct(c.f1)}</td>
+      <td><span class="cls-dot" style="background:${COLORS[name]||'#38bdf8'}"></span>${esc(name)}</td>
+      <td class="num">${c.gt}</td><td class="num">${c.pred}</td><td class="num">${c.tp}</td><td class="num">${pct(c.f1)}</td>
     </tr>`).join('');
 
   const worstRows = (r.worst_pairs || []).slice(0, 8).map(w => {
     const gLbl = w.gt_label || w.gt_class || '—';
     const sLbl = w.st_label || w.st_class || '—';
     const tid = (w.gt_track !== undefined && w.gt_track !== null) ? ` <span class="muted">#${w.gt_track}</span>` : '';
-    const dot = `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${COLORS[gLbl]||'#38bdf8'};margin-right:6px;"></span>`;
-    const jump = d.diff_id ? `class="clickable" title="Bấm để soi frame này trên 6 Camera" onclick="openVisualDiff('${d.diff_id}', '${w.frame}')"` : '';
+    const jump = d.diff_id ? `class="clickable" title="Bấm để soi frame này trên 6 camera" onclick="openVisualDiff('${esc(d.diff_id)}', '${esc(w.frame)}')"` : '';
+    const yawE = w.yaw_err_deg ?? 0;
     return `<tr ${jump}>
-      <td><code>${w.frame}</code></td>
-      <td>${dot}<strong>${gLbl}</strong>${tid}${w.class_ok ? '' : ` → <span style="color:var(--red);font-weight:700;">${sLbl}</span>`}</td>
-      <td style="color:${w.iou_ok?'var(--green)':'var(--red)'};font-weight:700;">${(w.iou_3d ?? 0).toFixed(2)}</td>
-      <td style="color:${(w.yaw_err_deg??0)<=15?'var(--green)':'var(--amber)'};">${(w.yaw_err_deg ?? 0).toFixed(1)}°</td>
-      <td>${((w.bottom_dz_m ?? 0)*100).toFixed(0)} cm</td>
+      <td><code>${esc(w.frame)}</code></td>
+      <td><span class="cls-dot" style="background:${COLORS[gLbl]||'#38bdf8'}"></span>${esc(gLbl)}${tid}${w.class_ok ? '' : ` → <span style="color:var(--err);font-weight:600;">${esc(sLbl)}</span>`}</td>
+      <td class="num"><span class="score ${w.iou_ok ? 'ok' : 'err'}">${(w.iou_3d ?? 0).toFixed(2)}</span></td>
+      <td class="num"><span class="${yawE <= 15 ? '' : 'score warn'}">${yawE.toFixed(1)}°</span></td>
+      <td class="num">${((w.bottom_dz_m ?? 0)*100).toFixed(0)} cm</td>
     </tr>`;
   }).join('');
 
+  const cov = (r.coverage_factor !== undefined && r.coverage_factor < 1)
+    ? `<div class="coverage-note"><strong>Hệ số phủ ${(r.coverage_factor*100).toFixed(1)}%</strong> = ghép được / (ghép được + sót + thừa) = ${r.matched_pairs} / (${r.matched_pairs} + ${r.fn} + ${r.fp}). Điểm rubric ${(r.score_raw ?? 0).toFixed(2)} × hệ số phủ = <strong>${(r.score_100 ?? 0).toFixed(2)}</strong>.</div>` : '';
+
   return `
-    <div style="background:var(--hero-grad);border:1px solid ${scCol};border-radius:12px;padding:16px 18px;margin-bottom:14px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-        <div>
-          <div class="muted" style="font-size:11.5px;text-transform:uppercase;">${title}</div>
-          <div style="display:flex;align-items:baseline;gap:10px;margin-top:4px;">
-            <span style="font-size:34px;font-weight:900;color:${scCol};line-height:1;">${sc.toFixed(1)}<span style="font-size:16px;color:var(--muted);"> / 100</span></span>
-            <span style="font-size:11.5px;font-weight:800;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,0.08);color:${scCol};">${rank}</span>
-          </div>
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          ${d.diff_id ? `<button class="btn primary sm" onclick="openVisualDiff('${d.diff_id}')">Soi Visual Diff (6-Cam)</button>` : ''}
-          <button class="btn amber sm ext-only" onclick="printCertificate('${sName}', ${sc}, '${pct(r.f1)}', '${r.mean_iou_3d ?? '—'}', '${r.yaw_err_deg?.mean ?? '—'}°', '${rank}')">In Chứng Chỉ PDF</button>
-          <a class="btn green sm" href="${d.md_url}" download>⬇ .md</a>
-          <a class="btn sm" href="${d.json_url}" download>⬇ .json</a>
-        </div>
+    <div class="grade-head">
+      <div style="min-width:0;">
+        <div class="grade-kicker">${esc(title)}</div>
+        <div class="grade-score"><span class="big score ${tone}">${sc.toFixed(1)}</span><span class="of">/ 100</span><span class="pill ${tone}" style="margin-left:6px;">${rank}</span></div>
       </div>
-      <div class="grid4" style="margin-top:12px;">
-        <div class="kpi-card"><div class="k-lbl">Hộp 3D (HV / GT)</div><div class="k-val">${r.student_boxes}/${r.gt_boxes}</div><div class="k-sub">TP ${r.tp} · FP ${r.fp} · FN ${r.fn}</div></div>
-        <div class="kpi-card"><div class="k-lbl">Độ chuẩn F1</div><div class="k-val" style="color:var(--cyan);">${pct(r.f1)}</div><div class="k-sub">P ${pct(r.precision)} · R ${pct(r.recall)}</div></div>
-        <div class="kpi-card"><div class="k-lbl">3D IoU &amp; Yaw TB</div><div class="k-val" style="color:var(--green);">${r.mean_iou_3d ?? '—'}</div><div class="k-sub">Yaw TB: ${r.yaw_err_deg?.mean ?? '—'}°</div></div>
-        <div class="kpi-card"><div class="k-lbl">Frames &amp; IDSW</div><div class="k-val" style="color:var(--amber);">${r.frames_with_student_boxes}/${r.frames_graded}</div><div class="k-sub">IDSW: ${r.tracking?.id_switches ?? 0}</div></div>
+      <div class="toolbar">
+        ${d.diff_id ? `<button class="btn sm primary" onclick="openVisualDiff('${esc(d.diff_id)}')">${ico('eye','ico-sm')}Soi Visual Diff</button>` : ''}
+        <button class="btn sm ext-only" onclick="printCertificate('${esc(sName)}', ${sc}, '${pct(r.f1)}', '${r.mean_iou_3d ?? '—'}', '${r.yaw_err_deg?.mean ?? '—'}°', '${rank}')">${ico('printer','ico-sm')}In phiếu</button>
+        ${d.md_url ? `<a class="btn sm" href="${esc(d.md_url)}" download>${ico('download','ico-sm')}.md</a>` : ''}
+        ${d.json_url ? `<a class="btn sm" href="${esc(d.json_url)}" download>${ico('download','ico-sm')}.json</a>` : ''}
       </div>
     </div>
-    ${buildGuidedFeedbackHtml(r, d.diff_id)}
-    <div style="margin-bottom:12px;"><h3>📋 Điểm từng tiêu chí Rubric</h3>
-      <table><thead><tr><th>Tiêu chí</th><th>Trọng số</th><th>Tỷ lệ đạt</th><th style="text-align:right;">Điểm</th></tr></thead><tbody>${rubricRows}</tbody></table>
-      ${(r.coverage_factor !== undefined && r.coverage_factor < 1) ? `<div style="margin-top:8px;font-size:12.5px;padding:8px 12px;border-radius:10px;background:rgba(251,191,36,0.1);border:1px solid rgba(251,191,36,0.35);">⚠️ <strong>Hệ số phủ ${(r.coverage_factor*100).toFixed(1)}%</strong> = ghép được / (ghép được + sót + thừa) = ${r.matched_pairs} / (${r.matched_pairs} + ${r.fn} + ${r.fp}). Điểm rubric ${(r.score_raw ?? 0).toFixed(2)} × hệ số phủ = <strong>${(r.score_100 ?? 0).toFixed(2)}</strong>.</div>` : ''}
+    <div class="grade-body">
+      <div class="stat-strip">
+        <div class="stat"><div class="k">Hộp 3D (HV / GT)</div><div class="v">${r.student_boxes} / ${r.gt_boxes}</div><div class="s">TP ${r.tp} · FP ${r.fp} · FN ${r.fn}</div></div>
+        <div class="stat"><div class="k">F1</div><div class="v">${pct(r.f1)}</div><div class="s">P ${pct(r.precision)} · R ${pct(r.recall)}</div></div>
+        <div class="stat"><div class="k">3D IoU trung bình</div><div class="v">${r.mean_iou_3d ?? '—'}</div><div class="s">Yaw TB ${r.yaw_err_deg?.mean ?? '—'}°</div></div>
+        <div class="stat"><div class="k">Frame có hộp / đã chấm</div><div class="v">${r.frames_with_student_boxes} / ${r.frames_graded}</div><div class="s">IDSW ${r.tracking?.id_switches ?? 0}</div></div>
+      </div>
+      ${buildGuidedFeedbackHtml(r, d.diff_id)}
+      <div><h4>Điểm từng tiêu chí rubric</h4>
+        <div class="tbl-frame"><table><thead><tr><th>Tiêu chí</th><th class="num">Trọng số</th><th>Tỷ lệ đạt</th><th class="num">Điểm</th></tr></thead><tbody>${rubricRows}</tbody></table></div>
+        ${cov}
+      </div>
+      ${classRows ? `<div><h4>Theo lớp vật thể</h4>
+        <div class="tbl-frame"><table><thead><tr><th>Class</th><th class="num">GT</th><th class="num">Học viên</th><th class="num">TP</th><th class="num">F1</th></tr></thead><tbody>${classRows}</tbody></table></div></div>` : ''}
+      ${worstRows ? `<div><h4>Hộp sai nhiều nhất ${d.diff_id ? '<span class="hint">bấm vào dòng để soi trên 6 camera</span>' : ''}</h4>
+        <div class="tbl-frame"><table><thead><tr><th>Frame</th><th>Nhãn (GT → HV)</th><th class="num">3D IoU</th><th class="num">Lệch Yaw</th><th class="num">Lệch đáy</th></tr></thead><tbody>${worstRows}</tbody></table></div></div>` : ''}
+      <details class="disclose"><summary>Báo cáo Markdown gốc</summary><pre class="term">${esc(d.report_md || '')}</pre></details>
     </div>
-    ${classRows ? `<div style="margin-bottom:12px;"><h3>🏷️ Theo từng lớp vật thể</h3>
-      <table><thead><tr><th>Class</th><th>GT</th><th>Học viên</th><th>TP</th><th>F1</th></tr></thead><tbody>${classRows}</tbody></table></div>` : ''}
-    ${worstRows ? `<div style="margin-bottom:10px;"><h3>⚠️ Top hộp sai nhiều nhất ${d.diff_id ? '<span class="muted" style="font-weight:400;">(bấm vào dòng để soi trên 6 Camera)</span>' : ''}</h3>
-      <table><thead><tr><th>Frame</th><th>Nhãn (GT → HV)</th><th>3D IoU</th><th>Lệch Yaw</th><th>Lệch đáy</th></tr></thead><tbody>${worstRows}</tbody></table></div>` : ''}
-    <details class="log-box"><summary>📄 Xem báo cáo Markdown gốc</summary><pre class="term">${(d.report_md||'').replace(/</g,'&lt;')}</pre></details>
   `;
 }
 
 function renderBatchHtml(d){
   const plagHtml = (d.plagiarism_alerts && d.plagiarism_alerts.length)
-    ? `<div class="alert-red"><strong>🚨 CẢNH BÁO CHỐNG CHÉP BÀI (${d.plagiarism_alerts.length} cặp trùng khớp &gt;99.5%):</strong><br/>` +
-      d.plagiarism_alerts.map(p => `• <strong>${p.student_a}</strong> ↔ <strong>${p.student_b}</strong>: giống nhau <strong>${p.similarity_pct}%</strong> (${p.matched_boxes} hộp 3D trùng khít)`).join('<br/>') + `</div>`
-    : `<div class="alert-cyan">✔ Đã quét chéo toàn bộ bài nộp: <strong>0 cặp nghi vấn sao chép bài!</strong></div>`;
+    ? noticeHtml('err', `<strong>Nghi chép bài: ${d.plagiarism_alerts.length} cặp trùng khớp trên 99,5%</strong><div style="margin-top:4px;">` +
+      d.plagiarism_alerts.map(p => `${esc(p.student_a)} ↔ ${esc(p.student_b)}: giống <strong>${p.similarity_pct}%</strong> (${p.matched_boxes} hộp 3D trùng khít)`).join('<br/>') + `</div>`)
+    : noticeHtml('ok', 'Đã quét chéo toàn bộ bài nộp: không có cặp nghi chép bài.');
 
   const missedTxt = (d.common_errors?.top_missed_classes || []).map(x => `${x.class} (${x.missed})`).join(', ') || 'Không đáng kể';
   return `
     ${plagHtml}
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
-        <h3 style="margin:0;">🏆 Bảng Xếp Hạng Lớp (${d.count} học viên)</h3>
-        <a class="btn green" href="${d.csv_url}" download>⬇ Xuất Bảng Điểm Excel (.csv)</a>
+    <div class="panel">
+      <div class="panel-head">
+        <h3>Bảng xếp hạng</h3><span class="sub">${d.count} học viên</span>
+        <span class="spacer"></span>
+        <a class="btn sm" href="${esc(d.csv_url)}" download>${ico('download','ico-sm')}Xuất CSV (Excel)</a>
       </div>
-      <div class="grid4" style="margin-bottom:14px;">
-        <div class="kpi-card"><div class="k-lbl">Điểm TB Cả Lớp</div><div class="k-val" style="color:var(--cyan);">${d.avg_score}</div><div class="k-sub">Thang điểm 100</div></div>
-        <div class="kpi-card"><div class="k-lbl">Đạt Chứng Chỉ (≥85)</div><div class="k-val" style="color:var(--green);">${d.cert_passed} / ${d.count}</div><div class="k-sub">${d.count ? Math.round(d.cert_passed*100/d.count) : 0}% lớp đạt</div></div>
-        <div class="kpi-card"><div class="k-lbl">Lỗi Sai Hướng / Sai Nhãn</div><div class="k-val" style="color:var(--amber);">${d.common_errors.yaw_error_rate_pct}% / ${d.common_errors.class_error_rate_pct}%</div><div class="k-sub">Tỷ lệ trên tổng hộp khớp</div></div>
-        <div class="kpi-card"><div class="k-lbl">Lớp Hay Bị Vẽ Sót Nhất</div><div class="k-val" style="font-size:14px;color:var(--red);">${missedTxt}</div><div class="k-sub">Gợi ý giảng viên nhấn mạnh</div></div>
+      <div class="panel-body" style="padding-bottom:0;">
+        <div class="stat-strip">
+          <div class="stat"><div class="k">Điểm TB cả lớp</div><div class="v">${d.avg_score}</div><div class="s">Thang 100</div></div>
+          <div class="stat"><div class="k">Đạt chứng chỉ (≥ 85)</div><div class="v">${d.cert_passed} / ${d.count}</div><div class="s">${d.count ? Math.round(d.cert_passed*100/d.count) : 0}% lớp</div></div>
+          <div class="stat"><div class="k">Sai hướng / sai nhãn</div><div class="v">${d.common_errors.yaw_error_rate_pct}% / ${d.common_errors.class_error_rate_pct}%</div><div class="s">Trên tổng hộp khớp</div></div>
+          <div class="stat"><div class="k">Lớp hay bị sót nhất</div><div class="v" style="font-size:14px;" title="${esc(missedTxt)}">${esc(missedTxt)}</div><div class="s">Nên nhấn mạnh khi giảng</div></div>
+        </div>
       </div>
-      <table>
-        <thead><tr><th>Hạng</th><th>Học viên / File</th><th>Điểm</th><th>Xếp loại</th><th>F1</th><th>3D IoU</th><th>Yaw TB</th><th class="ext-only">In Phiếu</th></tr></thead>
-        <tbody>${(d.rows || []).map((r, i) => `<tr>
-          <td><strong>#${i+1}</strong></td>
-          <td><strong>${r.student}</strong></td>
-          <td style="font-weight:900;color:${r.score_100>=85?'var(--green)':(r.score_100>=65?'var(--amber)':'var(--red)')};">${r.score_100.toFixed(1)}</td>
-          <td><span class="pill ${r.score_100>=85?'':'amber'}">${r.cert}</span></td>
-          <td>${pct(r.f1)}</td>
-          <td>${r.mean_iou_3d ?? '—'}</td>
-          <td>${r.mean_yaw_deg ?? '—'}°</td>
-          <td class="ext-only"><button class="btn sm" onclick="printCertificate('${r.student.replace(/'/g,'')}', ${r.score_100}, '${pct(r.f1)}', '${r.mean_iou_3d ?? '—'}', '${r.mean_yaw_deg ?? '—'}°', '${r.cert}')">PDF</button></td>
-        </tr>`).join('')}</tbody>
-      </table>
+      <div class="panel-body">
+        <div class="tbl-frame"><table>
+          <thead><tr><th class="num" style="width:56px;">Hạng</th><th>Học viên / file</th><th class="num">Điểm</th><th>Xếp loại</th><th class="num">F1</th><th class="num">3D IoU</th><th class="num">Yaw TB</th><th class="ext-only"></th></tr></thead>
+          <tbody>${(d.rows || []).map((r, i) => `<tr>
+            <td class="num"><span class="rank-no">${i+1}</span></td>
+            <td><strong>${esc(r.student)}</strong></td>
+            <td class="num"><span class="score ${scoreTone(r.score_100)}">${r.score_100.toFixed(1)}</span></td>
+            <td><span class="pill ${scoreTone(r.score_100)}">${esc(r.cert)}</span></td>
+            <td class="num">${pct(r.f1)}</td>
+            <td class="num">${r.mean_iou_3d ?? '—'}</td>
+            <td class="num">${r.mean_yaw_deg ?? '—'}°</td>
+            <td class="ext-only num"><button class="btn sm ghost" onclick="printCertificate('${esc(String(r.student).replace(/['"\\<>]/g,''))}', ${r.score_100}, '${pct(r.f1)}', '${r.mean_iou_3d ?? '—'}', '${r.mean_yaw_deg ?? '—'}°', '${esc(r.cert)}')">${ico('printer','ico-sm')}Phiếu</button></td>
+          </tr>`).join('')}</tbody>
+        </table></div>
+      </div>
     </div>
   `;
 }
 
 async function runGradeTests(){
-  const log = document.getElementById('gradeLog');
-  log.textContent = '⏳ Đang chạy bộ test chấm bài...';
-  const res = await fetch('/api/run_grade_tests', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
-  const d = await res.json();
-  log.textContent = `[exit=${d.returncode}]\n${d.stdout || ''}${d.stderr || ''}`;
+  const log = document.getElementById('gradeLog'), btn = document.getElementById('btnGradeTests');
+  log.parentElement.open = true;
+  log.textContent = 'Đang chạy bộ test chấm bài...';
+  setBtnLoading(btn, true, 'Đang chạy test…');
+  try {
+    const res = await fetch('/api/run_grade_tests', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
+    const d = await res.json();
+    log.textContent = `[exit=${d.returncode}]\n${d.stdout || ''}${d.stderr || ''}`;
+    toast(d.returncode === 0 ? 'Bộ test chấm bài: đạt' : `Bộ test chấm bài: không đạt (mã thoát ${d.returncode})`, d.returncode === 0 ? 'ok' : 'err');
+  } catch(e){ log.textContent = 'Lỗi: ' + e; }
+  finally { setBtnLoading(btn, false); }
 }
 
 async function runRealGrade(){
   const f = document.getElementById('studentFile').files[0];
   const errBox = document.getElementById('gradeErrBox');
   errBox.innerHTML = '';
-  if(!f){ errBox.innerHTML = '<div class="alert-red" style="margin-top:6px;">⚠ Hãy chọn file .zip hoặc .json bài làm học viên trước khi chấm.</div>'; return; }
+  if(!f){ errBox.innerHTML = noticeHtml('warn', 'Hãy chọn file .zip hoặc .json bài làm học viên trước khi chấm.'); return; }
+  if(!document.getElementById('teacherSelect').value){ errBox.innerHTML = noticeHtml('warn', 'Bộ đề đang chọn chưa có file đáp án Teacher. Chọn bộ đề khác ở thanh trên.'); return; }
   const btn = document.getElementById('btnGrade'), log = document.getElementById('gradeLog');
-  setBtnLoading(btn, true, 'Đang chấm bài...');
+  const wrap = document.getElementById('gradeReportWrap');
+  setBtnLoading(btn, true, 'Đang chấm bài…');
+  wrap.innerHTML = loadingHtml(`Đang chấm ${esc(f.name)}…`);
   try {
     const fd = new FormData();
     fd.append('student_file', f);
@@ -1236,17 +1601,18 @@ async function runRealGrade(){
     const res = await fetch('/api/grade', { method:'POST', body: fd });
     const d = await res.json();
     log.textContent = `[exit=${d.returncode}]\n${d.stdout || ''}${d.stderr || ''}`;
-    document.getElementById('gradeReportWrap').innerHTML = renderGradeCardHtml(d, `KẾT QUẢ CHẤM FILE: ${f.name}`, f.name);
-  } finally { setBtnLoading(btn, false); }
+    wrap.innerHTML = renderGradeCardHtml(d, `Kết quả chấm file ${f.name}`, f.name);
+  } catch(e){ wrap.innerHTML = `<div class="grade-body">${noticeHtml('err', 'Lỗi: ' + esc(e))}</div>`; }
+  finally { setBtnLoading(btn, false); }
 }
 
 async function runBatchGrade(){
   const files = document.getElementById('batchFiles').files;
   const wrap = document.getElementById('batchResultWrap');
-  if(!files.length){ wrap.innerHTML = '<div class="alert-red">⚠ Hãy chọn ít nhất 1 file bài làm học viên (.zip / .json) để chấm cả lớp.</div>'; return; }
+  if(!files.length){ wrap.innerHTML = noticeHtml('warn', 'Hãy chọn ít nhất 1 file bài làm (.zip / .json) để chấm cả lớp.'); return; }
   const btn = document.getElementById('btnBatchGrade');
-  setBtnLoading(btn, true, `Đang chấm ${files.length} bài...`);
-  wrap.innerHTML = `<div class="alert-cyan"><span class="spinner"></span>Đang chấm ${files.length} bài học viên &amp; chạy kiểm tra chống chép bài...</div>`;
+  setBtnLoading(btn, true, `Đang chấm ${files.length} bài…`);
+  wrap.innerHTML = noticeHtml('info', `<span class="spinner"></span> Đang chấm ${files.length} bài và chạy kiểm tra chống chép bài…`);
   try {
     const fd = new FormData();
     for(const f of files) fd.append('student_files', f);
@@ -1254,19 +1620,20 @@ async function runBatchGrade(){
     fd.append('teacher_zip', document.getElementById('batchTeacherSelect').value);
     const res = await fetch('/api/batch_grade', { method:'POST', body: fd });
     const d = await res.json();
-    wrap.innerHTML = d.ok ? renderBatchHtml(d) : `<div class="alert-red">✘ ${d.error}</div>`;
-  } finally { setBtnLoading(btn, false); }
+    wrap.innerHTML = d.ok ? renderBatchHtml(d) : noticeHtml('err', esc(d.error));
+  } catch(e){ wrap.innerHTML = noticeHtml('err', 'Lỗi: ' + esc(e)); }
+  finally { setBtnLoading(btn, false); }
 }
 
-/* --- SECTION 4: BRANCH 2 CROSS-QA & CONSENSUS GT --- */
+/* --- QA CHÉO & CONSENSUS GT (Full Mode) --- */
 async function runConsensusQa(){
   const fa = document.getElementById('consFileA').files[0];
   const fb = document.getElementById('consFileB').files[0];
   const wrap = document.getElementById('consensusResultWrap');
-  if(!fa || !fb){ wrap.innerHTML = '<div class="alert-red">⚠ Hãy chọn đủ cả 2 file bài vẽ độc lập: Người A và Người B (.zip / .json).</div>'; return; }
+  if(!fa || !fb){ wrap.innerHTML = noticeHtml('warn', 'Hãy chọn đủ 2 file bài vẽ độc lập: Người A và Người B (.zip / .json).'); return; }
   const btn = document.getElementById('btnRunCons');
-  setBtnLoading(btn, true, 'Đang QA chéo & hợp nhất...');
-  wrap.innerHTML = `<div class="alert-cyan"><span class="spinner"></span>Đang so khớp 3D IoU giữa Người A &amp; Người B và hợp nhất Consensus GT...</div>`;
+  setBtnLoading(btn, true, 'Đang QA chéo…');
+  wrap.innerHTML = noticeHtml('info', '<span class="spinner"></span> Đang so khớp 3D IoU giữa Người A và Người B, hợp nhất Consensus GT…');
   try {
     const fd = new FormData();
     fd.append('file_a', fa);
@@ -1277,41 +1644,45 @@ async function runConsensusQa(){
     fd.append('yaw_agree', document.getElementById('consYaw').value);
     const res = await fetch('/api/consensus_qa', { method:'POST', body: fd });
     const d = await res.json();
-    if(!d.ok){ wrap.innerHTML = `<div class="alert-red">✘ ${d.error}</div>`; return; }
+    if(!d.ok){ wrap.innerHTML = noticeHtml('err', esc(d.error)); return; }
 
-    const confRows = (d.conflicts || []).map(c => `<tr class="clickable" onclick="openVisualDiff('${d.diff_id}', '${c.frame}')">
-      <td><code>${c.frame}</code></td>
-      <td><strong>${c.label_a}</strong> vs <strong>${c.label_b}</strong></td>
-      <td style="color:var(--red);font-weight:700;">${c.iou_3d}</td>
-      <td style="color:var(--amber);">${c.yaw_err_deg}°</td>
-      <td class="muted">${c.reason}</td>
+    const confRows = (d.conflicts || []).map(c => `<tr class="clickable" onclick="openVisualDiff('${esc(d.diff_id)}', '${esc(c.frame)}')">
+      <td><code>${esc(c.frame)}</code></td>
+      <td>${esc(c.label_a)} <span class="muted">vs</span> ${esc(c.label_b)}</td>
+      <td class="num"><span class="score err">${c.iou_3d}</span></td>
+      <td class="num">${c.yaw_err_deg}°</td>
+      <td class="muted">${esc(c.reason)}</td>
     </tr>`).join('');
 
     wrap.innerHTML = `
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
-          <h3 style="margin:0;">🤝 Kết Quả QA Chéo: ${d.file_a} ↔ ${d.file_b}</h3>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn primary sm" onclick="openVisualDiff('${d.diff_id}')">🔍 Soi Visual Diff (A vs B trên 6-Cam)</button>
-            <a class="btn green sm" href="${d.consensus_zip_url}" download>⬇ Tải Consensus GT (.zip Train AI)</a>
-            <a class="btn sm" href="${d.consensus_json_url}" download>⬇ consensus_gt.json</a>
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Kết quả QA chéo</h3><span class="sub">${esc(d.file_a)} ↔ ${esc(d.file_b)}</span>
+          <span class="spacer"></span>
+          <button class="btn sm" onclick="openVisualDiff('${esc(d.diff_id)}')">${ico('eye','ico-sm')}Soi A vs B trên 6 camera</button>
+          <a class="btn sm primary" href="${esc(d.consensus_zip_url)}" download>${ico('download','ico-sm')}Consensus GT (.zip)</a>
+          <a class="btn sm" href="${esc(d.consensus_json_url)}" download>${ico('download','ico-sm')}consensus_gt.json</a>
+        </div>
+        <div class="panel-body">
+          <div class="stat-strip" style="margin-bottom:16px;">
+            <div class="stat"><div class="k">Agreement F1</div><div class="v">${pct(d.agreement_f1)}</div><div class="s">Consensus rate ${pct(d.consensus_rate)}</div></div>
+            <div class="stat"><div class="k">Đồng thuận → Consensus GT</div><div class="v">${d.agreed_boxes} hộp</div><div class="s">Đã hợp nhất 3D box</div></div>
+            <div class="stat"><div class="k">Mâu thuẫn cần duyệt</div><div class="v" style="${d.conflict_boxes > 0 ? 'color:var(--warn);' : ''}">${d.conflict_boxes} hộp</div><div class="s">Lệch nhãn ${d.class_mismatches} · IoU TB ${d.mean_iou_3d}</div></div>
+            <div class="stat"><div class="k">Chỉ 1 người vẽ</div><div class="v" style="${(d.only_a_boxes + d.only_b_boxes) > 0 ? 'color:var(--err);' : ''}">${d.only_a_boxes} A / ${d.only_b_boxes} B</div><div class="s">Yaw lệch TB ${d.mean_yaw_err_deg}°</div></div>
           </div>
+          <h4 class="section-title">Hộp mâu thuẫn cần reviewer chốt <span class="hint" style="font-weight:400;">bấm vào dòng để soi trên 6 camera</span></h4>
+          ${confRows ? `<div class="tbl-frame" style="max-height:420px;"><table><thead><tr><th>Frame</th><th>Nhãn (A vs B)</th><th class="num">3D IoU</th><th class="num">Lệch Yaw</th><th>Lý do</th></tr></thead><tbody>${confRows}</tbody></table></div>`
+            : noticeHtml('ok', 'Không có hộp mâu thuẫn: 2 người vẽ đồng thuận hoàn toàn.')}
         </div>
-        <div class="grid4" style="margin-bottom:14px;">
-          <div class="kpi-card"><div class="k-lbl">Độ Đồng Thuận (Agreement F1)</div><div class="k-val" style="color:var(--green);">${pct(d.agreement_f1)}</div><div class="k-sub">Consensus Rate: ${pct(d.consensus_rate)}</div></div>
-          <div class="kpi-card"><div class="k-lbl">🟢 Chốt Tự Động → Consensus GT</div><div class="k-val" style="color:var(--cyan);">${d.agreed_boxes} box</div><div class="k-sub">3D Box Fusion đã hợp nhất</div></div>
-          <div class="kpi-card"><div class="k-lbl">🟡 Mâu Thuẫn Cần Duyệt</div><div class="k-val" style="color:var(--amber);">${d.conflict_boxes} box</div><div class="k-sub">Lệch nhãn: ${d.class_mismatches} · IoU TB ${d.mean_iou_3d}</div></div>
-          <div class="kpi-card"><div class="k-lbl">🔴 Chỉ 1 Người Vẽ (Sót/Thừa)</div><div class="k-val" style="color:var(--red);">${d.only_a_boxes} A / ${d.only_b_boxes} B</div><div class="k-sub">Yaw lệch TB: ${d.mean_yaw_err_deg}°</div></div>
-        </div>
-        <h3>🟡 Danh Sách Hộp Mâu Thuẫn Cần Reviewer Chốt <span class="muted" style="font-weight:400;">(bấm vào dòng để soi trên 6 Camera)</span></h3>
-        ${confRows ? `<table><thead><tr><th>Frame</th><th>Nhãn (A vs B)</th><th>3D IoU</th><th>Lệch Yaw</th><th>Lý do mâu thuẫn</th></tr></thead><tbody>${confRows}</tbody></table>`
-          : '<div class="alert-cyan">✔ Không có hộp mâu thuẫn nào — 2 người vẽ đồng thuận tuyệt đối!</div>'}
       </div>
     `;
-  } finally { setBtnLoading(btn, false); }
+  } catch(e){ wrap.innerHTML = noticeHtml('err', 'Lỗi: ' + esc(e)); }
+  finally { setBtnLoading(btn, false); }
 }
 
+
 /* --- SECTION 5: LIVE 6-CAM VIEWER & VISUAL DIFF --- */
+function resetAllCamZoom(){ camResetAll(); }   // tên cũ còn được gọi ở bản HTML trước
 async function openVisualDiff(diffId, jumpFrameId){
   const res = await fetch(`/api/diff?id=${encodeURIComponent(diffId)}`);
   const d = await res.json();
@@ -1340,13 +1711,16 @@ async function loadScene(jumpFrameId){
   if(!sid) return;
   const mySeq = ++vLoadSeq;
   vSelTrack = null;
-  document.getElementById('vFrameText').textContent = `⏳ Đang tải ${ACTIVE_PACK_ID} / ${sid}...`;
-  document.getElementById('vBoxInfo').textContent = 'Click vào bất kỳ hộp 3D nào trên BEV để soi tọa độ, kích thước, Euler và làm nổi bật trên 6 Camera.';
-  const res = await fetch(`/api/scene?pack=${encodeURIComponent(ACTIVE_PACK_ID)}&id=${encodeURIComponent(sid)}`);
-  const d = await res.json();
+  document.getElementById('vFrameText').textContent = `Đang tải ${sid}…`;
+  document.getElementById('vBoxInfo').textContent = 'Bấm vào một hộp trên BEV để xem tọa độ, kích thước, góc Euler và làm nổi bật trên 6 camera.';
+  let d;
+  try {
+    const res = await fetch(`/api/scene?pack=${encodeURIComponent(ACTIVE_PACK_ID)}&id=${encodeURIComponent(sid)}`);
+    d = await res.json();
+  } catch(e){ d = {error: 'Không tải được scene: ' + e}; }
   if(mySeq !== vLoadSeq) return; // Discard stale response
   vData = d;
-  if(vData.error){ document.getElementById('vBoxInfo').textContent = vData.error; return; }
+  if(vData.error){ document.getElementById('vBoxInfo').innerHTML = noticeHtml('err', esc(vData.error)); document.getElementById('vFrameText').textContent = 'Lỗi tải scene'; return; }
   vIdx = 0;
   if(jumpFrameId){
     const found = vData.frames.findIndex(f => f.id === jumpFrameId);
@@ -1359,7 +1733,12 @@ async function loadScene(jumpFrameId){
 
 function vSet(i){ if(!vData) return; vIdx = Math.max(0, Math.min(vData.frames.length-1, i)); document.getElementById('vSlider').value = vIdx; drawViewer(); }
 function vStep(d){ if(!vData) return; vSet((vIdx + d + vData.frames.length) % vData.frames.length); }
-function toggleVPlay(){ vPlaying = !vPlaying; document.getElementById('vPlayBtn').textContent = vPlaying ? '⏸ Dừng' : '▶ Phát'; if(vPlaying) vTimer = setInterval(()=>vStep(1), 320); else clearInterval(vTimer); }
+function toggleVPlay(){
+  vPlaying = !vPlaying;
+  const b = document.getElementById('vPlayBtn');
+  b.innerHTML = ico(vPlaying ? 'pause' : 'play'); b.title = vPlaying ? 'Dừng' : 'Phát'; b.setAttribute('aria-label', b.title);
+  if(vPlaying) vTimer = setInterval(()=>vStep(1), 320); else clearInterval(vTimer);
+}
 function w2c(x, y, W, H){ return [W/2 + (x/58)*(W/2-22), H/2 - (y/58)*(H/2-22)]; }
 
 // ===== Zoom / Pan cho 6 camera (kiểu CVAT) =====
@@ -1396,7 +1775,7 @@ function camReset(canvas){ const v = camView(canvas._cam); v.s = 1; v.tx = 0; v.
 function camToggleBig(cell){
   cell.classList.toggle('big');
   const cv = cell.querySelector('canvas');
-  cell.querySelector('.cam-big').textContent = cell.classList.contains('big') ? '⤡' : '⛶';
+  setBigIcon(cell);
   camRedraw(cv);
 }
 function camBindEvents(canvas, cell){
@@ -1457,6 +1836,13 @@ function camBindEvents(canvas, cell){
   cell.querySelector('.cam-out').onclick = () => camZoomAt(canvas, 1 / 1.5, canvas._cw / 2, canvas._ch / 2);
   cell.querySelector('.cam-fit').onclick = () => camReset(canvas);
   cell.querySelector('.cam-big').onclick = () => camToggleBig(cell);
+}
+function setBigIcon(cell){
+  const b = cell.querySelector('.cam-big');
+  if(!b) return;
+  const big = cell.classList.contains('big');
+  b.innerHTML = `<svg viewBox="0 0 24 24">${IC[big ? 'shrink' : 'expand']}</svg>`;
+  b.title = big ? 'Thu nhỏ ô này' : 'Mở rộng ô này';
 }
 function camResetAll(){
   for(const k of Object.keys(CAM_VIEW)){ CAM_VIEW[k].s = 1; CAM_VIEW[k].tx = 0; CAM_VIEW[k].ty = 0; }
@@ -1621,9 +2007,9 @@ function renderIssuePanel(){
   }).join('');
   box.style.display = 'block';
   box.innerHTML = `
-    <h3 style="margin-top:14px;">⚠️ Danh sách lỗi (${issues.length}) <span class="muted" style="font-weight:400;font-size:11.5px;">bấm một dòng để zoom vào box</span></h3>
+    <h3>Danh sách lỗi <span class="pill">${issues.length}</span> <span class="hint" style="font-weight:400;">bấm một dòng để zoom vào hộp</span></h3>
     <div class="chip-row">${chips}
-      <label class="muted" style="font-size:12px;margin-left:auto;"><input type="checkbox" ${ISSUE_ONLY_FRAME ? 'checked' : ''} onchange="setIssueOnlyFrame(this.checked)" /> Chỉ frame này</label></div>
+      <label class="check" style="font-size:12px;margin-left:auto;"><input type="checkbox" ${ISSUE_ONLY_FRAME ? 'checked' : ''} onchange="setIssueOnlyFrame(this.checked)" /> Chỉ frame này</label></div>
     <div class="issue-scroll"><table><thead><tr><th>Frame</th><th>Lỗi</th><th>Vật thể</th><th>Chi tiết</th></tr></thead><tbody>${body || '<tr><td colspan="4" class="muted">Không có lỗi nào khớp bộ lọc.</td></tr>'}</tbody></table></div>
     ${rows.length > LIMIT ? `<div class="muted" style="font-size:11.5px;margin-top:4px;">Hiện ${LIMIT}/${rows.length} dòng đầu — hãy dùng bộ lọc để thu hẹp.</div>` : ''}`;
 }
@@ -1663,7 +2049,7 @@ function focusIssue(gi){
   const df = ACTIVE_DIFF.frames[fr.id];
   // thu nhỏ mọi camera về vừa khung, rồi zoom vào camera tốt nhất
   for(const k of Object.keys(CAM_VIEW)){ CAM_VIEW[k].s = 1; CAM_VIEW[k].tx = 0; CAM_VIEW[k].ty = 0; }
-  document.querySelectorAll('#camGrid .cam-cell').forEach(c => { c.classList.remove('big'); const b = c.querySelector('.cam-big'); if(b) b.textContent = '⛶'; });
+  document.querySelectorAll('#camGrid .cam-cell').forEach(c => { c.classList.remove('big'); setBigIcon(c); });
   let target = null;
   if(df){
     const useRef = it.ref_idx !== null && it.ref_idx !== undefined;
@@ -1687,7 +2073,7 @@ function focusIssue(gi){
     const cell = document.getElementById(`camCv_${target}`)?.parentElement;
     if(cell){
       cell.classList.add('big');
-      const b = cell.querySelector('.cam-big'); if(b) b.textContent = '⤡';
+      setBigIcon(cell);
       document.querySelectorAll('#camGrid canvas').forEach(camRedraw);
       cell.scrollIntoView({behavior: 'smooth', block: 'nearest'});
     }
@@ -1706,7 +2092,13 @@ function drawViewer(){
   if(ACTIVE_DIFF){
     banner.style.display = 'flex';
     if(hint) hint.style.display = 'none';
-    document.getElementById('diffBannerText').innerHTML = `<strong>🔍 ${ACTIVE_DIFF.title}</strong> &nbsp;|&nbsp; <span style="color:var(--green);">┄ Nét đứt xanh: ${ACTIVE_DIFF.ref_label}</span> &nbsp;·&nbsp; <span style="color:var(--cyan);">▬ Xanh dương: Khớp</span> &nbsp;·&nbsp; <span style="color:var(--amber);font-weight:700;">┄ Vàng đậm: SÓT (không vẽ)</span> &nbsp;·&nbsp; <span style="color:var(--red);font-weight:700;">▬ Đỏ đậm: Sai lệch / Mâu thuẫn / Vẽ thừa</span>`;
+    document.getElementById('diffBannerText').innerHTML = `<strong style="color:var(--text);">${esc(/^visual diff/i.test(ACTIVE_DIFF.title) ? ACTIVE_DIFF.title : 'Visual Diff · ' + ACTIVE_DIFF.title)}</strong>
+      <span class="legend" style="margin-left:12px;">
+        <span><i class="dash" style="border-color:#34d399"></i>${esc(ACTIVE_DIFF.ref_label)}</span>
+        <span><i style="border-color:#38bdf8"></i>Khớp</span>
+        <span><i class="dash" style="border-color:#fbbf24"></i>Sót (không vẽ)</span>
+        <span><i style="border-color:#f87171"></i>Sai lệch / mâu thuẫn / thừa</span>
+      </span>`;
     renderIssuePanel();
   } else {
     banner.style.display = 'none';
@@ -1714,7 +2106,7 @@ function drawViewer(){
   }
 
   if(ACTIVE_DIFF) renderIssuePanel();
-  document.getElementById('vFrameText').textContent = `${fr.id} (${vIdx+1}/${vData.frames.length}) · ${fr.boxes.length} boxes · ${fr.cams.length} cam`;
+  { const ft = document.getElementById('vFrameText'); ft.textContent = `${vIdx+1}/${vData.frames.length} · ${fr.id} · ${fr.boxes.length} hộp · ${fr.cams.length} cam`; ft.title = ft.textContent; }
 
   const cg = document.getElementById('camGrid');
   cg.classList.toggle('multi', fr.cams.length > 1);   // số cột do CSS quyết định theo bề rộng màn hình
@@ -1726,8 +2118,8 @@ function drawViewer(){
     cg.innerHTML = fr.cams.map((c, idx) => `<div class="cam-cell">
       <canvas id="camCv_${idx}" width="${cw*K}" height="${ch*K}" class="cam-img"></canvas>
       <div class="cam-tools">
-        <button class="cam-in" title="Phóng to">＋</button><button class="cam-out" title="Thu nhỏ">－</button>
-        <button class="cam-fit" title="Về vừa khung (hoặc double-click)">⟲</button><button class="cam-big" title="Mở rộng ô này">⛶</button>
+        <button class="cam-in" title="Phóng to" aria-label="Phóng to"><svg viewBox="0 0 24 24">${IC.plus}</svg></button><button class="cam-out" title="Thu nhỏ" aria-label="Thu nhỏ"><svg viewBox="0 0 24 24">${IC.minus}</svg></button>
+        <button class="cam-fit" title="Về vừa khung (hoặc double-click)" aria-label="Về vừa khung"><svg viewBox="0 0 24 24">${IC.fit}</svg></button><button class="cam-big" title="Mở rộng ô này" aria-label="Mở rộng ô này"><svg viewBox="0 0 24 24">${IC.expand}</svg></button>
       </div></div>`).join('');
     fr.cams.forEach((c, idx) => {
       const cvCam = document.getElementById(`camCv_${idx}`);
@@ -1820,7 +2212,7 @@ document.getElementById('bev').addEventListener('click', e => {
   if(!best) return;
   const [cls,tid,x,y,z,l,w,h,rx,ry,rz] = best.b;
   vSelTrack = tid;
-  document.getElementById('vBoxInfo').innerHTML = `<strong>${cls} #${tid}</strong> | Tâm: <code>(${x}, ${y}, ${z})m</code> | Kích thước: <code>${l}×${w}×${h}m</code> | Euler: <code>[${rx}, ${ry}, ${rz}]</code> (Yaw ${(rz*180/Math.PI).toFixed(1)}°)`;
+  document.getElementById('vBoxInfo').innerHTML = `<strong style="color:var(--text);"><span class="cls-dot" style="background:${COLORS[cls]||'#38bdf8'}"></span>${esc(cls)} #${tid}</strong> · Tâm <code>(${x}, ${y}, ${z}) m</code> · Kích thước <code>${l}×${w}×${h} m</code> · Euler <code>[${rx}, ${ry}, ${rz}]</code> · Yaw ${(rz*180/Math.PI).toFixed(1)}°`;
   drawViewer();
 });
 

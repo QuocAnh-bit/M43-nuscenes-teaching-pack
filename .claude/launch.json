@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "m43-studio",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["tools/m43_studio.py", "--port", "8799", "--no-browser"],
+      "port": 8799
+    },
+    {
+      "name": "m43-studio-full",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["tools/m43_studio.py", "--port", "8798", "--no-browser", "--full-mode"],
+      "port": 8798
+    }
+  ]
+}
