@@ -101,6 +101,7 @@ function applyTheme(dark){
     btn.innerHTML = ico(dark ? 'sun' : 'moon');
     btn.title = dark ? 'Giao diện sáng' : 'Giao diện tối';
   }
+  try { if(bevLast) drawBev(); } catch(_) {}   // BEV vẽ bằng canvas: vẽ lại theo màu theme mới
 }
 /* Thu gọn thanh bên thành dải icon (màn hình rộng); lưu lựa chọn */
 function applySidebarCollapse(on){
@@ -1715,6 +1716,7 @@ async function loadScene(jumpFrameId){
   const mySeq = ++vLoadSeq;
   vSelTrack = null;
   document.getElementById('vFrameText').textContent = `Đang tải ${sid}…`;
+  document.getElementById('vBoxInfo')._html = '';
   document.getElementById('vBoxInfo').textContent = 'Bấm một hộp trên BEV để xem thông số và làm nổi bật trên camera.';
   let d;
   try {
@@ -2079,40 +2081,6 @@ function focusIssue(gi){
 
 // Lưới BEV: ô 10 m rất mờ, trục qua xe, vòng 10–50 m có nhãn khoảng cách, xe ego có mũi chỉ hướng.
 // Cùng tỉ lệ w2c (58 m = mép khung) nên vị trí hộp không đổi.
-function drawBevGrid(ctx, W, H){
-  const cx = W / 2, cy = H / 2, pxm = (W / 2 - 22) / 58;
-  ctx.save();
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = 'rgba(148,163,184,0.05)';
-  ctx.beginPath();
-  for(let m = 10; m * pxm < W / 2; m += 10){
-    for(const sg of [-1, 1]){
-      const x = cx + sg * m * pxm, y = cy + sg * m * pxm;
-      ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.moveTo(0, y); ctx.lineTo(W, y);
-    }
-  }
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(148,163,184,0.16)';
-  ctx.setLineDash([4, 6]);
-  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.font = '11px Consolas'; ctx.textBaseline = 'middle';
-  for(const r of [10, 20, 30, 40, 50]){
-    const px = r * pxm;
-    ctx.strokeStyle = r % 20 === 0 ? 'rgba(96,141,255,0.22)' : 'rgba(96,141,255,0.13)';
-    ctx.beginPath(); ctx.arc(cx, cy, px, 0, Math.PI * 2); ctx.stroke();
-    const t = `${r} m`, tw = ctx.measureText(t).width;
-    ctx.fillStyle = 'rgba(7,9,13,0.85)'; ctx.fillRect(cx + px * 0.7071 + 2, cy - px * 0.7071 - 8, tw + 6, 16);
-    ctx.fillStyle = 'rgba(148,163,184,0.75)'; ctx.fillText(t, cx + px * 0.7071 + 5, cy - px * 0.7071);
-  }
-  ctx.textBaseline = 'alphabetic';
-  // xe ego (giữ kích thước cũ 8×18) + tam giác chỉ hướng phía trước
-  ctx.fillStyle = '#F8FAFC'; ctx.fillRect(cx - 4, cy - 9, 8, 18);
-  ctx.fillStyle = '#60A5FA';
-  ctx.beginPath(); ctx.moveTo(cx, cy - 17); ctx.lineTo(cx - 5, cy - 11); ctx.lineTo(cx + 5, cy - 11); ctx.closePath(); ctx.fill();
-  ctx.restore();
-}
-
 // Thanh frame: vị trí / frame ID / số hộp / số camera tách thành từng ô (lấy từ scene đang mở)
 function renderViewerStats(fr){
   const n = vData.frames.length;
@@ -2148,21 +2116,10 @@ document.addEventListener('fullscreenchange', () => {
   document.querySelectorAll('#camGrid canvas').forEach(camRedraw);
 });
 
-// Chú thích màu dưới BEV (lấy đúng bảng COLORS dùng để vẽ, không tự đặt màu khác)
-function renderViewerLegend(mode){
-  const el = document.getElementById('vLegend');
-  if(!el || el.dataset.mode === mode) return;
-  el.dataset.mode = mode;
-  el.innerHTML = mode === 'track'
-    ? `<span class="lg-note">Mỗi Track ID một màu · bấm hộp để làm nổi bật cả quỹ đạo</span>`
-    : Object.entries(COLORS).map(([k, c]) => `<span class="lg-item"><i style="background:${c}"></i>${esc(k)}</span>`).join('');
-}
-
 function drawViewer(){
   if(!vData || !vData.frames || !vData.frames.length) return;
   const fr = vData.frames[vIdx];
   const mode = document.getElementById('vColor').value;
-  renderViewerLegend(mode);
   const show3D = document.getElementById('vProj3D').checked;
   const diffFrame = (ACTIVE_DIFF && ACTIVE_DIFF.frames) ? ACTIVE_DIFF.frames[fr.id] : null;
 
@@ -2212,13 +2169,114 @@ function drawViewer(){
     if(cvCam) drawCamWith3D(cvCam, `${vData.img_base_url}/${fr.id}/${c}`, c, fr, mode, show3D, diffFrame);
   });
 
-  // BEV canvas
-  const cv = document.getElementById('bev'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
-  ctx.clearRect(0,0,W,H);
-  drawBevGrid(ctx, W, H);
+  drawBev(fr, mode, diffFrame);
+}
 
-  const scPx = (W/2-22)/58;
+/* =====================================================================
+   LiDAR BEV — 2 kiểu xem trên cùng dữ liệu hộp của frame:
+   · 3D: phối cảnh nghiêng (kéo để xoay, cuộn để zoom, double-click về mặc định), cuboid đặc có bóng đổ
+   · 2D: nhìn từ trên, hình học/tỉ lệ y như trước (w2c, 58 m tới mép)
+   Màu nền/lưới/nhãn theo theme sáng/tối; màu class/track/Visual Diff giữ nguyên bảng cũ
+   (theme sáng chỉ đậm nét hơn cho đủ tương phản). Không đổi dữ liệu hay cách chọn hộp.
+   ===================================================================== */
+const BEV_DEF = { az: 0, el: 48 * Math.PI / 180, zoom: 1.75 };
+const BEV_VIEW = Object.assign({ mode: (() => { try { return localStorage.getItem('m43_bev_mode') === '2d' ? '2d' : '3d'; } catch(_) { return '3d'; } })() }, BEV_DEF);
+let bevLast = null;          // frame/mode/diff của lần vẽ gần nhất (để xoay/zoom chỉ vẽ lại BEV)
+let bevDrag = null, bevMoved = false, bevRaf = 0;
+
+function bevPal(){
+  const light = document.documentElement.getAttribute('data-theme') !== 'dark';
+  return light ? {
+    light, bg: '#EEF2F7', ground: 'rgba(255,255,255,0.75)', grid: 'rgba(15,23,42,0.07)', axis: 'rgba(15,23,42,0.22)',
+    ring: 'rgba(37,99,235,0.30)', ringFaint: 'rgba(37,99,235,0.16)', ringLbl: '#475569', ringLblBg: 'rgba(255,255,255,0.92)',
+    text: '#0F172A', chip: 'rgba(255,255,255,0.95)', chipLine: 'rgba(15,23,42,0.16)', sel: '#0F172A', ego: '#2563EB',
+    egoBody: '#334155', shadow: 'rgba(15,23,42,0.18)', fog: 'rgba(238,242,247,', dim: 0.4,
+  } : {
+    light, bg: '#0A1220', ground: 'rgba(30,48,78,0.35)', grid: 'rgba(148,163,184,0.06)', axis: 'rgba(148,163,184,0.2)',
+    ring: 'rgba(96,141,255,0.32)', ringFaint: 'rgba(96,141,255,0.16)', ringLbl: '#94A3B8', ringLblBg: 'rgba(7,12,22,0.85)',
+    text: '#F1F5F9', chip: 'rgba(10,18,32,0.92)', chipLine: 'rgba(148,163,184,0.28)', sel: '#FFFFFF', ego: '#60A5FA',
+    egoBody: '#CBD5E1', shadow: 'rgba(0,0,0,0.5)', fog: 'rgba(10,18,32,', dim: 0.45,
+  };
+}
+// Màu nét trên nền sáng: cùng sắc độ nhưng đậm hơn (bảng COLORS / trackCol giữ nguyên cho camera & legend)
+function bevInk(c, pal){
+  if(!pal.light) return c;
+  if(c.startsWith('hsl')) return c.replace(/62%\)$/, '40%)');
+  const n = parseInt(c.slice(1), 16), k = 0.64;
+  return `rgb(${Math.round((n >> 16) * k)},${Math.round((n >> 8 & 255) * k)},${Math.round((n & 255) * k)})`;
+}
+
+function drawBevGrid(ctx, W, H, pal){
+  const cx = W / 2, cy = H / 2, pxm = (W / 2 - 22) / 58;
+  ctx.save();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = pal.grid;
+  ctx.beginPath();
+  for(let m = 10; m * pxm < W / 2; m += 10){
+    for(const sg of [-1, 1]){
+      const x = cx + sg * m * pxm, y = cy + sg * m * pxm;
+      ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.moveTo(0, y); ctx.lineTo(W, y);
+    }
+  }
+  ctx.stroke();
+  ctx.strokeStyle = pal.axis;
+  ctx.setLineDash([4, 6]);
+  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.font = '11px Consolas'; ctx.textBaseline = 'middle';
+  for(const r of [10, 20, 30, 40, 50]){
+    const px = r * pxm;
+    ctx.strokeStyle = r % 20 === 0 ? pal.ring : pal.ringFaint;
+    ctx.beginPath(); ctx.arc(cx, cy, px, 0, Math.PI * 2); ctx.stroke();
+    const t = `${r} m`, tw = ctx.measureText(t).width;
+    ctx.fillStyle = pal.ringLblBg; ctx.fillRect(cx + px * 0.7071 + 2, cy - px * 0.7071 - 8, tw + 6, 16);
+    ctx.fillStyle = pal.ringLbl; ctx.fillText(t, cx + px * 0.7071 + 5, cy - px * 0.7071);
+  }
+  ctx.textBaseline = 'alphabetic';
+  // xe ego (giữ kích thước cũ 8×18) + tam giác chỉ hướng phía trước
+  ctx.fillStyle = pal.egoBody; ctx.fillRect(cx - 4, cy - 9, 8, 18);
+  ctx.fillStyle = pal.ego;
+  ctx.beginPath(); ctx.moveTo(cx, cy - 17); ctx.lineTo(cx - 5, cy - 11); ctx.lineTo(cx + 5, cy - 11); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+// Chip nhãn trên canvas (nền theo theme, vạch màu class bên trái)
+function bevChip(ctx, x, y, text, col, pal, strong){
+  ctx.save();
+  ctx.font = `${strong ? 'bold ' : ''}11px Consolas`;
+  const tw = ctx.measureText(text).width, w = tw + 14, h = 17;
+  let bx = Math.round(x - w / 2), by = Math.round(y - h - 4);
+  ctx.fillStyle = pal.chip; ctx.strokeStyle = strong ? col : pal.chipLine; ctx.lineWidth = strong ? 1.5 : 1;
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx, by, w, h, 4) : ctx.rect(bx, by, w, h); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = col; ctx.fillRect(bx + 3, by + 4, 2.5, h - 8);
+  ctx.fillStyle = pal.text; ctx.textBaseline = 'middle'; ctx.fillText(text, bx + 9, by + h / 2 + 0.5);
+  ctx.restore();
+}
+
+function drawBev(fr, mode, diffFrame){
+  if(fr === undefined){
+    if(!bevLast || !vData || !vData.frames || !vData.frames[vIdx]) return;
+    ({fr, mode, diffFrame} = bevLast);
+  }
+  bevLast = {fr, mode, diffFrame};
+  const cv = document.getElementById('bev'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const pal = bevPal();
+  const showLabels = !!(document.getElementById('vLabels') || {}).checked;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = pal.bg; ctx.fillRect(0, 0, W, H);
   vRendered = [];
+  const panel = document.getElementById('bevPanel');
+  if(panel) panel.classList.toggle('is-3d', BEV_VIEW.mode === '3d');
+  if(BEV_VIEW.mode === '3d') drawBev3D(ctx, W, H, pal, fr, mode, diffFrame, showLabels);
+  else drawBev2D(ctx, W, H, pal, fr, mode, diffFrame, showLabels);
+  renderBevLegend(fr, mode, diffFrame);
+  renderBoxInfo(fr, diffFrame);
+  bevSyncCompass();
+}
+
+function drawBev2D(ctx, W, H, pal, fr, mode, diffFrame, showLabels){
+  drawBevGrid(ctx, W, H, pal);
+  const scPx = (W/2-22)/58;
   if(diffFrame){
     const foc = (vFocus && vFocus.frame === fr.id) ? vFocus : null;
     diffFrame.ref.forEach((b, bi) => {
@@ -2227,25 +2285,25 @@ function drawViewer(){
       const bw = Math.max(6, l*scPx), bh = Math.max(4, w*scPx);
       const miss = (st === 'miss' || st === 'only_a');
       ctx.save(); ctx.translate(cx,cy); ctx.rotate(-rz);
-      if(foc && foc.ref_idx === bi){ ctx.setLineDash([]); ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.strokeRect(-bw/2-2,-bh/2-2,bw+4,bh+4); }
+      if(foc && foc.ref_idx === bi){ ctx.setLineDash([]); ctx.strokeStyle = pal.sel; ctx.lineWidth = 6; ctx.strokeRect(-bw/2-2,-bh/2-2,bw+4,bh+4); }
       ctx.setLineDash(miss ? [6,3] : [4,3]);
-      ctx.strokeStyle = miss ? '#fbbf24' : '#34d399'; ctx.lineWidth = miss ? 2.8 : 1.6; ctx.strokeRect(-bw/2,-bh/2,bw,bh);
+      ctx.strokeStyle = bevInk(miss ? '#fbbf24' : '#34d399', pal); ctx.lineWidth = miss ? 2.8 : 1.6; ctx.strokeRect(-bw/2,-bh/2,bw,bh);
       ctx.restore();
-      if(miss){ ctx.fillStyle = '#fde68a'; ctx.font = 'bold 11px Consolas'; ctx.fillText(`SÓT ${cls}`, cx+5, cy-5); }
+      if(miss) bevChip(ctx, cx, cy - 4, `SÓT ${cls}`, bevInk('#fbbf24', pal), pal, true);
     });
     diffFrame.cmp.forEach((b, bi) => {
       const [cls,tid,x,y,z,l,w,h,rx,ry,rz,st] = b;
       const [cx,cy] = w2c(x,y,W,H);
       const bw = Math.max(6, l*scPx), bh = Math.max(4, w*scPx);
       const bad = (st === 'err' || st === 'conflict' || st === 'fp' || st === 'only_b');
-      const col = bad ? '#f87171' : '#38bdf8';
+      const col = bevInk(bad ? '#f87171' : '#38bdf8', pal);
       ctx.save(); ctx.translate(cx,cy); ctx.rotate(-rz);
-      if(foc && foc.cmp_idx === bi){ ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.strokeRect(-bw/2-2,-bh/2-2,bw+4,bh+4); }
+      if(foc && foc.cmp_idx === bi){ ctx.strokeStyle = pal.sel; ctx.lineWidth = 6; ctx.strokeRect(-bw/2-2,-bh/2-2,bw+4,bh+4); }
       ctx.fillStyle = col; ctx.globalAlpha = bad ? 0.35 : 0.18; ctx.fillRect(-bw/2,-bh/2,bw,bh);
       ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = bad ? 2.6 : 1.5; ctx.strokeRect(-bw/2,-bh/2,bw,bh);
       ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(bw/2+6,0); ctx.stroke();
       ctx.restore();
-      if(bad){ ctx.fillStyle = '#fecaca'; ctx.font = 'bold 11px Consolas'; ctx.fillText(st === 'fp' ? `THỪA ${cls}` : `!${cls}`, cx+5, cy-5); }
+      if(bad) bevChip(ctx, cx, cy - 4, st === 'fp' ? `THỪA ${cls}` : `!${cls}`, col, pal, true);
       vRendered.push({cx,cy,r:Math.max(12,Math.hypot(bw,bh)/2),b});
     });
     return;
@@ -2256,7 +2314,7 @@ function drawViewer(){
     for(let f=Math.max(0,vIdx-8); f<=vIdx; f++) for(const b of vData.frames[f].boxes) (tm[b[1]] = tm[b[1]] || []).push([b[2],b[3],b[0]]);
     for(const [tid, pts] of Object.entries(tm)){
       if(pts.length < 2) continue;
-      ctx.strokeStyle = mode==='track' ? trackCol(+tid) : (COLORS[pts[0][2]] || '#38bdf8');
+      ctx.strokeStyle = bevInk(mode==='track' ? trackCol(+tid) : (COLORS[pts[0][2]] || '#38bdf8'), pal);
       ctx.globalAlpha = (+tid === vSelTrack) ? 0.95 : 0.35;
       ctx.lineWidth = (+tid === vSelTrack) ? 3 : 1.5;
       ctx.beginPath();
@@ -2265,38 +2323,371 @@ function drawViewer(){
     }
     ctx.globalAlpha = 1;
   }
+  const labels = [];
   for(const b of fr.boxes){
     const [cls,tid,x,y,z,l,w,h,rx,ry,rz] = b;
     const [cx,cy] = w2c(x,y,W,H);
-    const col = mode==='track' ? trackCol(tid) : (COLORS[cls] || '#38bdf8');
+    const col = bevInk(mode==='track' ? trackCol(tid) : (COLORS[cls] || '#38bdf8'), pal);
     const sel = tid === vSelTrack;
     ctx.save(); ctx.translate(cx,cy); ctx.rotate(-rz);
     const bw = Math.max(6, l*scPx), bh = Math.max(4, w*scPx);
     ctx.fillStyle = col; ctx.globalAlpha = sel ? 0.45 : 0.22; ctx.fillRect(-bw/2,-bh/2,bw,bh);
-    ctx.globalAlpha = 1; ctx.strokeStyle = sel ? '#fff' : col; ctx.lineWidth = sel ? 2.6 : 1.6; ctx.strokeRect(-bw/2,-bh/2,bw,bh);
+    ctx.globalAlpha = 1; ctx.strokeStyle = sel ? pal.sel : col; ctx.lineWidth = sel ? 2.6 : 1.6; ctx.strokeRect(-bw/2,-bh/2,bw,bh);
     ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(bw/2+6,0); ctx.stroke();
     ctx.restore();
-    if(sel || cls==='truck' || cls==='bus'){ ctx.fillStyle='#f8fafc'; ctx.font='bold 11px Consolas'; ctx.fillText(`${cls}#${tid}`, cx+5, cy-5); }
+    if(sel || showLabels || cls==='truck' || cls==='bus') labels.push([cx, cy - 4, `${cls}#${tid}`, col, sel]);
     vRendered.push({cx,cy,r:Math.max(12,Math.hypot(bw,bh)/2),b});
   }
+  for(const L of labels) bevChip(ctx, L[0], L[1], L[2], L[3], pal, L[4]);
 }
 
-document.getElementById('bev').addEventListener('click', e => {
-  const rect = e.target.getBoundingClientRect();
-  const mx = (e.clientX-rect.left)*(e.target.width/rect.width);
-  const my = (e.clientY-rect.top)*(e.target.height/rect.height);
-  let best = null, bd = 999;
-  for(const it of vRendered){ const d = Math.hypot(mx-it.cx, my-it.cy); if(d < it.r+8 && d < bd){ best = it; bd = d; } }
-  if(!best) return;
-  const [cls,tid,x,y,z,l,w,h,rx,ry,rz] = best.b;
-  vSelTrack = tid;
-  document.getElementById('vBoxInfo').innerHTML = `<div class="bi-head"><span class="cls-dot" style="background:${COLORS[cls]||'#38bdf8'}"></span><strong>${esc(cls)}</strong><span class="bi-tid">#${esc(tid)}</span></div>
+// ---- 3D phối cảnh ----
+// Camera quay quanh tâm ego: az = góc xoay quanh trục z, el = góc nhìn xuống (90° = nhìn thẳng từ trên).
+function bevProjector(W, H, gz){
+  const {az, el, zoom} = BEV_VIEW;
+  const D = 120, F = (W / 2 - 22) * D / 58 * zoom;
+  const ca = Math.cos(az), sa = Math.sin(az), ce = Math.cos(el), se = Math.sin(el);
+  const oy = H * (0.5 + 0.06 * ce);
+  return (x, y, z) => {
+    const x1 = x * ca - y * sa, y1 = x * sa + y * ca, pz = z - gz;
+    const zc = y1 * ce - pz * se + D;
+    if(zc < 4) return null;
+    const yc = y1 * se + pz * ce;
+    return [W / 2 + F * x1 / zc, oy - F * yc / zc, zc];
+  };
+}
+function bevGroundZ(boxes){
+  const zs = boxes.map(b => b[4] - b[7] / 2).filter(Number.isFinite).sort((a, b) => a - b);
+  if(!zs.length) return -1.8;
+  const m = zs[Math.floor(zs.length / 2)];
+  return Math.max(-3, Math.min(0.5, m));
+}
+function bevCorners(b){
+  const [cls, tid, x, y, z, l, w, h, rx, ry, rz] = b;
+  const c = Math.cos(rz), s = Math.sin(rz), zb = z - h / 2, zt = z + h / 2;
+  const fp = [[l/2, w/2], [l/2, -w/2], [-l/2, -w/2], [-l/2, w/2]].map(([lx, ly]) => [x + lx * c - ly * s, y + lx * s + ly * c]);
+  return { fp, zb, zt, x, y, z, l };
+}
+function bevPath(ctx, pts){ ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); }
+function bevHull(pts){
+  const p = pts.map(q => [q[0], q[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if(p.length < 3) return p;
+  const cr = (o, a, b) => (a[0]-o[0])*(b[1]-o[1]) - (a[1]-o[1])*(b[0]-o[0]);
+  const lo = [], up = [];
+  for(const q of p){ while(lo.length >= 2 && cr(lo[lo.length-2], lo[lo.length-1], q) <= 0) lo.pop(); lo.push(q); }
+  for(const q of p.slice().reverse()){ while(up.length >= 2 && cr(up[up.length-2], up[up.length-1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+function bevInPoly(x, y, poly){
+  let ins = false;
+  for(let i = 0, j = poly.length - 1; i < poly.length; j = i++){
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if(((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) ins = !ins;
+  }
+  return ins;
+}
+
+// Vẽ một cuboid đặc: bóng đổ trên mặt đất, các mặt tô mờ (mặt trên sáng hơn), cạnh rõ, mặt trước + mũi tên hướng
+function bevCuboid(ctx, P, gz, b, o){
+  const k = bevCorners(b);
+  const B = k.fp.map(q => P(q[0], q[1], k.zb)), T = k.fp.map(q => P(q[0], q[1], k.zt));
+  if(B.some(v => !v) || T.some(v => !v)) return null;
+  const G = k.fp.map(q => P(q[0], q[1], gz));
+  ctx.save();
+  ctx.globalAlpha = o.alpha;
+  if(G.every(Boolean) && !o.wire){ ctx.fillStyle = o.pal.shadow; bevPath(ctx, G); ctx.fill(); }
+  const faces = [
+    {p: [B[0], B[1], T[1], T[0]], front: true}, {p: [B[1], B[2], T[2], T[1]]},
+    {p: [B[2], B[3], T[3], T[2]]}, {p: [B[3], B[0], T[0], T[3]]}, {p: T, top: true},
+  ].map(f => (f.d = f.p.reduce((s, v) => s + v[2], 0) / f.p.length, f)).sort((a, b) => b.d - a.d);
+  if(!o.wire){
+    ctx.fillStyle = o.col;
+    for(const f of faces){
+      ctx.globalAlpha = o.alpha * (f.top ? o.fill * 1.6 : f.front ? o.fill * 1.25 : o.fill);
+      bevPath(ctx, f.p); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = o.alpha;
+  const E = [[B[0],B[1]],[B[1],B[2]],[B[2],B[3]],[B[3],B[0]],[T[0],T[1]],[T[1],T[2]],[T[2],T[3]],[T[3],T[0]],[B[0],T[0]],[B[1],T[1]],[B[2],T[2]],[B[3],T[3]]];
+  const edges = () => { ctx.beginPath(); for(const [a, c] of E){ ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); } ctx.stroke(); };
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if(o.dash) ctx.setLineDash(o.dash);
+  if(o.halo){ ctx.strokeStyle = o.pal.sel; ctx.lineWidth = o.lw + 4; ctx.globalAlpha = o.alpha * 0.9; edges(); ctx.globalAlpha = o.alpha; }
+  if(o.glow){ ctx.shadowColor = o.col; ctx.shadowBlur = 14; }
+  ctx.strokeStyle = o.col; ctx.lineWidth = o.lw; edges();
+  ctx.shadowBlur = 0; ctx.setLineDash([]);
+  // mặt trước: đường chéo mảnh + mũi tên hướng trên nắp hộp
+  ctx.lineWidth = Math.max(1.2, o.lw * 0.8);
+  ctx.beginPath(); ctx.moveTo(T[0][0], T[0][1]); ctx.lineTo(B[1][0], B[1][1]); ctx.moveTo(T[1][0], T[1][1]); ctx.lineTo(B[0][0], B[0][1]); ctx.stroke();
+  const c0 = P(k.x, k.y, k.zt), hd = P(k.x + Math.cos(b[10]) * (k.l / 2 + 1.2), k.y + Math.sin(b[10]) * (k.l / 2 + 1.2), k.zt);
+  if(c0 && hd){ ctx.beginPath(); ctx.moveTo(c0[0], c0[1]); ctx.lineTo(hd[0], hd[1]); ctx.stroke(); }
+  ctx.restore();
+  const top = P(k.x, k.y, k.zt + 0.2);
+  const ctr = P(k.x, k.y, k.z);
+  return { poly: bevHull(B.concat(T)), top, depth: ctr ? ctr[2] : (B[0][2] + T[2][2]) / 2 };
+}
+
+function drawBevGround3D(ctx, W, H, pal, P, gz){
+  ctx.save();
+  // mặt đất trong bán kính 58 m
+  const disc = [];
+  for(let i = 0; i <= 96; i++){ const a = i / 96 * Math.PI * 2, v = P(58 * Math.cos(a), 58 * Math.sin(a), gz); if(v) disc.push(v); }
+  if(disc.length > 3){ ctx.fillStyle = pal.ground; bevPath(ctx, disc); ctx.fill(); }
+  // lưới 10 m
+  ctx.lineWidth = 1; ctx.strokeStyle = pal.grid;
+  ctx.beginPath();
+  for(let m = -60; m <= 60; m += 10){
+    for(const horiz of [false, true]){
+      let open = false;
+      for(let t = -60; t <= 60; t += 4){
+        const v = horiz ? P(t, m, gz) : P(m, t, gz);
+        if(!v){ open = false; continue; }
+        if(open) ctx.lineTo(v[0], v[1]); else { ctx.moveTo(v[0], v[1]); open = true; }
+      }
+    }
+  }
+  ctx.stroke();
+  // trục ego
+  ctx.strokeStyle = pal.axis; ctx.setLineDash([4, 6]);
+  ctx.beginPath();
+  for(const [a, c] of [[[-58, 0], [58, 0]], [[0, -58], [0, 58]]]){
+    const p = P(a[0], a[1], gz), q = P(c[0], c[1], gz);
+    if(p && q){ ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); }
+  }
+  ctx.stroke(); ctx.setLineDash([]);
+  // vòng khoảng cách
+  ctx.font = '11px Consolas'; ctx.textBaseline = 'middle';
+  for(const r of [10, 20, 30, 40, 50]){
+    ctx.strokeStyle = r % 20 === 0 ? pal.ring : pal.ringFaint; ctx.lineWidth = r % 20 === 0 ? 1.3 : 1;
+    ctx.beginPath(); let open = false;
+    for(let i = 0; i <= 96; i++){
+      const a = i / 96 * Math.PI * 2, v = P(r * Math.cos(a), r * Math.sin(a), gz);
+      if(!v){ open = false; continue; }
+      if(open) ctx.lineTo(v[0], v[1]); else { ctx.moveTo(v[0], v[1]); open = true; }
+    }
+    ctx.stroke();
+    const lp = P(r * 0.7071, r * 0.7071, gz);
+    if(lp){
+      const t = `${r} m`, tw = ctx.measureText(t).width;
+      ctx.fillStyle = pal.ringLblBg; ctx.fillRect(lp[0] + 2, lp[1] - 8, tw + 6, 16);
+      ctx.fillStyle = pal.ringLbl; ctx.fillText(t, lp[0] + 5, lp[1]);
+    }
+  }
+  ctx.textBaseline = 'alphabetic';
+  ctx.restore();
+}
+
+function drawBevEgo3D(ctx, P, gz, pal){
+  const ego = ['ego', 0, 0, 0, gz + 0.8, 4.4, 1.9, 1.6, 0, 0, Math.PI / 2];
+  bevCuboid(ctx, P, gz, ego, { col: pal.ego, fill: 0.22, alpha: 1, lw: 1.6, pal });
+  // tam giác chỉ hướng phía trước trên mặt đất
+  const a = P(0, 6.2, gz), l = P(-1.3, 3.6, gz), r = P(1.3, 3.6, gz);
+  if(a && l && r){ ctx.save(); ctx.fillStyle = pal.ego; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(l[0], l[1]); ctx.lineTo(r[0], r[1]); ctx.closePath(); ctx.fill(); ctx.restore(); }
+}
+
+function drawBev3D(ctx, W, H, pal, fr, mode, diffFrame, showLabels){
+  const allBoxes = diffFrame ? diffFrame.ref.concat(diffFrame.cmp) : fr.boxes;
+  const gz = bevGroundZ(allBoxes);
+  const P = bevProjector(W, H, gz);
+  drawBevGround3D(ctx, W, H, pal, P, gz);
+
+  // sương mờ ở phía xa (phía trên khung) cho cảm giác chiều sâu
+  const fog = ctx.createLinearGradient(0, 0, 0, H * 0.42);
+  fog.addColorStop(0, pal.fog + '0.9)'); fog.addColorStop(1, pal.fog + '0)');
+  ctx.fillStyle = fog; ctx.fillRect(0, 0, W, H * 0.42);
+
+  const items = [];   // {b, depth, draw opts}
+  const labels = [];
+  const foc = (diffFrame && vFocus && vFocus.frame === fr.id) ? vFocus : null;
+  if(diffFrame){
+    diffFrame.ref.forEach((b, bi) => {
+      const st = b[11], miss = (st === 'miss' || st === 'only_a');
+      items.push({ b, o: { col: bevInk(miss ? '#fbbf24' : '#34d399', pal), wire: true, dash: miss ? [6, 3] : [4, 3], lw: miss ? 2.6 : 1.4, fill: 0, alpha: 1, halo: !!(foc && foc.ref_idx === bi), pal },
+        label: miss ? [`SÓT ${b[0]}`, true] : null });
+    });
+    diffFrame.cmp.forEach((b, bi) => {
+      const st = b[11], bad = (st === 'err' || st === 'conflict' || st === 'fp' || st === 'only_b');
+      items.push({ b, pick: true, o: { col: bevInk(bad ? '#f87171' : '#38bdf8', pal), fill: bad ? 0.2 : 0.1, lw: bad ? 2.4 : 1.4, alpha: 1, glow: bad && !pal.light, halo: !!(foc && foc.cmp_idx === bi), pal },
+        label: bad ? [st === 'fp' ? `THỪA ${b[0]}` : `!${b[0]}`, true] : (showLabels ? [`${b[0]}#${b[1]}`, false] : null) });
+    });
+  } else {
+    if(document.getElementById('vTrails').checked){
+      const tm = {};
+      for(let f = Math.max(0, vIdx - 8); f <= vIdx; f++) for(const b of vData.frames[f].boxes) (tm[b[1]] = tm[b[1]] || []).push([b[2], b[3], b[0]]);
+      ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for(const [tid, pts] of Object.entries(tm)){
+        if(pts.length < 2) continue;
+        ctx.strokeStyle = bevInk(mode === 'track' ? trackCol(+tid) : (COLORS[pts[0][2]] || '#38bdf8'), pal);
+        ctx.globalAlpha = (+tid === vSelTrack) ? 0.95 : 0.4;
+        ctx.lineWidth = (+tid === vSelTrack) ? 3 : 1.6;
+        ctx.beginPath(); let open = false;
+        for(const p of pts){ const v = P(p[0], p[1], gz + 0.02); if(!v){ open = false; continue; } if(open) ctx.lineTo(v[0], v[1]); else { ctx.moveTo(v[0], v[1]); open = true; } }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    const anySel = vSelTrack !== null && fr.boxes.some(b => b[1] === vSelTrack);
+    for(const b of fr.boxes){
+      const [cls, tid] = b, sel = tid === vSelTrack;
+      const col = bevInk(mode === 'track' ? trackCol(tid) : (COLORS[cls] || '#38bdf8'), pal);
+      items.push({ b, pick: true, o: { col, fill: sel ? 0.3 : 0.16, lw: sel ? 2.4 : 1.4, alpha: anySel && !sel ? pal.dim + 0.3 : 1, glow: sel, halo: sel, pal },
+        label: (sel || showLabels || cls === 'truck' || cls === 'bus') ? [`${cls}#${tid}`, sel] : null });
+    }
+  }
+  // xa trước, gần sau (ego chen vào đúng độ sâu của nó)
+  for(const it of items){ const c = P(it.b[2], it.b[3], it.b[4]); it.depth = c ? c[2] : -1; }
+  const egoD = (P(0, 0, gz + 0.8) || [0, 0, 0])[2];
+  items.push({ ego: true, depth: egoD });
+  items.sort((a, b) => b.depth - a.depth);
+  for(const it of items){
+    if(it.ego){ drawBevEgo3D(ctx, P, gz, pal); continue; }
+    if(it.depth < 0) continue;
+    const r = bevCuboid(ctx, P, gz, it.b, it.o);
+    if(!r) continue;
+    if(it.label && r.top) labels.push([r.top[0], r.top[1], it.label[0], it.o.col, it.label[1]]);
+    if(it.pick && r.top){
+      const cx = r.poly.reduce((s, q) => s + q[0], 0) / r.poly.length, cy = r.poly.reduce((s, q) => s + q[1], 0) / r.poly.length;
+      vRendered.push({ cx, cy, r: 10, b: it.b, poly: r.poly, depth: r.depth });
+    }
+  }
+  for(const L of labels) bevChip(ctx, L[0], L[1], L[2], L[3], pal, L[4]);
+}
+
+// ---- Legend: màu class (kèm số hộp trong frame) / track / trạng thái Visual Diff ----
+function renderBevLegend(fr, mode, diffFrame){
+  const el = document.getElementById('vLegend');
+  if(!el) return;
+  let html;
+  if(diffFrame){
+    const n = (arr, f) => arr.filter(f).length;
+    const miss = n(diffFrame.ref, b => b[11] === 'miss' || b[11] === 'only_a');
+    const bad = n(diffFrame.cmp, b => ['err', 'conflict', 'fp', 'only_b'].includes(b[11]));
+    const ok = diffFrame.cmp.length - bad;
+    html = `<span class="lg-item"><i class="lg-dash" style="--c:var(--d-ref)"></i>${esc(ACTIVE_DIFF.ref_label || 'Đáp án')}</span>`
+      + `<span class="lg-item"><i style="--c:var(--d-match)"></i>Khớp<b>${ok}</b></span>`
+      + `<span class="lg-item"><i class="lg-dash" style="--c:var(--d-miss)"></i>Sót<b>${miss}</b></span>`
+      + `<span class="lg-item"><i style="--c:var(--d-extra)"></i>Thừa / sai<b>${bad}</b></span>`;
+  } else if(mode === 'track'){
+    html = `<span class="lg-note">Mỗi Track ID một màu · ${new Set(fr.boxes.map(b => b[1])).size} track trong frame</span>`;
+  } else {
+    const cnt = {};
+    for(const b of fr.boxes) cnt[b[0]] = (cnt[b[0]] || 0) + 1;
+    html = Object.entries(COLORS).map(([k, c]) => `<span class="lg-item${cnt[k] ? '' : ' zero'}"><i style="--c:${c}"></i>${esc(k)}<b>${cnt[k] || 0}</b></span>`).join('');
+  }
+  if(el.innerHTML !== html) el.innerHTML = html;
+  el.dataset.mode = diffFrame ? 'diff' : mode;
+}
+
+// ---- Thẻ hộp đang chọn: cập nhật theo frame hiện tại của track đã chọn ----
+function renderBoxInfo(fr, diffFrame){
+  const card = document.getElementById('bevInfoCard'), box = document.getElementById('vBoxInfo');
+  if(!card || !box) return;
+  if(vSelTrack === null){ card.hidden = true; return; }
+  card.hidden = false;
+  const list = diffFrame ? diffFrame.cmp : fr.boxes;
+  const b = list.find(q => q[1] === vSelTrack);
+  const seen = vData.frames.filter(f => f.boxes.some(q => q[1] === vSelTrack)).length;
+  const close = `<button class="bi-close" onclick="bevClearSel()" title="Bỏ chọn" aria-label="Bỏ chọn hộp"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>`;
+  if(!b){
+    setHtml(box, `<div class="bi-head"><strong>Track</strong><span class="bi-tid">#${esc(vSelTrack)}</span>${close}</div><div class="bi-empty">Không có trong frame này · có mặt ${seen}/${vData.frames.length} frame</div>`);
+    return;
+  }
+  const [cls, tid, x, y, z, l, w, h, rx, ry, rz] = b;
+  const dist = Math.hypot(x, y);
+  setHtml(box, `<div class="bi-head"><span class="cls-dot" style="background:${COLORS[cls] || '#38bdf8'}"></span><strong>${esc(cls)}</strong><span class="bi-tid">#${esc(tid)}</span>${close}</div>
+    <div class="bi-kpis"><span><b>${dist.toFixed(1)}</b> m tới ego</span><span><b>${(rz * 180 / Math.PI).toFixed(1)}°</b> yaw</span><span><b>${seen}</b>/${vData.frames.length} frame</span></div>
     <dl class="bi-grid"><dt>Tâm</dt><dd><code>(${x}, ${y}, ${z}) m</code></dd>
     <dt>Kích thước</dt><dd><code>${l}×${w}×${h} m</code></dd>
-    <dt>Euler</dt><dd><code>[${rx}, ${ry}, ${rz}]</code></dd>
-    <dt>Yaw</dt><dd><code>${(rz*180/Math.PI).toFixed(1)}°</code></dd></dl>`;
+    <dt>Euler</dt><dd><code>[${rx}, ${ry}, ${rz}]</code></dd></dl>`);
+}
+// Chỉ ghi DOM khi nội dung đổi (BEV vẽ lại liên tục lúc xoay)
+function setHtml(el, html){ if(el._html !== html){ el._html = html; el.innerHTML = html; } }
+function bevClearSel(){
+  vSelTrack = null;
   drawViewer();
-});
+}
+
+// ---- Điều khiển góc nhìn ----
+function bevSetMode(m){
+  BEV_VIEW.mode = m === '2d' ? '2d' : '3d';
+  try { localStorage.setItem('m43_bev_mode', BEV_VIEW.mode); } catch(_) {}
+  document.querySelectorAll('[data-bev-mode]').forEach(b => {
+    const on = b.dataset.bevMode === BEV_VIEW.mode;
+    b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const t = document.getElementById('bevModeText');
+  if(t) t.textContent = BEV_VIEW.mode === '3d' ? 'Phối cảnh 3D' : 'Nhìn từ trên · vòng 10 m';
+  drawBev();
+}
+function bevView(op){
+  if(op === 'reset') Object.assign(BEV_VIEW, BEV_DEF);
+  else if(op === 'top'){ BEV_VIEW.el = 89 * Math.PI / 180; BEV_VIEW.az = 0; }
+  else if(op === 'in') BEV_VIEW.zoom = Math.min(4, BEV_VIEW.zoom * 1.2);
+  else if(op === 'out') BEV_VIEW.zoom = Math.max(0.6, BEV_VIEW.zoom / 1.2);
+  else if(op === 'left') BEV_VIEW.az -= Math.PI / 4;
+  else if(op === 'right') BEV_VIEW.az += Math.PI / 4;
+  if(BEV_VIEW.mode !== '3d'){ bevSetMode('3d'); return; }
+  drawBev();
+}
+function bevSyncCompass(){
+  const c = document.getElementById('bevCompass');
+  if(c) c.style.transform = `rotate(${-BEV_VIEW.az}rad)`;
+  const z = document.getElementById('bevZoomText');
+  if(z) z.textContent = `${Math.round(BEV_VIEW.zoom / BEV_DEF.zoom * 100)}%`;
+}
+function bevRequestDraw(){ if(!bevRaf) bevRaf = requestAnimationFrame(() => { bevRaf = 0; drawBev(); }); }
+
+(function bindBev(){
+  const cv = document.getElementById('bev');
+  cv.addEventListener('pointerdown', e => {
+    bevMoved = false;
+    if(BEV_VIEW.mode !== '3d' || e.button !== 0) return;
+    bevDrag = { x: e.clientX, y: e.clientY, az: BEV_VIEW.az, el: BEV_VIEW.el, id: e.pointerId };
+  });
+  cv.addEventListener('pointermove', e => {
+    if(!bevDrag || e.pointerId !== bevDrag.id) return;
+    const dx = e.clientX - bevDrag.x, dy = e.clientY - bevDrag.y;
+    if(!bevMoved && Math.hypot(dx, dy) < 4) return;
+    if(!bevMoved){ bevMoved = true; try { cv.setPointerCapture(e.pointerId); } catch(_) {} cv.classList.add('orbiting'); }
+    BEV_VIEW.az = bevDrag.az + dx * 0.008;
+    BEV_VIEW.el = Math.max(18 * Math.PI / 180, Math.min(89 * Math.PI / 180, bevDrag.el + dy * 0.006));
+    bevRequestDraw();
+  });
+  const end = () => { bevDrag = null; cv.classList.remove('orbiting'); };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('wheel', e => {
+    if(BEV_VIEW.mode !== '3d') return;
+    e.preventDefault();
+    const dy = Math.max(-300, Math.min(300, e.deltaY * (e.deltaMode === 1 ? 33 : 1)));
+    BEV_VIEW.zoom = Math.max(0.6, Math.min(4, BEV_VIEW.zoom * Math.exp(-dy * 0.0015)));
+    bevRequestDraw();
+  }, { passive: false });
+  cv.addEventListener('dblclick', () => { if(BEV_VIEW.mode === '3d'){ Object.assign(BEV_VIEW, BEV_DEF); drawBev(); } });
+  cv.addEventListener('click', e => {
+    if(bevMoved){ bevMoved = false; return; }   // vừa kéo xoay, không tính là bấm chọn
+    const rect = cv.getBoundingClientRect();
+    const mx = (e.clientX - rect.left) * (cv.width / rect.width);
+    const my = (e.clientY - rect.top) * (cv.height / rect.height);
+    let best = null, bd = Infinity;
+    for(const it of vRendered){
+      if(it.poly){
+        const inside = bevInPoly(mx, my, it.poly);
+        const d = inside ? it.depth : Infinity;     // 3D: hộp gần camera nhất dưới con trỏ
+        if(d < bd){ best = it; bd = d; }
+      } else {
+        const d = Math.hypot(mx - it.cx, my - it.cy);
+        if(d < it.r + 8 && d < bd){ best = it; bd = d; }
+      }
+    }
+    if(!best && BEV_VIEW.mode === '3d'){   // hộp nhỏ ở xa: nhận cả khi bấm sát bên cạnh
+      for(const it of vRendered){ const d = Math.hypot(mx - it.cx, my - it.cy); if(d < 16 && d < bd){ best = it; bd = d; } }
+    }
+    if(!best) return;
+    vSelTrack = best.b[1];
+    drawViewer();
+  });
+  bevSetMode(BEV_VIEW.mode);
+})();
 
 updateConnChip();
 refreshStatus().then(() => { scanDataset(); restoreStudioState(); restoreUiState(); });
