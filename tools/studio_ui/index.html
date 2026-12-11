@@ -4,7 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>M43 Studio — Đào tạo &amp; kiểm định gán nhãn 3D LiDAR</title>
-  <link rel="stylesheet" href="/ui/style.css?v=20261211-vw8" />
+  <script>
+    /* Đặt theme trước khi vẽ trang để không bị nháy sai màu (cùng khóa m43_theme với app.js) */
+    try { if(localStorage.getItem('m43_theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch(_) {}
+  </script>
+  <link rel="stylesheet" href="/ui/style.css?v=20261212-th9" />
 </head>
 <body class="role-teacher mode-core">
   <!-- SIDEBAR -->
@@ -625,11 +629,11 @@
           <div class="ph-text">
             <div class="ph-kicker">Đánh giá &amp; kiểm định</div>
             <h2>Soi 3D &amp; Visual Diff</h2>
-            <p>Đối chiếu LiDAR BEV với camera, soi từng hộp 3D theo frame và lỗi Visual Diff.</p>
+            <p>Đối chiếu hộp 3D trên LiDAR BEV với camera theo từng frame, soi lỗi Visual Diff của bài chấm.</p>
           </div>
-          <div class="head-actions vw-scene">
-            <label class="vw-scene-lbl" for="vScene">Scene</label>
-            <select id="vScene" onchange="loadScene()" aria-label="Scene"></select>
+          <div class="head-actions">
+            <label class="vw-field" for="vScene"><span>Scene</span>
+              <select id="vScene" onchange="loadScene()" aria-label="Scene"></select></label>
           </div>
         </div>
 
@@ -643,63 +647,76 @@
         </div>
 
         <div id="viewerMainWrap">
-          <div id="diffHintBanner" class="diff-bar">
-            <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>
-            <span class="grow">Đang xem <strong>đáp án chuẩn</strong>. Chấm một bài để bật Visual Diff (hộp học viên chồng lên đáp án).</span>
-            <button class="btn sm" onclick="openTab('t-grade')">Sang Chấm bài</button>
-            <button class="btn sm teacher-only ext-only" onclick="openTab('t-consensus')">Sang QA chéo</button>
+          <div id="vNotice" class="mode-strip warn" style="display:none;" role="status">
+            <span class="ms-badge"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg>Chưa có dữ liệu</span>
+            <span class="grow" id="vNoticeText"></span>
+            <button class="btn sm ghost-d" onclick="openTab('t-packs')">Sang Bộ đề</button>
           </div>
 
-          <div id="diffBanner" class="diff-bar on" style="display:none;">
+          <div id="diffHintBanner" class="mode-strip ref">
+            <span class="ms-badge"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>Đáp án chuẩn</span>
+            <span class="grow">Đang xem đáp án của giảng viên. Chấm một bài để bật Visual Diff (hộp học viên chồng lên đáp án).</span>
+            <button class="btn sm ghost-d" onclick="openTab('t-grade')">Sang Chấm bài</button>
+            <button class="btn sm ghost-d teacher-only ext-only" onclick="openTab('t-consensus')">Sang QA chéo</button>
+          </div>
+
+          <div id="diffBanner" class="mode-strip diff" style="display:none;">
+            <span class="ms-badge"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7M11 18H8a2 2 0 0 1-2-2V9"/></svg>Visual Diff</span>
             <span class="grow" id="diffBannerText"></span>
-            <button class="btn sm teacher-only" onclick="clearVisualDiff()">Tắt Visual Diff</button>
+            <button class="btn sm ghost-d teacher-only" onclick="clearVisualDiff()">Tắt Visual Diff</button>
           </div>
 
           <div class="viewer-stage">
             <div class="viewer-split">
-              <div class="vw-main">
-              <div class="stage-card cam-card" title="Cuộn chuột để zoom tại con trỏ (tối đa x12), kéo để di chuyển, double-click để đặt lại">
-                <div class="vw-label"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg><span class="vw-title">Camera</span><span class="vw-sub">chiếu cuboid 3D</span>
+              <section class="vp-panel cam-panel" id="camPanel" aria-label="Camera">
+                <header class="vp-panel-head">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg><span class="vw-title">Camera</span><span class="vw-sub" id="vCamCount"></span>
+                  <span class="vw-hint">Cuộn để zoom · kéo để di chuyển · double-click để đặt lại</span>
                   <div class="vw-tools">
-                  <label class="tp-toggle" title="Vẽ quỹ đạo track trên BEV"><input type="checkbox" id="vTrails" checked onchange="drawViewer()" /> Quỹ đạo</label>
-                  <label class="tp-toggle" title="Chiếu cuboid 3D lên ảnh camera"><input type="checkbox" id="vProj3D" checked onchange="drawViewer()" /> Chiếu 3D</label>
-                  <button class="tp-btn" onclick="camResetAll()" title="Reset zoom: đưa tất cả camera về vừa khung" aria-label="Reset zoom">
-                    <svg class="ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
-                  </div></div>
+                    <label class="tp-toggle" title="Chiếu cuboid 3D lên ảnh camera"><input type="checkbox" id="vProj3D" checked onchange="drawViewer()" /> Chiếu 3D</label>
+                    <button class="tp-btn" onclick="camResetAll()" title="Reset zoom: đưa tất cả camera về vừa khung" aria-label="Reset zoom"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+                    <button class="tp-btn" onclick="vwFullscreen('camPanel')" title="Toàn màn hình (Esc để thoát)" aria-label="Toàn màn hình camera"><svg class="ico" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+                  </div>
+                </header>
                 <div id="camGrid"></div>
-              </div>
-              <div class="viewer-bar transport" role="toolbar" aria-label="Điều khiển xem 3D">
-                <div class="tp-main">
-                  <button class="tp-btn" onclick="vStep(-1)" title="Frame trước" aria-label="Frame trước">
-                    <svg class="ico" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
-                  <button class="tp-btn tp-play" id="vPlayBtn" onclick="toggleVPlay()" title="Phát" aria-label="Phát">
-                    <svg class="ico" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg></button>
-                  <button class="tp-btn" onclick="vStep(1)" title="Frame sau" aria-label="Frame sau">
-                    <svg class="ico" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
-                  <div class="timeline">
-                    <input type="range" id="vSlider" min="0" max="38" value="0" oninput="vSet(+this.value)" aria-label="Timeline frame" />
-                    <span id="vFrameText">—</span>
+              </section>
+
+              <section class="vp-panel bev-panel" id="bevPanel" aria-label="LiDAR BEV">
+                <header class="vp-panel-head">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 19 5"/></svg><span class="vw-title">LiDAR BEV</span>
+                  <div class="vw-tools">
+                    <label class="tp-toggle" title="Vẽ quỹ đạo 8 frame gần nhất của mỗi track"><input type="checkbox" id="vTrails" checked onchange="drawViewer()" /> Quỹ đạo</label>
+                    <button class="tp-btn" onclick="vwFullscreen('bevPanel')" title="Toàn màn hình (Esc để thoát)" aria-label="Toàn màn hình BEV"><svg class="ico" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
                   </div>
-                </div>
-              </div>
-              </div>
-              <div class="vw-side">
-                <div class="stage-card bev-card">
-                  <div class="vw-label"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 19 5"/></svg><span class="vw-title">LiDAR BEV</span><span class="vw-sub">nhìn từ trên xuống</span></div>
+                </header>
+                <div class="bev-body">
                   <canvas id="bev" width="680" height="680"></canvas>
-                  <div class="bev-foot">
-                    <div class="cls-legend" id="vLegend" aria-label="Chú thích màu"></div>
-                    <select id="vColor" onchange="drawViewer()" aria-label="Chế độ màu">
-                      <option value="class">Màu theo class</option>
-                      <option value="track">Màu theo Track ID</option>
-                    </select>
+                  <div class="bev-info">
+                    <div class="bev-info-h"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg>Hộp đang chọn</div>
+                    <div id="vBoxInfo">Bấm một hộp trên BEV để xem thông số và làm nổi bật trên camera.</div>
                   </div>
                 </div>
-                <div class="stage-card box-card">
-                  <div class="vw-label"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><span class="vw-title">Hộp đang chọn</span></div>
-                  <div id="vBoxInfo">Bấm vào một hộp trên BEV để xem tọa độ, kích thước, góc Euler và làm nổi bật trên 6 camera.</div>
+                <div class="bev-foot">
+                  <div class="cls-legend" id="vLegend" aria-label="Chú thích màu"></div>
+                  <select id="vColor" class="tp-select" onchange="drawViewer()" aria-label="Chế độ màu" title="Chế độ màu hộp">
+                    <option value="class">Theo class</option>
+                    <option value="track">Theo Track ID</option>
+                  </select>
                 </div>
+              </section>
+            </div>
+
+            <div class="viewer-bar transport" role="toolbar" aria-label="Điều khiển frame">
+              <button class="tp-btn" onclick="vStep(-1)" title="Frame trước" aria-label="Frame trước">
+                <svg class="ico" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+              <button class="tp-btn tp-play" id="vPlayBtn" onclick="toggleVPlay()" title="Phát" aria-label="Phát">
+                <svg class="ico" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg></button>
+              <button class="tp-btn" onclick="vStep(1)" title="Frame sau" aria-label="Frame sau">
+                <svg class="ico" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+              <div class="timeline">
+                <input type="range" id="vSlider" min="0" max="38" value="0" oninput="vSet(+this.value)" aria-label="Timeline frame" />
               </div>
+              <span id="vFrameText">—</span>
             </div>
 
             <div id="issuePanel" style="display:none;"></div>
@@ -730,6 +747,6 @@
       </div>
     </div>
   </dialog>
-  <script src="/ui/app.js?v=20261211-vw8"></script>
+  <script src="/ui/app.js?v=20261212-th9"></script>
 </body>
 </html>

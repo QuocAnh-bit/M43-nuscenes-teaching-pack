@@ -93,6 +93,8 @@ function setBtnLoading(btn, loading, text){
 
 /* --- THEME TOGGLE (LIGHT / DARK) & LIGHTBOX --- */
 function applyTheme(dark){
+  // Token màu đặt trên <html data-theme>; giữ class body.theme-dark cho mã cũ có thể dựa vào
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
   document.body.classList.toggle('theme-dark', !!dark);
   const btn = document.getElementById('btnTheme');
   if(btn){
@@ -113,7 +115,7 @@ function toggleSidebarCollapse(){
 }
 (function initSidebar(){ try { applySidebarCollapse(localStorage.getItem('m43_nav_collapsed') === '1'); } catch(_) {} })();
 function toggleTheme(){
-  const next = !document.body.classList.contains('theme-dark');
+  const next = document.documentElement.getAttribute('data-theme') !== 'dark';
   try { localStorage.setItem('m43_theme', next ? 'dark' : 'light'); } catch(_) {}
   applyTheme(next);
 }
@@ -320,6 +322,7 @@ function renderActivePackDetails(){
   document.getElementById('cvatScene').innerHTML = optHtml;
   document.getElementById('gradeScene').innerHTML = optHtml;
   document.getElementById('vScene').innerHTML = optHtml;
+  setViewerNotice(sceneIds.length ? '' : `Bộ đề “${packName(p)}” chưa có scene nào để soi. Chọn bộ đề khác ở thanh trên hoặc đóng gói bộ đề mới.`);
   document.getElementById('consScene').innerHTML = `<option value="">Không chọn (chỉ QA hộp 3D)</option>` + optHtml;
 
   const teaHtml = p.teacher_zips.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join('');
@@ -1708,11 +1711,11 @@ function clearVisualDiff(){
 
 async function loadScene(jumpFrameId){
   const sid = document.getElementById('vScene').value;
-  if(!sid) return;
+  if(!sid){ setViewerNotice('Chưa có scene để soi trong bộ đề đang chọn.'); return; }
   const mySeq = ++vLoadSeq;
   vSelTrack = null;
   document.getElementById('vFrameText').textContent = `Đang tải ${sid}…`;
-  document.getElementById('vBoxInfo').textContent = 'Bấm vào một hộp trên BEV để xem tọa độ, kích thước, góc Euler và làm nổi bật trên 6 camera.';
+  document.getElementById('vBoxInfo').textContent = 'Bấm một hộp trên BEV để xem thông số và làm nổi bật trên camera.';
   let d;
   try {
     const res = await fetch(`/api/scene?pack=${encodeURIComponent(ACTIVE_PACK_ID)}&id=${encodeURIComponent(sid)}`);
@@ -1720,7 +1723,8 @@ async function loadScene(jumpFrameId){
   } catch(e){ d = {error: 'Không tải được scene: ' + e}; }
   if(mySeq !== vLoadSeq) return; // Discard stale response
   vData = d;
-  if(vData.error){ document.getElementById('vBoxInfo').innerHTML = noticeHtml('err', esc(vData.error)); document.getElementById('vFrameText').textContent = 'Lỗi tải scene'; return; }
+  if(vData.error){ document.getElementById('vBoxInfo').innerHTML = noticeHtml('err', esc(vData.error)); document.getElementById('vFrameText').textContent = 'Lỗi tải scene'; setViewerNotice('Không tải được scene: ' + vData.error); return; }
+  setViewerNotice('');
   vIdx = 0;
   if(jumpFrameId){
     const found = vData.frames.findIndex(f => f.id === jumpFrameId);
@@ -1794,6 +1798,10 @@ function camBindEvents(canvas, cell){
   const ptrs = new Map();   // các ngón / chuột đang chạm: 1 điểm = kéo, 2 điểm = chụm để zoom
   let pinch = null;
   const mid = () => { const [a, b] = [...ptrs.values()]; return {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1}; };
+  cell.addEventListener('pointerdown', () => {   // ô camera đang thao tác: viền nhấn màu
+    document.querySelectorAll('#camGrid .cam-cell.active').forEach(c => { if(c !== cell) c.classList.remove('active'); });
+    cell.classList.add('active');
+  });
   canvas.addEventListener('pointerdown', e => {
     if(e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
     ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY});
@@ -1935,21 +1943,10 @@ function drawCamWith3D(canvas, imgUrl, camName, fr, mode, show3D, diffFrame){
         }
       }
     }
-    // phần overlay (tên cam, mức zoom) vẽ ở hệ toạ độ màn hình, không bị phóng
-    ctx.setTransform(K, 0, 0, K, 0, 0);
-    const cname = camName.replace('.jpg','');
-    if(v.s > 1.001){
-      const zt = `x${v.s.toFixed(1)}`;
-      ctx.font = 'bold 11px Consolas';
-      const zw = ctx.measureText(zt).width + 12;
-      ctx.fillStyle = 'rgba(7,11,20,0.82)'; ctx.fillRect(cw - zw - 6, ch - 26, zw, 20);
-      ctx.fillStyle = '#fbbf24'; ctx.fillText(zt, cw - zw, ch - 12);
-    }
-    ctx.font = 'bold 11px Consolas';
-    ctx.fillStyle = 'rgba(7,11,20,0.82)';
-    ctx.fillRect(6, 6, ctx.measureText(cname).width + 16, 20);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillText(cname, 12, 20);
+    // Tên camera và mức zoom nằm ở thanh tiêu đề của ô (HTML), không vẽ đè lên ảnh
+    const cell = canvas.closest('.cam-cell');
+    const zEl = cell && cell.querySelector('.vp-zoom');
+    if(zEl){ zEl.textContent = `${Math.round(v.s * 100)}%`; zEl.classList.toggle('on', v.s > 1.001); }
   };
 
   if(IMG_CACHE[imgUrl] && IMG_CACHE[imgUrl].complete) render(IMG_CACHE[imgUrl]);
@@ -2080,6 +2077,77 @@ function focusIssue(gi){
   }
 }
 
+// Lưới BEV: ô 10 m rất mờ, trục qua xe, vòng 10–50 m có nhãn khoảng cách, xe ego có mũi chỉ hướng.
+// Cùng tỉ lệ w2c (58 m = mép khung) nên vị trí hộp không đổi.
+function drawBevGrid(ctx, W, H){
+  const cx = W / 2, cy = H / 2, pxm = (W / 2 - 22) / 58;
+  ctx.save();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(148,163,184,0.05)';
+  ctx.beginPath();
+  for(let m = 10; m * pxm < W / 2; m += 10){
+    for(const sg of [-1, 1]){
+      const x = cx + sg * m * pxm, y = cy + sg * m * pxm;
+      ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.moveTo(0, y); ctx.lineTo(W, y);
+    }
+  }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(148,163,184,0.16)';
+  ctx.setLineDash([4, 6]);
+  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.font = '11px Consolas'; ctx.textBaseline = 'middle';
+  for(const r of [10, 20, 30, 40, 50]){
+    const px = r * pxm;
+    ctx.strokeStyle = r % 20 === 0 ? 'rgba(96,141,255,0.22)' : 'rgba(96,141,255,0.13)';
+    ctx.beginPath(); ctx.arc(cx, cy, px, 0, Math.PI * 2); ctx.stroke();
+    const t = `${r} m`, tw = ctx.measureText(t).width;
+    ctx.fillStyle = 'rgba(7,9,13,0.85)'; ctx.fillRect(cx + px * 0.7071 + 2, cy - px * 0.7071 - 8, tw + 6, 16);
+    ctx.fillStyle = 'rgba(148,163,184,0.75)'; ctx.fillText(t, cx + px * 0.7071 + 5, cy - px * 0.7071);
+  }
+  ctx.textBaseline = 'alphabetic';
+  // xe ego (giữ kích thước cũ 8×18) + tam giác chỉ hướng phía trước
+  ctx.fillStyle = '#F8FAFC'; ctx.fillRect(cx - 4, cy - 9, 8, 18);
+  ctx.fillStyle = '#60A5FA';
+  ctx.beginPath(); ctx.moveTo(cx, cy - 17); ctx.lineTo(cx - 5, cy - 11); ctx.lineTo(cx + 5, cy - 11); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+// Thanh frame: vị trí / frame ID / số hộp / số camera tách thành từng ô (lấy từ scene đang mở)
+function renderViewerStats(fr){
+  const n = vData.frames.length;
+  const ft = document.getElementById('vFrameText');
+  ft.innerHTML = `<span class="fs-item"><span class="fs-k">Frame</span><b>${vIdx + 1}</b><span class="fs-of">/ ${n}</span></span>`
+    + `<span class="fs-item fs-id">${esc(fr.id)}</span>`
+    + `<span class="fs-item"><b>${fr.boxes.length}</b><span class="fs-k">hộp</span></span>`
+    + `<span class="fs-item"><b>${fr.cams.length}</b><span class="fs-k">camera</span></span>`;
+  ft.title = `${vIdx + 1}/${n} · ${fr.id} · ${fr.boxes.length} hộp · ${fr.cams.length} camera`;
+  const cc = document.getElementById('vCamCount');
+  if(cc) cc.textContent = `${fr.cams.length} viewport`;
+  const sl = document.getElementById('vSlider');
+  if(sl) sl.style.setProperty('--p', n > 1 ? `${(vIdx / (n - 1)) * 100}%` : '0%');
+}
+
+// Dải "Chưa có dữ liệu" (bộ đề không có scene / tải scene lỗi); rỗng = ẩn
+function setViewerNotice(msg){
+  const el = document.getElementById('vNotice');
+  if(!el) return;
+  el.style.display = msg ? 'flex' : 'none';
+  const t = document.getElementById('vNoticeText');
+  if(t) t.textContent = msg || '';
+}
+
+// Toàn màn hình cho khung camera hoặc BEV (Esc để thoát)
+function vwFullscreen(id){
+  const el = document.getElementById(id);
+  if(!el) return;
+  if(document.fullscreenElement){ document.exitFullscreen(); return; }
+  if(el.requestFullscreen) el.requestFullscreen().catch(e => toast('Trình duyệt không cho bật toàn màn hình: ' + e.message, 'warn'));
+}
+document.addEventListener('fullscreenchange', () => {
+  document.querySelectorAll('#camGrid canvas').forEach(camRedraw);
+});
+
 // Chú thích màu dưới BEV (lấy đúng bảng COLORS dùng để vẽ, không tự đặt màu khác)
 function renderViewerLegend(mode){
   const el = document.getElementById('vLegend');
@@ -2117,7 +2185,7 @@ function drawViewer(){
   }
 
   if(ACTIVE_DIFF) renderIssuePanel();
-  { const ft = document.getElementById('vFrameText'); ft.textContent = `${vIdx+1}/${vData.frames.length} · ${fr.id} · ${fr.boxes.length} hộp · ${fr.cams.length} cam`; ft.title = ft.textContent; }
+  renderViewerStats(fr);
 
   const cg = document.getElementById('camGrid');
   cg.classList.toggle('multi', fr.cams.length > 1);   // số cột do CSS quyết định theo bề rộng màn hình
@@ -2126,16 +2194,17 @@ function drawViewer(){
   const K = fr.cams.length > 1 ? 3 : 1.5;   // backing store lớn hơn để zoom vẫn nét
   if(cg.dataset.cams !== fr.cams.join(',')){
     cg.dataset.cams = fr.cams.join(',');
-    cg.innerHTML = fr.cams.map((c, idx) => `<div class="cam-cell">
-      <canvas id="camCv_${idx}" width="${cw*K}" height="${ch*K}" class="cam-img"></canvas>
+    cg.innerHTML = fr.cams.map((c, idx) => `<div class="cam-cell" data-cam="${esc(c)}">
+      <div class="vp-head"><span class="vp-name">${esc(c.replace(/\.jpg$/i, ''))}</span><span class="vp-zoom" title="Mức zoom">100%</span>
       <div class="cam-tools">
         <button class="cam-in" title="Phóng to" aria-label="Phóng to"><svg viewBox="0 0 24 24">${IC.plus}</svg></button><button class="cam-out" title="Thu nhỏ" aria-label="Thu nhỏ"><svg viewBox="0 0 24 24">${IC.minus}</svg></button>
         <button class="cam-fit" title="Về vừa khung (hoặc double-click)" aria-label="Về vừa khung"><svg viewBox="0 0 24 24">${IC.fit}</svg></button><button class="cam-big" title="Mở rộng ô này" aria-label="Mở rộng ô này"><svg viewBox="0 0 24 24">${IC.expand}</svg></button>
-      </div></div>`).join('');
+      </div></div>
+      <div class="vp-body"><canvas id="camCv_${idx}" width="${cw*K}" height="${ch*K}" class="cam-img"></canvas></div></div>`).join('');
     fr.cams.forEach((c, idx) => {
       const cvCam = document.getElementById(`camCv_${idx}`);
       Object.assign(cvCam, {_cam: c, _cw: cw, _ch: ch, _k: K});
-      camBindEvents(cvCam, cvCam.parentElement);
+      camBindEvents(cvCam, cvCam.closest('.cam-cell'));
     });
   }
   fr.cams.forEach((c, idx) => {
@@ -2146,9 +2215,7 @@ function drawViewer(){
   // BEV canvas
   const cv = document.getElementById('bev'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
   ctx.clearRect(0,0,W,H);
-  ctx.strokeStyle = 'rgba(56,189,248,0.14)';
-  for(const r of [15,30,45,58]){ const px = (r/58)*(W/2-22); ctx.beginPath(); ctx.arc(W/2,H/2,px,0,Math.PI*2); ctx.stroke(); }
-  ctx.fillStyle = '#fff'; ctx.fillRect(W/2-4, H/2-9, 8, 18);
+  drawBevGrid(ctx, W, H);
 
   const scPx = (W/2-22)/58;
   vRendered = [];
