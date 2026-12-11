@@ -212,7 +212,7 @@ function openTab(tabId){
   try { localStorage.setItem('m43_tab', tabId); } catch(_) {}
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === tabId));
-  document.body.classList.toggle('view-viewer', tabId === 't-viewer');   // Soi 3D: vùng làm việc tối
+  document.body.classList.toggle('view-viewer', tabId === 't-viewer');   // Soi 3D: bỏ giới hạn bề rộng trang cho khung BEV + camera
   window.scrollTo(0, 0);
   if(tabId === 't-home') renderWorkspace();
   if(tabId === 't-grade' && CURRENT_ROLE === 'student') switchGradeSub('single');
@@ -361,7 +361,6 @@ async function refreshStatus(selectId){
     STATUS = st; STATUS_ERR = ''; STATUS_AT = new Date();
   } catch(e){
     STATUS_ERR = String(e && e.message || e); STATUS_AT = new Date();
-    document.getElementById('envBadge').innerHTML = '<span class="dot err"></span>Không kết nối được máy chủ';
     const ns = document.getElementById('nuscStatus');
     ns.className = 'status-chip sys-chip err'; ns.innerHTML = ico('alert', 'ico-sm') + 'Máy chủ không phản hồi';
     renderWorkspace();
@@ -370,7 +369,6 @@ async function refreshStatus(selectId){
   } finally { setBtnLoading(btn, false); }
   const urlFull = new URLSearchParams(window.location.search).get('mode') === 'full';
   applyFeatureMode(Boolean(st.full_mode || urlFull));
-  document.getElementById('envBadge').innerHTML = `<span class="dot ok"></span>${st.in_docker ? 'Docker container' : 'Python local'}`;
   const ns = document.getElementById('nuscStatus');
   ns.className = 'status-chip sys-chip ' + (st.nuscenes_ready ? 'ok' : 'warn');
   ns.innerHTML = st.nuscenes_ready ? ico('check', 'ico-sm') + 'Hệ thống sẵn sàng' : ico('alert', 'ico-sm') + 'Thiếu nuScenes-mini';
@@ -2082,10 +2080,21 @@ function focusIssue(gi){
   }
 }
 
+// Chú thích màu dưới BEV (lấy đúng bảng COLORS dùng để vẽ, không tự đặt màu khác)
+function renderViewerLegend(mode){
+  const el = document.getElementById('vLegend');
+  if(!el || el.dataset.mode === mode) return;
+  el.dataset.mode = mode;
+  el.innerHTML = mode === 'track'
+    ? `<span class="lg-note">Mỗi Track ID một màu · bấm hộp để làm nổi bật cả quỹ đạo</span>`
+    : Object.entries(COLORS).map(([k, c]) => `<span class="lg-item"><i style="background:${c}"></i>${esc(k)}</span>`).join('');
+}
+
 function drawViewer(){
   if(!vData || !vData.frames || !vData.frames.length) return;
   const fr = vData.frames[vIdx];
   const mode = document.getElementById('vColor').value;
+  renderViewerLegend(mode);
   const show3D = document.getElementById('vProj3D').checked;
   const diffFrame = (ACTIVE_DIFF && ACTIVE_DIFF.frames) ? ACTIVE_DIFF.frames[fr.id] : null;
 
@@ -2214,7 +2223,11 @@ document.getElementById('bev').addEventListener('click', e => {
   if(!best) return;
   const [cls,tid,x,y,z,l,w,h,rx,ry,rz] = best.b;
   vSelTrack = tid;
-  document.getElementById('vBoxInfo').innerHTML = `<strong style="color:var(--text);"><span class="cls-dot" style="background:${COLORS[cls]||'#38bdf8'}"></span>${esc(cls)} #${tid}</strong> · Tâm <code>(${x}, ${y}, ${z}) m</code> · Kích thước <code>${l}×${w}×${h} m</code> · Euler <code>[${rx}, ${ry}, ${rz}]</code> · Yaw ${(rz*180/Math.PI).toFixed(1)}°`;
+  document.getElementById('vBoxInfo').innerHTML = `<div class="bi-head"><span class="cls-dot" style="background:${COLORS[cls]||'#38bdf8'}"></span><strong>${esc(cls)}</strong><span class="bi-tid">#${esc(tid)}</span></div>
+    <dl class="bi-grid"><dt>Tâm</dt><dd><code>(${x}, ${y}, ${z}) m</code></dd>
+    <dt>Kích thước</dt><dd><code>${l}×${w}×${h} m</code></dd>
+    <dt>Euler</dt><dd><code>[${rx}, ${ry}, ${rz}]</code></dd>
+    <dt>Yaw</dt><dd><code>${(rz*180/Math.PI).toFixed(1)}°</code></dd></dl>`;
   drawViewer();
 });
 
