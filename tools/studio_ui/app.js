@@ -23,6 +23,8 @@ const NL = '\n';
 
 /* --- Thành phần giao diện dùng chung: icon (nét kiểu Lucide), empty state, toast, mức điểm --- */
 const IC = {
+  trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
+  compare: '<circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7M11 18H8a2 2 0 0 1-2-2V9"/>',
   database: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
   monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   server: '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/>',
@@ -284,11 +286,11 @@ function populatePackSelectors(){
     <tbody>${ALL_PACKS.map(p => {
       const on = p.id === ACTIVE_PACK_ID;
       return `<tr class="${on ? 'is-active' : ''}">
-      <td><strong>${esc(packName(p))}</strong><div class="cell-sub"><span class="path-cell" title="${esc(p.rel_root)}">${esc(p.rel_root)}</span></div></td>
+      <td><div class="pk">${thumbHtml(p)}<div class="pk-txt"><strong>${esc(packName(p))}</strong><div class="cell-sub"><span class="path-cell" title="${esc(p.rel_root)}">${esc(p.rel_root)}</span></div></div></div></td>
       <td class="num">${packScenes(p).length}</td>
       <td class="num" title="${p.student_zips.length} bản học viên · ${p.teacher_zips.length} bản đáp án">${p.student_zips.length + p.teacher_zips.length}</td>
       <td class="num">${fmtSize(packSizeMb(p))}</td>
-      <td class="num">${on ? '<span class="pill cyan">Đang chọn</span>' : `<button class="btn sm" onclick="selectPack('${esc(p.id)}')">Chọn</button>`}</td>
+      <td class="num">${on ? `<span class="pill info">${ico('check','ico-sm')}Đang chọn</span>` : `<button class="btn sm soft" onclick="selectPack('${esc(p.id)}')">Chọn</button>`}</td>
     </tr>`; }).join('')}</tbody></table>`
     : emptyHtml('box', 'Chưa có bộ đề nào', 'Quét nuScenes-mini và đóng gói bộ đề đầu tiên ở khung bên trái.');
 
@@ -330,18 +332,18 @@ function renderActivePackDetails(){
       <thead><tr><th>Gói ZIP</th><th>Loại</th><th class="num">Frame / ảnh</th><th class="num">Dung lượng</th><th>SHA-256</th><th></th></tr></thead>
       <tbody>${p.manifest.packs.map(x => `<tr>
         <td><code>${esc(x.scene_id)}_${esc(x.role)}.zip</code></td>
-        <td>${x.role === 'teacher' ? '<span class="pill">Đáp án</span>' : '<span class="pill">Học viên</span>'}</td>
+        <td>${x.role === 'teacher' ? '<span class="pill info">Đáp án</span>' : '<span class="pill">Học viên</span>'}</td>
         <td class="num">${x.pcd_count} / ${x.image_count}</td>
         <td class="num">${fmtSize(x.size_mb)}</td>
         <td><code title="${esc(x.sha256)}">${esc(String(x.sha256).slice(0,10))}…</code></td>
-        <td class="num"><a class="btn sm" aria-label="Tải ${esc(x.scene_id)}_${esc(x.role)}.zip" href="/files/${x.file.replace(/\\/g,'/')}" download>${ico('download','ico-sm')}Tải</a></td>
+        <td class="num"><a class="btn sm soft" aria-label="Tải ${esc(x.scene_id)}_${esc(x.role)}.zip" href="/files/${x.file.replace(/\\/g,'/')}" download>${ico('download','ico-sm')}Tải</a></td>
       </tr>`).join('')}</tbody></table>`;
   } else {
     const zlist = [...p.student_zips.map(z => ['student', z]), ...p.teacher_zips.map(z => ['teacher', z])];
     box.innerHTML = zlist.length
       ? `<table><thead><tr><th>Gói ZIP</th><th>Loại</th><th></th></tr></thead><tbody>${zlist.map(([role, z]) => `<tr>
           <td><code>${esc(z)}</code></td><td><span class="pill">${role === 'teacher' ? 'Đáp án' : 'Học viên'}</span></td>
-          <td class="num"><a class="btn sm" aria-label="Tải ${esc(z)}" href="/files/${p.rel_root}/${role}/${z}" download>${ico('download','ico-sm')}Tải</a></td></tr>`).join('')}</tbody></table>
+          <td class="num"><a class="btn sm soft" aria-label="Tải ${esc(z)}" href="/files/${p.rel_root}/${role}/${z}" download>${ico('download','ico-sm')}Tải</a></td></tr>`).join('')}</tbody></table>
          <p class="hint" style="padding:8px 12px;">Bộ đề này không có MANIFEST.json nên không hiện được số frame, dung lượng và SHA-256.</p>`
       : emptyHtml('box', 'Bộ đề chưa có file ZIP', 'Đóng gói lại bộ đề này để tạo bản học viên và bản đáp án.', '', true);
   }
@@ -1114,7 +1116,7 @@ function renderGradeTable(){
       const g = a.last_grade, m = g ? gradeMetrics(a) : null;
       const cells = g
         ? `<td class="num"><span class="score ${scoreTone(g.score)}">${Number(g.score).toFixed(1)}</span></td><td class="num">${pct(g.f1)}</td><td class="num">${m.iou ?? '—'}</td><td class="num">${m.fn ?? '—'} / ${m.fp ?? '—'}</td>
-           <td class="num"><button class="btn sm" onclick="openVisualDiff('${esc(g.diff_id)}')">${ico('eye','ico-sm')}Soi lỗi</button> <a class="btn sm ghost" href="${esc(reportHref(g.md_url))}" target="_blank" rel="noopener">${ico('file','ico-sm')}Báo cáo</a></td>`
+           <td class="num"><button class="btn sm soft" onclick="openVisualDiff('${esc(g.diff_id)}')">${ico('eye','ico-sm')}Soi lỗi</button> <a class="btn sm ghost" href="${esc(reportHref(g.md_url))}" target="_blank" rel="noopener">${ico('file','ico-sm')}Báo cáo</a></td>`
         : '<td colspan="5"><span class="muted">Chưa chấm</span></td>';
       return `<tr><td class="check-col"><input type="checkbox" class="cvat-g-chk" value="${esc(a.id)}" aria-label="Chọn bài ${esc(a.username)}" ${keep.has(a.id) ? 'checked' : ''} /></td>
         <td><strong class="asg-user" title="${esc(a.username)}">${esc(a.username)}</strong></td>
@@ -1537,7 +1539,7 @@ function renderBatchHtml(d){
     ${plagHtml}
     <div class="panel">
       <div class="panel-head">
-        <h3>Bảng xếp hạng</h3><span class="sub">${d.count} học viên</span>
+        <h3>${ico('trophy','head-ico')}Bảng xếp hạng</h3><span class="sub">${d.count} học viên</span>
         <span class="spacer"></span>
         <a class="btn sm" href="${esc(d.csv_url)}" download>${ico('download','ico-sm')}Xuất CSV (Excel)</a>
       </div>
@@ -1657,7 +1659,7 @@ async function runConsensusQa(){
     wrap.innerHTML = `
       <div class="panel">
         <div class="panel-head">
-          <h3>Kết quả QA chéo</h3><span class="sub">${esc(d.file_a)} ↔ ${esc(d.file_b)}</span>
+          <h3>${ico('compare','head-ico')}Kết quả QA chéo</h3><span class="sub">${esc(d.file_a)} ↔ ${esc(d.file_b)}</span>
           <span class="spacer"></span>
           <button class="btn sm" onclick="openVisualDiff('${esc(d.diff_id)}')">${ico('eye','ico-sm')}Soi A vs B trên 6 camera</button>
           <a class="btn sm primary" href="${esc(d.consensus_zip_url)}" download>${ico('download','ico-sm')}Consensus GT (.zip)</a>
