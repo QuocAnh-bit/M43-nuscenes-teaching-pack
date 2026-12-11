@@ -12,7 +12,7 @@ let ACTIVE_PACK_ID = 'default';
 let ACTIVE_ADAPTER = 'nuscenes';
 const SCAN_CACHE = {};
 
-let vData = null, vIdx = 0, vPlaying = false, vTimer = null, vSelTrack = null, vRendered = [], vLoadSeq = 0;
+let vData = null, vIdx = 0, vPlaying = false, vSelTrack = null, vRendered = [], vLoadSeq = 0;
 let ACTIVE_DIFF = null; // { id, pack_id, scene_id, title, ref_label, cmp_label, frames, issues }
 let vFocus = null;       // lỗi đang được chọn trong danh sách { frame, ref_idx, cmp_idx }
 let ISSUE_FILTER = 'all', ISSUE_ONLY_FRAME = false, _issueKey = '';
@@ -1738,12 +1738,96 @@ async function loadScene(jumpFrameId){
 }
 
 function vSet(i){ if(!vData) return; vIdx = Math.max(0, Math.min(vData.frames.length-1, i)); document.getElementById('vSlider').value = vIdx; drawViewer(); }
-function vStep(d){ if(!vData) return; vSet((vIdx + d + vData.frames.length) % vData.frames.length); }
+function vStep(d){
+  if(!vData) return;
+  vSet((vIdx + d + vData.frames.length) % vData.frames.length);
+  if(!vPlaying && d > 0) vPrefetch((vIdx + 1) % vData.frames.length, 2);   // bấm "frame sau" lần tới không phải chờ ảnh
+}
 function toggleVPlay(){
   vPlaying = !vPlaying;
   const b = document.getElementById('vPlayBtn');
   b.innerHTML = ico(vPlaying ? 'pause' : 'play'); b.title = vPlaying ? 'Dừng' : 'Phát'; b.setAttribute('aria-label', b.title);
-  if(vPlaying) vTimer = setInterval(()=>vStep(1), 320); else clearInterval(vTimer);
+  vPlayTok++;
+  if(vPlaying) vPlayLoop(vPlayTok);
+  else { vSetBuffering(false); vPf.queue = []; }   // dừng: không tải trước thêm (ảnh đang tải dở vẫn hoàn tất)
+}
+
+/* ===== Phát frame mượt: tải trước ảnh + đổi frame đồng bộ =====
+   · nuScenes keyframe cách nhau 0,5 s → 1× = 2 frame/giây (đổi được 0.5× / 1× / 2× / 4×)
+   · Trong lúc chờ nhịp kế tiếp, tải & giải mã sẵn ảnh 6 camera của vài frame phía trước
+     (tối đa VPF_MAX request cùng lúc để không dồn server)
+   · Chỉ sang frame mới khi đủ ảnh của frame đó → 6 camera và BEV đổi cùng lúc, không ô nào trễ / bỏ frame.
+     Mạng chậm thì phát chậm lại (hiện "Đang tải") thay vì giật. */
+const VPF_MAX = 6, VPF_AHEAD = 4, VPF_TIMEOUT = 8000;
+let vPlayTok = 0, vPlaySpeed = (() => { try { const v = +localStorage.getItem('m43_play_speed'); return [0.5, 1, 2, 4].includes(v) ? v : 1; } catch(_) { return 1; } })();
+const vPf = { queue: [], active: 0, wait: {} };   // wait[url] = Promise (resolve khi ảnh tải + giải mã xong, kể cả lỗi)
+
+function vFrameUrls(i){
+  const fr = vData && vData.frames && vData.frames[i];
+  return fr ? fr.cams.map(c => `${vData.img_base_url}/${fr.id}/${c}`) : [];
+}
+function vImgReady(url){ const im = IMG_CACHE[url]; return !!(im && im.complete && !vPf.wait[url]); }
+function vPfPump(){
+  while(vPf.active < VPF_MAX && vPf.queue.length){
+    const url = vPf.queue.shift();
+    if(IMG_CACHE[url]) continue;
+    vPf.active++;
+    const im = new Image(); im.decoding = 'async';
+    let done;
+    vPf.wait[url] = new Promise(r => done = r);
+    const fin = () => { delete vPf.wait[url]; vPf.active--; done(); vPfPump(); };
+    im.onload = () => { (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(fin); };
+    im.onerror = fin;
+    IMG_CACHE[url] = im;
+    im.src = url;
+  }
+}
+// Đặt lại hàng đợi theo thứ tự ưu tiên (frame gần trước); ảnh đang tải dở vẫn được giữ
+function vPrefetch(from, count){
+  if(!vData || !vData.frames) return;
+  const n = vData.frames.length, q = [];
+  for(let k = 0; k < Math.min(count, n); k++) for(const u of vFrameUrls((from + k) % n)) if(!IMG_CACHE[u] && !q.includes(u)) q.push(u);
+  vPf.queue = q;
+  vPfPump();
+}
+function vFrameReady(i){ return vFrameUrls(i).every(vImgReady); }
+function vWaitFrame(i){
+  const ps = vFrameUrls(i).map(u => vPf.wait[u] || (IMG_CACHE[u] && !IMG_CACHE[u].complete
+    ? new Promise(r => { IMG_CACHE[u].addEventListener('load', r, {once: true}); IMG_CACHE[u].addEventListener('error', r, {once: true}); })
+    : null)).filter(Boolean);
+  return Promise.race([Promise.all(ps), new Promise(r => setTimeout(r, VPF_TIMEOUT))]);
+}
+function vSetBuffering(on){
+  const el = document.getElementById('vBuffer');
+  if(el) el.hidden = !on;
+}
+function vSetSpeed(v){
+  vPlaySpeed = [0.5, 1, 2, 4].includes(+v) ? +v : 1;
+  try { localStorage.setItem('m43_play_speed', String(vPlaySpeed)); } catch(_) {}
+  const sel = document.getElementById('vSpeed');
+  if(sel && +sel.value !== vPlaySpeed) sel.value = String(vPlaySpeed);
+}
+const vSleep = ms => new Promise(r => setTimeout(r, ms));
+async function vPlayLoop(tok){
+  let last = performance.now();
+  const live = () => vPlaying && tok === vPlayTok;
+  while(live()){
+    if(!vData || !vData.frames || vData.frames.length < 2){ toggleVPlay(); break; }
+    const ref = vData, next = (vIdx + 1) % vData.frames.length;
+    vPrefetch(next, VPF_AHEAD);
+    await vSleep(Math.max(0, last + 500 / vPlaySpeed - performance.now()));
+    if(!live()) break;
+    if(vData !== ref){ last = performance.now(); continue; }   // vừa đổi scene: tính lại frame kế tiếp
+    if(!vFrameReady(next)){
+      const t = setTimeout(() => { if(live()) vSetBuffering(true); }, 150);
+      await vWaitFrame(next);
+      clearTimeout(t); vSetBuffering(false);
+      if(!live()) break;
+      if(vData !== ref){ last = performance.now(); continue; }
+    }
+    vSet(next);
+    last = performance.now();
+  }
 }
 function w2c(x, y, W, H){ return [W/2 + (x/58)*(W/2-22), H/2 - (y/58)*(H/2-22)]; }
 
@@ -1951,12 +2035,15 @@ function drawCamWith3D(canvas, imgUrl, camName, fr, mode, show3D, diffFrame){
     if(zEl){ zEl.textContent = `${Math.round(v.s * 100)}%`; zEl.classList.toggle('on', v.s > 1.001); }
   };
 
-  if(IMG_CACHE[imgUrl] && IMG_CACHE[imgUrl].complete) render(IMG_CACHE[imgUrl]);
+  const ci = IMG_CACHE[imgUrl];
+  if(ci && ci.complete && ci.naturalWidth) render(ci);
+  else if(ci && ci.complete){ /* ảnh lỗi (404…): bỏ qua, giữ ảnh đang có thay vì để drawImage báo lỗi */ }
   else {
-    const im = IMG_CACHE[imgUrl] || new Image();
-    im.onload = () => render(im);
-    im.src = imgUrl;
-    IMG_CACHE[imgUrl] = im;
+    // Ảnh có thể đang được tải trước (vPrefetch): chờ cùng một đối tượng, không tải lại;
+    // khi ảnh về muộn mà ô đã sang frame khác thì không vẽ đè ảnh cũ lên
+    let im = IMG_CACHE[imgUrl];
+    if(!im){ im = new Image(); im.decoding = 'async'; im.src = imgUrl; IMG_CACHE[imgUrl] = im; }
+    im.addEventListener('load', () => { if(canvas._args && canvas._args[0] === imgUrl) render(im); }, {once: true});
   }
 }
 
@@ -2690,4 +2777,5 @@ function bevRequestDraw(){ if(!bevRaf) bevRaf = requestAnimationFrame(() => { be
 })();
 
 updateConnChip();
+vSetSpeed(vPlaySpeed);
 refreshStatus().then(() => { scanDataset(); restoreStudioState(); restoreUiState(); });

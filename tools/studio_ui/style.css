@@ -902,6 +902,12 @@ canvas#bev { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); display: b
 #vSlider::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); box-shadow: var(--shadow-1); }
 #vSlider::-moz-range-thumb { width: 11px; height: 11px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); }
 #vFrameText { display: flex; align-items: center; flex-shrink: 0; min-width: 0; font-size: 13px; color: var(--text-2); white-space: nowrap; }
+.tp-speed { margin-left: 6px; min-width: 64px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.tp-buffer { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; height: 26px; padding: 0 9px; border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--accent-text); background: var(--accent-soft); }
+.tp-buffer[hidden] { display: none; }
+.tp-spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: tpSpin .8s linear infinite; }
+@keyframes tpSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .tp-spin { animation-duration: 2.4s; } }
 .fs-item { display: inline-flex; align-items: baseline; gap: 5px; padding: 0 12px; border-left: 1px solid var(--border); font-variant-numeric: tabular-nums; }
 .fs-item:first-child { border-left: 0; }
 .fs-item b { color: var(--text); font-weight: 650; }

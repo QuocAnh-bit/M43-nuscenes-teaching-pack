@@ -8,7 +8,7 @@
     /* Đặt theme trước khi vẽ trang để không bị nháy sai màu (cùng khóa m43_theme với app.js) */
     try { if(localStorage.getItem('m43_theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch(_) {}
   </script>
-  <link rel="stylesheet" href="/ui/style.css?v=20261213-bev3" />
+  <link rel="stylesheet" href="/ui/style.css?v=20261213-play2" />
 </head>
 <body class="role-teacher mode-core">
   <!-- SIDEBAR -->
@@ -731,9 +731,16 @@
                 <svg class="ico" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg></button>
               <button class="tp-btn" onclick="vStep(1)" title="Frame sau" aria-label="Frame sau">
                 <svg class="ico" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+              <select id="vSpeed" class="tp-select tp-speed" onchange="vSetSpeed(this.value)" aria-label="Tốc độ phát" title="Tốc độ phát (1× = 2 frame/giây như dữ liệu nuScenes)">
+                <option value="0.5">0.5×</option>
+                <option value="1" selected>1×</option>
+                <option value="2">2×</option>
+                <option value="4">4×</option>
+              </select>
               <div class="timeline">
                 <input type="range" id="vSlider" min="0" max="38" value="0" oninput="vSet(+this.value)" aria-label="Timeline frame" />
               </div>
+              <span class="tp-buffer" id="vBuffer" role="status" hidden><span class="tp-spin" aria-hidden="true"></span>Đang tải</span>
               <span id="vFrameText">—</span>
             </div>
 
@@ -765,6 +772,6 @@
       </div>
     </div>
   </dialog>
-  <script src="/ui/app.js?v=20261213-bev3"></script>
+  <script src="/ui/app.js?v=20261213-play2"></script>
 </body>
 </html>
