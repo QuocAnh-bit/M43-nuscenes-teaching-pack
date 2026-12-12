@@ -9,7 +9,7 @@ import csv
 import json
 import math
 import zipfile
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -19,10 +19,12 @@ from converter.grade_student import (
     Box,
     CLASSES,
     DEFAULTS,
+    aligned_boxes,
     boxes_by_frame,
     grade,
     load_datumaro,
     match_frame,
+    pair_metrics,
     yaw_error_deg,
 )
 
@@ -232,54 +234,74 @@ def _yaw_text(yerr: float) -> str:
 
 
 def build_student_vs_teacher_diff(student_path: Path, teacher_path: Path,
-                                  cfg: dict[str, Any] | None = None) -> dict[str, dict[str, Any]]:
+                                  cfg: dict[str, Any] | None = None, *,
+                                  report: dict[str, Any] | None = None) -> dict[str, dict[str, Any]]:
     """Visual Diff theo từng frame: `ref` = GT teacher, `cmp` = bài học viên, kèm danh sách lỗi `issues`.
 
     Trạng thái box (phần tử [11]):
       ref: "hit" (học viên đã vẽ cặp tương ứng) | "miss" (SÓT: học viên không vẽ)
       cmp: "ok" | "err" (sai class / lệch vị trí-kích thước / sai yaw / lệch đáy) | "fp" (THỪA)
     `issues`: mỗi lỗi {frame, kinds[], label, track, st_label, ref_idx, cmp_idx, iou_3d, yaw_err_deg, dz_cm, detail}
-    với kinds ⊂ {miss, fp, class, pos, yaw, bottom, empty}. Khớp tiêu chí rubric của grade_student.
+    với kinds ⊂ {miss, fp, class, pos, yaw, bottom, idsw}. Khung ngoài phạm vi chấm giữ GT và graded=False.
     """
-    cfg = {**DEFAULTS, **(cfg or {})}
-    gt_f, _ = boxes_by_frame(load_datumaro(teacher_path))
-    st_f, _ = boxes_by_frame(load_datumaro(student_path))
+    report = report or {}
+    cfg = {**DEFAULTS, **(cfg or {}), **(report.get("thresholds") or {})}
+    gt_f, st_f, _, _, _ = aligned_boxes(load_datumaro(teacher_path), load_datumaro(student_path))
+    stats = {row["frame"]: row for row in report.get("per_frame", [])}
+    switches = defaultdict(list)
+    tracking = report.get("tracking") or {}
+    if tracking.get("graded"):
+        for event in tracking.get("events", []):
+            switches[event["frame"]].append(event)
     diff: dict[str, dict[str, Any]] = {}
-    for fid in sorted(set(gt_f.keys()) | set(st_f.keys())):
+    for fid in sorted(gt_f):
         g_list = gt_f.get(fid, [])
         s_list = st_f.get(fid, [])
+        if "per_frame" in report and fid not in stats:
+            # A zero-length per_frame is valid for an entirely blank filtered submission.
+            diff[fid] = {"ref": [_box_compact(b, "hit") for b in g_list], "cmp": [],
+                         "issues": [], "matched": [], "graded": False, "stats": None}
+            continue
         pairs = match_frame(g_list, s_list, cfg)
         matched_g = {ig for ig, _, _, _ in pairs}
         matched_s = {is_ for _, is_, _, _ in pairs}
         ref_vis = [_box_compact(b, "hit" if i in matched_g else "miss") for i, b in enumerate(g_list)]
         cmp_vis: list[list[Any]] = []
         issues: list[dict[str, Any]] = []
+        warnings: list[dict[str, Any]] = []
 
         for ig, is_, bev, i3d in pairs:
             bg, bs = g_list[ig], s_list[is_]
-            yerr = yaw_error_deg(bg.yaw, bs.yaw)
-            dz = (bs.center[2] - bs.scale[2] / 2.0) - (bg.center[2] - bg.scale[2] / 2.0)
+            metric = pair_metrics(bg, bs, i3d, cfg)
+            yerr, dz = metric["yaw_err_deg"], metric["bottom_dz_m"]
             kinds: list[str] = []
             notes: list[str] = []
-            if bg.label != bs.label:
+            if not metric["class_ok"]:
                 kinds.append("class")
                 notes.append(f"nhầm {bg.label} → {bs.label}")
-            if i3d < cfg["tp_iou_3d"].get(bg.label, 0.5):
+            if not metric["iou_ok"]:
                 kinds.append("pos")
-                notes.append(f"3D IoU {i3d:.2f} (cần ≥ {cfg['tp_iou_3d'].get(bg.label, 0.5)})")
-            if yerr > cfg["yaw_ok_deg"]:
+                notes.append(f"3D IoU {i3d:.4f} (cần ≥ {cfg['tp_iou_3d'].get(bg.label, 0.5)})")
+            if not metric["yaw_ok"]:
                 kinds.append("yaw")
                 notes.append("yaw " + _yaw_text(yerr))
-            if abs(dz) > cfg["bottom_ok_m"]:
+            if not metric["bottom_ok"]:
                 kinds.append("bottom")
-                notes.append(f"đáy {'cao' if dz > 0 else 'thấp'} hơn GT {abs(dz) * 100:.0f} cm")
+                notes.append(f"đáy {'cao' if dz > 0 else 'thấp'} hơn GT {abs(dz) * 100:.1f} cm")
             cmp_idx = len(cmp_vis)
             cmp_vis.append(_box_compact(bs, "err" if kinds else "ok"))
+            # These diagnostics are reported by the grader but not separately scored.
+            if metric["lw_swapped"]:
+                warnings.append(dict(frame=fid, kinds=["swap"], label=bg.label, track=bg.track,
+                                     ref_idx=ig, cmp_idx=cmp_idx, st_label=bs.label,
+                                     detail=f"Dài × rộng {bs.scale[0]:.2f} × {bs.scale[1]:.2f} m, "
+                                            f"đáp án {bg.scale[0]:.2f} × {bg.scale[1]:.2f} m"))
             if kinds:
                 issues.append({"frame": fid, "kinds": kinds, "label": bg.label,
                                "track": int(bg.track) if bg.track is not None else None, "st_label": bs.label,
-                               "ref_idx": ig, "cmp_idx": cmp_idx, "iou_3d": round(float(i3d), 3),
-                               "yaw_err_deg": round(float(yerr), 1), "dz_cm": round(float(dz) * 100.0, 1),
+                               "ref_idx": ig, "cmp_idx": cmp_idx, "iou_3d": round(float(i3d), 4),
+                               "st_track": bs.track, "tp": metric["tp"],
+                               "yaw_err_deg": yerr, "dz_cm": round(dz * 100.0, 1),
                                "detail": "; ".join(notes)})
 
         for is_, bs in enumerate(s_list):
@@ -291,20 +313,27 @@ def build_student_vs_teacher_diff(student_path: Path, teacher_path: Path,
                                "ref_idx": None, "cmp_idx": cmp_idx, "iou_3d": None, "yaw_err_deg": None,
                                "dz_cm": None, "detail": "box thừa: không có vật thể tương ứng trong đáp án"})
 
-        missed = [i for i in range(len(g_list)) if i not in matched_g]
-        if g_list and not s_list:
-            # frame học viên chưa vẽ gì: gộp thành 1 dòng thay vì N dòng "sót"
-            issues.append({"frame": fid, "kinds": ["empty"], "label": None, "track": None, "st_label": None,
-                           "ref_idx": None, "cmp_idx": None, "iou_3d": None, "yaw_err_deg": None, "dz_cm": None,
-                           "detail": f"frame chưa vẽ gì (đáp án có {len(g_list)} box)"})
-        else:
-            for i in missed:
-                bg = g_list[i]
+        for i, bg in enumerate(g_list):
+            if i not in matched_g:
                 issues.append({"frame": fid, "kinds": ["miss"], "label": bg.label,
                                "track": int(bg.track) if bg.track is not None else None, "st_label": None,
                                "ref_idx": i, "cmp_idx": None, "iou_3d": None, "yaw_err_deg": None, "dz_cm": None,
                                "detail": f"bỏ sót {bg.label} ở ({bg.center[0]:.1f}, {bg.center[1]:.1f}) m"})
-        diff[fid] = {"ref": ref_vis, "cmp": cmp_vis, "issues": issues}
+        for event in switches[fid]:
+            issues.append(event)
+            cmp_vis[event["cmp_idx"]][11] = "err"
+        if tracking.get("graded"):
+            order = [(i, j) for i, j, _, _ in pairs] + [(None, j) for j in range(len(s_list)) if j not in matched_s]
+            for cmp_idx, (ig, j) in enumerate(order):
+                if s_list[j].track is None:
+                    target = g_list[ig] if ig is not None else s_list[j]
+                    warnings.append(dict(frame=fid, kinds=["noid"], label=target.label, track=target.track,
+                                         ref_idx=ig, cmp_idx=cmp_idx, st_label=s_list[j].label,
+                                         detail="Hộp học viên thiếu track_id"))
+        # cmp_vis begins with the matched boxes, in match_frame order.
+        diff[fid] = {"ref": ref_vis, "cmp": cmp_vis, "issues": issues, "warnings": warnings,
+                     "graded": True, "stats": stats.get(fid),
+                     "matched": [[ig, j] for j, (ig, _, _, _) in enumerate(pairs)]}
     return diff
 
 
@@ -347,11 +376,13 @@ def run_batch_grading(
             "fp": r["fp"],
             "fn": r["fn"],
             "idsw": r["tracking"]["id_switches"],
+            "tracking": r["tracking"],
+            "_drive_report": r,
             "path": str(spath),
         })
         total_matched += r["matched_pairs"]
         for c, pc in r["per_class"].items():
-            fn_c = max(0, (pc["gt"] or 0) - (pc["tp"] or 0))
+            fn_c = pc["fn"]
             if fn_c:
                 class_fn_counter[c] += fn_c
         for rub in r["rubric"]:

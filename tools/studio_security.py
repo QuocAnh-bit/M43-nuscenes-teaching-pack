@@ -6,9 +6,13 @@ Studio không có đăng nhập, nên các lớp bảo vệ ở đây giữ cho 
   trong repo, kể cả `.cvat_secrets.json` (token CVAT), `.git/` và mã nguồn.
 - `host_allowed`: chỉ nhận header `Host` là loopback (chặn DNS rebinding) trừ khi người dùng khai báo thêm.
 - `origin_allowed`: chặn request chéo trang (CSRF / đọc API từ trang web khác).
+- `access_cookie_ok`: khi Studio được mở ra mạng (--allowed-host / --allow-any-host), mọi request phải có
+  cookie mã truy cập giảng viên (M43_ACCESS_KEY). Nếu không, ai có link cũng xem được đáp án 3D.
 """
 from __future__ import annotations
 
+import hmac
+from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
@@ -76,3 +80,21 @@ def origin_allowed(origin: str | None, host_header: str | None) -> bool:
     if origin.strip().lower() == "null" or not host_header:
         return False
     return urlparse(origin).netloc.lower() == host_header.strip().lower()
+
+
+ACCESS_COOKIE = "m43_access"
+
+
+def access_cookie_ok(cookie_header: str | None, access_key: str) -> bool:
+    """Mã truy cập rỗng = chạy cục bộ, không cần cookie. Ngược lại so sánh hằng thời gian."""
+    if not access_key:
+        return True
+    if not cookie_header:
+        return False
+    try:
+        jar = SimpleCookie()
+        jar.load(cookie_header)
+    except CookieError:
+        return False
+    morsel = jar.get(ACCESS_COOKIE)
+    return morsel is not None and hmac.compare_digest(morsel.value.encode(), access_key.encode())

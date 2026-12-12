@@ -13,6 +13,7 @@ Serves static frontend from `tools/studio_ui/` and provides APIs for:
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
 import math
 import mimetypes
@@ -51,9 +52,13 @@ from converter.consensus_qa import (  # noqa: E402
     run_batch_grading,
     run_consensus_qa,
 )
+from converter.grade_student import frame_key, load_datumaro  # noqa: E402
 from tools.cvat_client import CVATClient  # noqa: E402
 from tools.md_render import render_report_page  # noqa: E402
-from tools.studio_security import host_allowed, origin_allowed, resolve_public_file  # noqa: E402
+from tools.studio_security import (  # noqa: E402
+    ACCESS_COOKIE, access_cookie_ok, host_allowed, origin_allowed, resolve_public_file,
+)
+from tools.studio_drive import build_drive  # noqa: E402
 from tools.studio_state import StudioState  # noqa: E402
 
 UI_DIR = REPO_ROOT / "tools" / "studio_ui"
@@ -69,6 +74,8 @@ _NUSC_CACHE: dict[tuple[str, str], Any] = {}
 # Kiểm soát truy cập (xem tools/studio_security.py). Mặc định chỉ nhận Host là loopback.
 _ALLOWED_HOSTS: set[str] = {h.strip().lower() for h in os.environ.get("M43_ALLOWED_HOSTS", "").split(",") if h.strip()}
 _ALLOW_ANY_HOST = False
+# Mã truy cập giảng viên: bắt buộc khi Studio mở ra mạng (xem main()). Rỗng = chỉ chạy cục bộ.
+_ACCESS_KEY: str = os.environ.get("M43_ACCESS_KEY", "").strip()
 _SCENE_GT_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
 _DIFF_STORE: dict[str, dict[str, Any]] = {}
 
@@ -241,7 +248,7 @@ def _resolve_nusc_scene(cfg: dict[str, Any], scene_id: str) -> tuple[Any, list[s
     nusc_name = None
     for sc in cfg.get("scenes", []):
         if sc["id"] == scene_id:
-            nusc_name = sc["nuscenes_name"]
+            nusc_name = sc.get("nuscenes_name")
             break
     if nusc_name is None and scene_id.startswith("scene_"):
         nusc_name = scene_id.replace("_", "-")
@@ -264,44 +271,57 @@ def _resolve_nusc_scene(cfg: dict[str, Any], scene_id: str) -> tuple[Any, list[s
 
 
 def _load_scene_gt(pack_id: str, scene_id: str) -> dict[str, Any]:
+    if not all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]+", v) for v in (pack_id, scene_id)):
+        return {"error": "Bộ đề hoặc cảnh không hợp lệ."}
     cache_key = (pack_id, scene_id)
-    if cache_key in _SCENE_GT_CACHE:
-        return _SCENE_GT_CACHE[cache_key]
 
     root = _pack_root(pack_id)
     ann_path = root / "teacher" / scene_id / "annotations" / "default.json"
     role = "teacher"
+    if not ann_path.exists():
+        # A standalone teacher ZIP is sufficient for the cuboids. Only use
+        # camera files actually installed in the pack, never extract ZIPs here.
+        ann_path = root / "teacher" / (scene_id + "_teacher.zip")
     if not ann_path.exists():
         ann_path = root / "student" / scene_id / "annotations" / "default.json"
         role = "student"
     if not ann_path.exists():
         return {"error": f"Chưa có dữ liệu cho {pack_id}/{scene_id}."}
 
-    data = json.loads(ann_path.read_text(encoding="utf-8"))
+    cfg_p = root / "config_used.yaml"
+    if not cfg_p.exists():
+        cfg_p = BASE_CONFIG_PATH
+    # A pack may have been regenerated under the same name.
+    stamp = (role, ann_path.stat().st_mtime_ns, cfg_p.stat().st_mtime_ns)
+    cached = _SCENE_GT_CACHE.get(cache_key)
+    if cached and cached["stamp"] == stamp:
+        return cached["scene"]
+    data = load_datumaro(ann_path)
     labels = [l["name"] for l in data["categories"]["label"]["labels"]]
     img_root = root / role / scene_id / "related_images" / "default"
     rel_base = img_root.relative_to(REPO_ROOT).as_posix()
 
-    cfg_p = root / "config_used.yaml"
-    cfg = yaml.safe_load((cfg_p if cfg_p.exists() else BASE_CONFIG_PATH).read_text(encoding="utf-8"))
+    cfg = yaml.safe_load(cfg_p.read_text(encoding="utf-8"))
     nusc, sample_tokens = _resolve_nusc_scene(cfg, scene_id)
 
     cam_order = ["CAM_FRONT_LEFT.jpg", "CAM_FRONT.jpg", "CAM_FRONT_RIGHT.jpg", "CAM_BACK_LEFT.jpg", "CAM_BACK.jpg", "CAM_BACK_RIGHT.jpg"]
     frames = []
     for f_idx, item in enumerate(data["items"]):
-        fid = item["id"]
+        fid = frame_key(item)
+        if not fid or fid in (".", "..") or re.search(r"[:\\/\x00-\x1f]", fid):
+            return {"error": "Mã khung hình không hợp lệ."}
         fdir = img_root / fid
         raw_cams = sorted(p.name for p in fdir.iterdir() if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png"}) if fdir.exists() else []
         cams = sorted(raw_cams, key=lambda c: (cam_order.index(c) if c in cam_order else 99, c))
         boxes = []
         for a in item.get("annotations", []):
-            if a.get("type") != "cuboid_3d":
+            if a.get("type") != "cuboid_3d" or (a.get("attributes") or {}).get("outside") is True:
                 continue
             pos = [round(v, 2) for v in a["position"]]
             rot = [round(v, 3) for v in a["rotation"]]
             scl = [round(v, 2) for v in a["scale"]]
             tid = (a.get("attributes") or {}).get("track_id", -1)
-            boxes.append([labels[a["label_id"]], int(tid), pos[0], pos[1], pos[2], scl[0], scl[1], scl[2], rot[0], rot[1], rot[2]])
+            boxes.append([labels[a["label_id"]], int(tid) if tid is not None else -1, pos[0], pos[1], pos[2], scl[0], scl[1], scl[2], rot[0], rot[1], rot[2]])
 
         proj_by_cam: dict[str, list[list[Any]]] = {}
         if nusc is not None and f_idx < len(sample_tokens):
@@ -317,7 +337,7 @@ def _load_scene_gt(pack_id: str, scene_id: str) -> dict[str, Any]:
         frames.append({"id": fid, "cams": cams, "boxes": boxes, "proj": proj_by_cam})
 
     res = {"pack_id": pack_id, "scene_id": scene_id, "img_base_url": f"/files/{rel_base}", "labels": labels, "frames": frames}
-    _SCENE_GT_CACHE[cache_key] = res
+    _SCENE_GT_CACHE[cache_key] = {"stamp": stamp, "scene": res}
     return res
 
 
@@ -327,26 +347,22 @@ def _store_visual_diff(
     title: str,
     ref_label: str,
     cmp_label: str,
-    diff_frames: dict[str, dict[str, list[list[Any]]]],
+    diff_frames: dict[str, dict[str, Any]],
+    *, report: dict[str, Any] | None = None, client: CVATClient | None = None,
 ) -> str:
     """Attach 6-cam 2D projections to a Visual Diff payload and store it in memory for Tab 5."""
     root = _pack_root(pack_id)
     cfg_p = root / "config_used.yaml"
     cfg = yaml.safe_load((cfg_p if cfg_p.exists() else BASE_CONFIG_PATH).read_text(encoding="utf-8"))
     nusc, sample_tokens = _resolve_nusc_scene(cfg, scene_id)
-    img_root = root / "teacher" / scene_id / "related_images" / "default"
-    if not img_root.exists():
-        img_root = root / "student" / scene_id / "related_images" / "default"
-
-    cam_order = ["CAM_FRONT_LEFT.jpg", "CAM_FRONT.jpg", "CAM_FRONT_RIGHT.jpg", "CAM_BACK_LEFT.jpg", "CAM_BACK.jpg", "CAM_BACK_RIGHT.jpg"]
+    # Use the teacher's order for every projection, including renamed CVAT exports.
+    # Never resolve file names supplied by an annotation as camera directories.
+    scene = _load_scene_gt(pack_id, scene_id)
+    samples = {frame["id"]: (i, frame["cams"]) for i, frame in enumerate(scene.get("frames", []))}
     enriched: dict[str, Any] = {}
     all_issues: list[dict[str, Any]] = []
     for fid, pair in diff_frames.items():
-        m = re.search(r"(\d+)$", fid)
-        f_idx = int(m.group(1)) if m else 0
-        fdir = img_root / fid
-        raw_cams = sorted(p.name for p in fdir.iterdir() if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png"}) if fdir.exists() else []
-        cams = sorted(raw_cams, key=lambda c: (cam_order.index(c) if c in cam_order else 99, c))
+        f_idx, cams = samples.get(fid, (len(sample_tokens), []))
         ref_proj: dict[str, Any] = {}
         cmp_proj: dict[str, Any] = {}
         if nusc is not None and f_idx < len(sample_tokens):
@@ -359,11 +375,14 @@ def _store_visual_diff(
                     r_rel, t_rel, k_mat = _lidar_to_cam(nusc, lidar_sd, cam_sd)
                     ref_proj[cfile] = _project_boxes_for_cam(pair["ref"], r_rel, t_rel, k_mat)
                     cmp_proj[cfile] = _project_boxes_for_cam(pair["cmp"], r_rel, t_rel, k_mat)
-        enriched[fid] = {"ref": pair["ref"], "cmp": pair["cmp"], "ref_proj": ref_proj, "cmp_proj": cmp_proj}
+        enriched[fid] = {"ref": pair["ref"], "cmp": pair["cmp"], "ref_proj": ref_proj, "cmp_proj": cmp_proj,
+                         "matched": pair.get("matched"), "graded": pair.get("graded", True),
+                         "warnings": pair.get("warnings", []),
+                         "stats": pair.get("stats")}
         for iss in pair.get("issues", []):
             all_issues.append(iss)
 
-    did = uuid.uuid4().hex[:10]
+    did = uuid.uuid4().hex
     if len(_DIFF_STORE) > 12:
         _DIFF_STORE.clear()
     _DIFF_STORE[did] = {
@@ -375,6 +394,12 @@ def _store_visual_diff(
         "cmp_label": cmp_label,
         "frames": enriched,
         "issues": all_issues,
+        "score_100": (report or {}).get("score_100"),
+        "tracking": (report or {}).get("tracking"),
+        "grade": {k: report[k] for k in ("frames_graded", "matched_pairs", "gt_boxes", "student_boxes",
+                   "tp", "fn", "fp", "thresholds", "lw_swapped", "unmatched_student_frames")
+                  if report and k in report},
+        "_drive_scope": _drive_scope(client),
     }
     try:
         STATE.save_diff(did, _DIFF_STORE[did])
@@ -492,6 +517,69 @@ def _norm_base(url: str) -> str:
 def _owner(client: CVATClient) -> str:
     """Tài khoản CVAT đã đăng nhập thành công = giảng viên sở hữu 'lớp'. Mỗi giảng viên chỉ thấy bài / điểm của mình."""
     return str(client.username or "").strip().lower()
+
+
+def _drive_scope(client: CVATClient | None) -> dict[str, str]:
+    if client is None:
+        return {"source": "upload"}
+    return {"source": "cvat", "owner": _owner(client), "org": client.org or "",
+            "base": _norm_base(client.public_url)}
+
+
+def _attach_drive_ids(out: dict[str, Any], items: list[tuple[str, Path]], teacher: Path,
+                      pack_id: str, scene_id: str, client: CVATClient | None = None) -> None:
+    # Ranking is sorted. Match to the actual upload path even for duplicate student names.
+    uploads = {str(path): path for _, path in items}
+    for row in out["rows"]:
+        path = uploads[row["path"]]
+        label = row["student"]
+        try:
+            report = row.pop("_drive_report")
+            diff = build_student_vs_teacher_diff(path, teacher, report=report)
+            row["diff_id"] = _store_visual_diff(pack_id, scene_id, f"Visual Diff · {label} vs Teacher",
+                                                "Teacher GT", label, diff, report=report, client=client)
+        except (ValueError, KeyError, OSError, IndexError) as exc:
+            # A replay failure must not discard the grade or the other students' results.
+            row["drive_error"] = str(exc)[:240]
+
+
+def _drive_payload(did: str, client: CVATClient | None = None) -> dict[str, Any]:
+    if not isinstance(did, str) or not re.fullmatch(r"[a-f0-9]{10}|[a-f0-9]{32}", did):
+        return {"ok": False, "error": "Mã kết quả không hợp lệ."}
+    diff = _DIFF_STORE.get(did) or STATE.load_diff(did)
+    if not diff or diff.get("id") != did or diff.get("ref_label") != "Teacher GT":
+        return {"ok": False, "error": "Không có kết quả đối chiếu đáp án. Hãy chấm lại bài."}
+    scope = diff.get("_drive_scope")
+    if not scope:
+        # Older CVAT exports have no reliable owner binding. Do not treat them as uploads.
+        return {"ok": False, "error": "Kết quả cũ chưa có dữ liệu hành trình. Hãy chấm lại bài một lần."}
+    if scope.get("source") == "cvat" and client is None:
+        return {"ok": False, "need_cvat": True, "error": "Hãy kết nối tài khoản CVAT đã chấm bài."}
+    if scope != _drive_scope(client):
+        return {"ok": False, "error": "Kết quả này thuộc tài khoản hoặc tổ chức CVAT khác."}
+    pack, sid = diff["pack_id"], diff["scene_id"]
+    return _render_drive(pack, sid, diff)
+
+
+def _render_drive(pack: str, sid: str, diff: dict[str, Any] | None = None) -> dict[str, Any]:
+    if not all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]+", v) for v in (pack, sid)):
+        return {"ok": False, "error": "Bộ đề hoặc cảnh không hợp lệ."}
+    if diff is None and not any(p["id"] == pack and sid + "_teacher.zip" in p["teacher_zips"]
+                                for p in _list_packs()):
+        return {"ok": False, "error": "Chưa có đáp án cho cảnh đã chọn."}
+    scene = _load_scene_gt(pack, sid)
+    if "error" in scene:
+        return {"ok": False, "error": scene["error"]}
+    if diff is None:
+        if "/teacher/" not in scene["img_base_url"]:
+            return {"ok": False, "error": "Cần dữ liệu đáp án đã giải nén trong bộ đề."}
+        diff = {"pack_id": pack, "scene_id": sid, "preview": True, "cmp_label": "Đáp án",
+                "frames": {f["id"]: {"ref": [[*b, "hit"] for b in f["boxes"]],
+                                    "ref_proj": f["proj"], "graded": False} for f in scene["frames"]}}
+    cfg_path = _pack_root(pack) / "config_used.yaml"
+    cfg = yaml.safe_load((cfg_path if cfg_path.exists() else BASE_CONFIG_PATH).read_text(encoding="utf-8"))
+    nusc, tokens = _resolve_nusc_scene(cfg, sid)
+    return {"ok": True, "drive": build_drive(diff, scene, nusc, tokens, _euler_xyz_matrix)}
 
 
 def _assignments_for(client: CVATClient) -> list[dict[str, Any]]:
@@ -754,8 +842,8 @@ def _cvat_grade_assignments(client: CVATClient, body: dict[str, Any], pack_id: s
             if not res["ok"] or not rep_json.exists():
                 raise RuntimeError((res.get("stderr") or res.get("stdout") or "chấm thất bại")[-300:])
             rj = json.loads(rep_json.read_text(encoding="utf-8"))
-            diff_frames = build_student_vs_teacher_diff(exported, tea_zip)
-            did = _store_visual_diff(pack_id, scene_id, f"Visual Diff · {a['username']} vs Teacher", "Teacher GT", a["username"], diff_frames)
+            diff_frames = build_student_vs_teacher_diff(exported, tea_zip, report=rj)
+            did = _store_visual_diff(pack_id, scene_id, f"Visual Diff · {a['username']} vs Teacher", "Teacher GT", a["username"], diff_frames, report=rj, client=client)
             row.update({"ok": True, "score": rj.get("score_100"), "f1": rj.get("f1"), "iou3d": rj.get("mean_iou_3d"),
                         "yaw_mean": (rj.get("yaw_err_deg") or {}).get("mean"), "tp": rj.get("tp"), "fp": rj.get("fp"), "fn": rj.get("fn"),
                         "coverage": rj.get("coverage_factor"), "diff_id": did,
@@ -770,6 +858,8 @@ def _cvat_grade_assignments(client: CVATClient, body: dict[str, Any], pack_id: s
     if stu_items:
         try:
             batch = run_batch_grading(stu_items, tea_zip, run_dir)
+            for result in batch["rows"]:
+                result.pop("_drive_report", None)
             batch["csv_url"] = f"/files/{Path(batch['csv_path']).relative_to(REPO_ROOT).as_posix()}"
         except Exception as exc:  # bảng xếp hạng lỗi thì vẫn giữ điểm từng bài
             batch = {"error": str(exc)[:300]}
@@ -833,12 +923,57 @@ class M43Handler(BaseHTTPRequestHandler):
         if not host_allowed(host, _ALLOWED_HOSTS, _ALLOW_ANY_HOST) or not origin_allowed(self.headers.get("Origin"), host):
             self.send_error(HTTPStatus.FORBIDDEN, "Forbidden host or origin")
             return False
-        return True
+        if urlparse(self.path).path == "/login" or access_cookie_ok(self.headers.get("Cookie"), _ACCESS_KEY):
+            return True
+        if self.command == "GET" and urlparse(self.path).path in ("/", "/index.html"):
+            self.send_response(HTTPStatus.SEE_OTHER)
+            self.send_header("Location", "/login")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        else:
+            self._send_json({"ok": False, "error": "Cần mã truy cập giảng viên."}, 401)
+        return False
+
+    def _handle_login(self) -> None:
+        """Trang nhập mã truy cập. Mã đúng thì lưu cookie HttpOnly, không bao giờ đặt mã lên URL."""
+        error = ""
+        if self.command == "POST":
+            length = min(int(self.headers.get("Content-Length", "0") or 0), 4096)
+            key = parse_qs(self.rfile.read(length).decode("utf-8", "replace")).get("key", [""])[0].strip()
+            if _ACCESS_KEY and hmac.compare_digest(key.encode(), _ACCESS_KEY.encode()):
+                self.send_response(HTTPStatus.SEE_OTHER)
+                self.send_header("Set-Cookie", f"{ACCESS_COOKIE}={_ACCESS_KEY}; HttpOnly; SameSite=Strict; Path=/")
+                self.send_header("Location", "/")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            error = "<p style='color:#b91c1c'>Mã truy cập không đúng.</p>"
+        if not _ACCESS_KEY:
+            self.send_response(HTTPStatus.SEE_OTHER)
+            self.send_header("Location", "/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        page = ("<!DOCTYPE html><html lang='vi'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
+                "<title>M43 Studio · Đăng nhập</title></head><body style='font-family:system-ui;max-width:360px;margin:15vh auto'>"
+                "<h2>M43 Studio</h2><p>Nhập mã truy cập giảng viên.</p>" + error +
+                "<form method='post' action='/login'><input name='key' type='password' autofocus required "
+                "style='width:100%;padding:8px;box-sizing:border-box'><button style='margin-top:10px;padding:8px 16px'>Vào Studio</button>"
+                "</form></body></html>").encode("utf-8")
+        self.send_response(HTTPStatus.UNAUTHORIZED if error else HTTPStatus.OK)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(page)))
+        self.end_headers()
+        self.wfile.write(page)
 
     def do_GET(self) -> None:
         if not self._guard():
             return
         parsed = urlparse(self.path)
+        if parsed.path == "/login":
+            self._handle_login()
+            return
         if parsed.path in ("/", "/index.html"):
             self._send_file(UI_DIR / "index.html", "text/html; charset=utf-8")
             return
@@ -869,7 +1004,7 @@ class M43Handler(BaseHTTPRequestHandler):
                 if saved:
                     _DIFF_STORE[did] = saved
             if did in _DIFF_STORE:
-                self._send_json({"ok": True, **_DIFF_STORE[did]})
+                self._send_json({"ok": True, **{k: v for k, v in _DIFF_STORE[did].items() if k != "_drive_scope"}})
             else:
                 self._send_json({"ok": False, "error": "Không tìm thấy dữ liệu Visual Diff."}, 404)
             return
@@ -906,6 +1041,9 @@ class M43Handler(BaseHTTPRequestHandler):
         if not self._guard():
             return
         parsed = urlparse(self.path)
+        if parsed.path == "/login":
+            self._handle_login()
+            return
         if parsed.path == "/api/grade":
             self._handle_grade_upload()
             return
@@ -919,6 +1057,17 @@ class M43Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
 
+        if parsed.path == "/api/drive":
+            try:
+                if not isinstance(body, dict):
+                    raise ValueError("Invalid request")
+                if "id" in body:
+                    self._send_json(_drive_payload(body["id"]))
+                else:
+                    self._send_json(_render_drive(body.get("pack_id"), body.get("scene_id")))
+            except (ValueError, KeyError, OSError, IndexError, TypeError):
+                self._send_json({"ok": False, "error": "Không đọc được dữ liệu hành trình của bài này."})
+            return
         if parsed.path in ("/api/nuscenes/scan", "/api/dataset/scan"):
             self._handle_dataset_scan(body)
             return
@@ -1042,6 +1191,9 @@ class M43Handler(BaseHTTPRequestHandler):
             if not _owner(client):
                 raise RuntimeError("Không xác định được tài khoản CVAT đang đăng nhập (thiếu username).")
 
+            if path == "/api/cvat/drive":
+                self._send_json(_drive_payload(body.get("id"), client))
+                return
             if path == "/api/cvat/connect":
                 members: list[dict[str, Any]] = []
                 warn = ""
@@ -1128,8 +1280,8 @@ class M43Handler(BaseHTTPRequestHandler):
                     res["report_json"] = json.loads(rep_json.read_text(encoding="utf-8"))
                     res["json_url"] = f"/files/{rep_json.relative_to(REPO_ROOT).as_posix()}"
                 if res["ok"]:
-                    diff_frames = build_student_vs_teacher_diff(exported_zip, tea_zip)
-                    res["diff_id"] = _store_visual_diff(pack_id, scene_id, f"Visual Diff · Task #{tid} vs Teacher", "Teacher GT", f"Task #{tid}", diff_frames)
+                    diff_frames = build_student_vs_teacher_diff(exported_zip, tea_zip, report=res.get("report_json"))
+                    res["diff_id"] = _store_visual_diff(pack_id, scene_id, f"Visual Diff · Task #{tid} vs Teacher", "Teacher GT", f"Task #{tid}", diff_frames, report=res.get("report_json"), client=client)
                 self._send_json(res)
                 return
 
@@ -1146,6 +1298,7 @@ class M43Handler(BaseHTTPRequestHandler):
                     z = client.export_task_annotations(tid, run_dir / f"task_{tid}.zip")
                     stu_items.append((f"CVAT Task #{tid}", z))
                 out = run_batch_grading(stu_items, tea_zip, run_dir)
+                _attach_drive_ids(out, stu_items, tea_zip, pack_id, scene_id, client)
                 out["csv_url"] = f"/files/{Path(out['csv_path']).relative_to(REPO_ROOT).as_posix()}"
                 self._send_json(out)
                 return
@@ -1204,8 +1357,8 @@ class M43Handler(BaseHTTPRequestHandler):
             res["report_json"] = json.loads(rep_json.read_text(encoding="utf-8"))
             res["json_url"] = f"/files/{rep_json.relative_to(REPO_ROOT).as_posix()}"
         if res["ok"] and teacher_zip.exists():
-            diff_frames = build_student_vs_teacher_diff(stu_path, teacher_zip)
-            res["diff_id"] = _store_visual_diff(pack_id, scene_id, f"Visual Diff · {file_name} vs Teacher", "Teacher GT", file_name, diff_frames)
+            diff_frames = build_student_vs_teacher_diff(stu_path, teacher_zip, report=res.get("report_json"))
+            res["diff_id"] = _store_visual_diff(pack_id, scene_id, f"Visual Diff · {file_name} vs Teacher", "Teacher GT", file_name, diff_frames, report=res.get("report_json"))
         self._send_json(res)
 
     def _handle_batch_grade_upload(self) -> None:
@@ -1231,6 +1384,7 @@ class M43Handler(BaseHTTPRequestHandler):
             p.write_bytes(fbytes)
             items.append((fname, p))
         out = run_batch_grading(items, teacher_zip, run_dir, only_annotated=(fields.get("only_annotated") == "1"))
+        _attach_drive_ids(out, items, teacher_zip, pack_id, teacher_zip.name.removesuffix("_teacher.zip"))
         out["csv_url"] = f"/files/{Path(out['csv_path']).relative_to(REPO_ROOT).as_posix()}"
         self._send_json(out)
 
@@ -1264,7 +1418,7 @@ class M43Handler(BaseHTTPRequestHandler):
 
 
 def main() -> int:
-    global _FULL_MODE, _ALLOW_ANY_HOST
+    global _FULL_MODE, _ALLOW_ANY_HOST, _ACCESS_KEY
     parser = argparse.ArgumentParser(description="M43 Studio — Teacher 3D Teaching Pack & QA Tool")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
@@ -1278,6 +1432,14 @@ def main() -> int:
         _FULL_MODE = True
     _ALLOWED_HOSTS.update(h.strip().lower() for h in args.allowed_host if h.strip())
     _ALLOW_ANY_HOST = bool(args.allow_any_host)
+    if _ACCESS_KEY and not re.fullmatch(r"[A-Za-z0-9_-]{12,128}", _ACCESS_KEY):
+        print("[M43 Studio] LOI: M43_ACCESS_KEY phai dai 12-128 ky tu, chi gom chu, so, '-' va '_'.", flush=True)
+        return 2
+    if (_ALLOWED_HOSTS or _ALLOW_ANY_HOST) and not _ACCESS_KEY:
+        print("[M43 Studio] LOI: Studio dang duoc mo ra mang (--allowed-host / M43_ALLOWED_HOSTS / --allow-any-host) "
+              "nhung chua dat M43_ACCESS_KEY. Khong co ma truy cap, ai co link cung xem duoc dap an 3D va tao/xoa task. "
+              "Hay dat bien moi truong M43_ACCESS_KEY roi chay lai.", flush=True)
+        return 2
     if args.host not in ("127.0.0.1", "localhost", "::1"):
         print("[M43 Studio] CANH BAO: dang nghe tren mang (%s). Studio KHONG co dang nhap: ai truy cap duoc cong nay deu xem duoc bai, bao cao va tao/xoa task. Chi dung o mang tin cay." % args.host, flush=True)
 

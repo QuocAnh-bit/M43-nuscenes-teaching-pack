@@ -10,6 +10,8 @@ services:
       - "127.0.0.1:8765:8765"
     environment:
       - M43_ALLOWED_HOSTS=${M43_ALLOWED_HOSTS:-}
+      # Bat buoc khi dat M43_ALLOWED_HOSTS: ma truy cap giang vien (12-128 ky tu chu/so/-/_), nhap 1 lan o trang /login.
+      - M43_ACCESS_KEY=${M43_ACCESS_KEY:-}
     volumes:
       - ./data:/app/data
       - ./data_pack:/app/data_pack

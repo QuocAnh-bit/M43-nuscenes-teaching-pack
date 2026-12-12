@@ -12,6 +12,9 @@ tqdm==4.70.1
 # Can de chay bo test cham bai qa/t32_grade_student/test_grade_student.py (so IoU voi shapely) va nut "Chay Bo Test Cham Bai" cua Studio:
 shapely==2.0.7
 
+# Can cho M43 Studio: ve mat duong that tu ban do nuScenes trong tab "Hanh trinh 3D" (thieu thi canh van chay nhung mat duong)
+opencv-python-headless==4.11.0.86
+
 # Optional QA / visualization tools (not required for `build_pack.py` or `grade_student.py`):
 # scipy==1.17.1           # Optional: qa/t32_grade_student/crosscheck_hungarian_shapely.py (doi chieu Hungarian doc lap)
 # open3d>=0.18.0          # Optional: extra PCD readability check in lidar_media.py --test-tc03 (Python <= 3.12)

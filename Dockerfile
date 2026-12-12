@@ -13,8 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY requirements.txt /app/requirements.txt
 RUN pip install --upgrade pip \
-    && pip install -r /app/requirements.txt \
-    && pip install opencv-python-headless
+    && pip install -r /app/requirements.txt
 
 COPY converter /app/converter
 COPY tools /app/tools

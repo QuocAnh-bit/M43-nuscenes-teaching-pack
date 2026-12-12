@@ -677,6 +677,24 @@ details.adv-box > summary { color: var(--text-2); }
 .ab-slot .ab-tag { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-sm); font-size: 12px; font-weight: 700; background: var(--text); color: var(--surface); margin-right: 6px; }
 
 /* ---------- Lightbox / dialog / toast ---------- */
+#driveTools { margin-bottom: 10px; scroll-margin-top: calc(var(--topbar-h) + 8px); }
+#driveTools .bev-seg button { height: 34px; padding: 0 14px; font-size: 14px; }
+#driveTools .bev-seg button:disabled { opacity: .5; cursor: not-allowed; }
+#driveGrade { margin-left: auto; }
+#driveTools [hidden], #viewerClassic[hidden], #drivePanel[hidden] { display: none; }
+#drivePanel {
+  position: relative; width: 100%; height: max(560px, calc(100dvh - var(--topbar-h) - 68px));
+  border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden;
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-1);
+}
+#drivePanel:fullscreen { height: 100%; border: none; border-radius: 0; }
+#driveOverlay:not([hidden]) {
+  position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; align-content: center;
+  padding: 24px; text-align: center; background: var(--surface); gap: 16px;
+}
+#driveStatus { max-width: 52ch; overflow-wrap: anywhere; }
+#driveFrame { width: 100%; height: 100%; display: block; border: none; }
+.drive-history { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
 #imgModal {
   display: none; position: fixed; inset: 0; z-index: 9999; background: rgba(2, 6, 23, 0.86);
   align-items: center; justify-content: center; padding: 24px; cursor: zoom-out;

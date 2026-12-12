@@ -156,6 +156,7 @@ function applyFeatureMode(isFull){
 
 function setRole(role){
   if(!FULL_MODE && role === 'student') return;
+  if(role !== CURRENT_ROLE) clearVisualDiff();
   CURRENT_ROLE = role;
   document.body.classList.remove('role-student', 'role-teacher');
   document.body.classList.add(`role-${role}`);
@@ -210,7 +211,8 @@ function toggleNav(){ document.body.classList.contains('nav-open') ? closeNav(tr
 NAV_BREAK.addEventListener('change', () => closeNav());
 window.addEventListener('keydown', e => { if(e.key === 'Escape') closeNav(true); });
 
-function openTab(tabId){
+function openTab(tabId, deferScene = false){
+  if(tabId !== 't-viewer') closeDrive();
   closeNav();
   try { localStorage.setItem('m43_tab', tabId); } catch(_) {}
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
@@ -220,7 +222,7 @@ function openTab(tabId){
   if(tabId === 't-home') renderWorkspace();
   if(tabId === 't-grade' && CURRENT_ROLE === 'student') switchGradeSub('single');
   if(tabId === 't-viewer'){
-    if(syncViewerAccess() && !vData) loadScene();
+    if(syncViewerAccess() && !vData && !deferScene) loadScene();
   }
 }
 document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => openTab(b.dataset.tab)));
@@ -302,10 +304,12 @@ function populatePackSelectors(){
 }
 
 function selectPack(pid){
+  const replay = !drivePanel.hidden;
+  if(pid !== ACTIVE_PACK_ID) resetViewer();
   ACTIVE_PACK_ID = pid;
   document.getElementById('activePackSelect').value = pid;
   populatePackSelectors();
-  if(document.getElementById('t-viewer').classList.contains('active')) loadScene();
+  if(document.getElementById('t-viewer').classList.contains('active')) loadScene(null, {replay});
 }
 function onPackChange(){ selectPack(document.getElementById('activePackSelect').value); }
 
@@ -322,7 +326,10 @@ function renderActivePackDetails(){
   const optHtml = sceneIds.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
   document.getElementById('cvatScene').innerHTML = optHtml;
   document.getElementById('gradeScene').innerHTML = optHtml;
-  document.getElementById('vScene').innerHTML = optHtml;
+  const sceneSelect = document.getElementById('vScene');
+  const before = sceneSelect.value;
+  sceneSelect.innerHTML = optHtml;
+  if(vData?.pack_id === ACTIVE_PACK_ID && sceneIds.includes(before)) sceneSelect.value = before;
   setViewerNotice(sceneIds.length ? '' : `Bộ đề “${packName(p)}” chưa có scene nào để soi. Chọn bộ đề khác ở thanh trên hoặc đóng gói bộ đề mới.`);
   document.getElementById('consScene').innerHTML = `<option value="">Không chọn (chỉ QA hộp 3D)</option>` + optHtml;
 
@@ -388,7 +395,11 @@ async function refreshStatus(selectId){
     else if(ALL_PACKS.some(p => p.id === 'Demo_6Cam_Full')) ACTIVE_PACK_ID = 'Demo_6Cam_Full';
   }
   renderAdapters();
+  const active = getActivePack();
+  const staleScene = !!vData && (vData.pack_id !== ACTIVE_PACK_ID || !active || !packScenes(active).includes(vData.scene_id));
+  if(staleScene) resetViewer();
   populatePackSelectors();
+  if(staleScene && document.getElementById('t-viewer').classList.contains('active')) loadScene();
 }
 
 /* --- WORKSPACE (Tổng quan): chỉ hiện dữ liệu thật đã có; thiếu dữ liệu thì hiện trạng thái trống --- */
@@ -1047,6 +1058,7 @@ const NEEDS_CVAT = ['asgAuto', 'btnAsgRefresh', 'btnAsgClose', 'btnAsgDelete', '
 function setCvatOnline(on, url){
   CVAT_ONLINE = !!on; if(url) CVAT_ONLINE_URL = url;
   if(!CVAT_ONLINE){
+    clearVisualDiff();
     CVAT_ASSIGN = []; LAST_RUN = null; GRADE_PRESEL = new Set();
     const out = document.getElementById('cvatGradeOut'); if(out) out.innerHTML = '';
     const tt = document.getElementById('cvatTaskTable'); if(tt) tt.innerHTML = 'Kết nối CVAT để tải danh sách Task.';
@@ -1118,7 +1130,7 @@ function renderGradeTable(){
       const g = a.last_grade, m = g ? gradeMetrics(a) : null;
       const cells = g
         ? `<td class="num"><span class="score ${scoreTone(g.score)}">${Number(g.score).toFixed(1)}</span></td><td class="num">${pct(g.f1)}</td><td class="num">${m.iou ?? '—'}</td><td class="num">${m.fn ?? '—'} / ${m.fp ?? '—'}</td>
-           <td class="num"><button class="btn sm soft" onclick="openVisualDiff('${esc(g.diff_id)}')">${ico('eye','ico-sm')}Soi lỗi</button> <a class="btn sm ghost" href="${esc(reportHref(g.md_url))}" target="_blank" rel="noopener">${ico('file','ico-sm')}Báo cáo</a></td>`
+           <td class="num"><button class="btn sm soft" onclick="openVisualDiff('${esc(g.diff_id)}')">${ico('eye','ico-sm')}Soi lỗi</button> ${driveButton(g.diff_id)} <a class="btn sm ghost" href="${esc(reportHref(g.md_url))}" target="_blank" rel="noopener">${ico('file','ico-sm')}Báo cáo</a></td>`
         : '<td colspan="5"><span class="muted">Chưa chấm</span></td>';
       return `<tr><td class="check-col"><input type="checkbox" class="cvat-g-chk" value="${esc(a.id)}" aria-label="Chọn bài ${esc(a.username)}" ${keep.has(a.id) ? 'checked' : ''} /></td>
         <td><strong class="asg-user" title="${esc(a.username)}">${esc(a.username)}</strong></td>
@@ -1305,10 +1317,14 @@ async function cvatDeleteAnswer(tid, name){
 /* Tóm tắt lần chấm gần nhất. Điểm từng học viên nằm ở bảng "Từ CVAT" phía trên, ở đây chỉ báo lỗi + xếp hạng / chống chép */
 function renderRunHtml(run){
   const rows = run.rows || [];
+  // Lịch sử cũ lưu diff_id trên từng bài, còn bảng xếp hạng có thứ tự riêng.
+  const ranked = new Set((run.batch?.rows || []).map(r => r.diff_id));
+  const replay = rows.filter(r => r.ok && r.diff_id && !ranked.has(r.diff_id))
+    .map(r => driveButton(r.diff_id, 'Hành trình 3D · ' + r.student)).join('');
   const errs = rows.filter(r => !r.ok);
   const errHtml = errs.length ? noticeHtml('err', errs.map(r => `<div><strong>${esc(r.student)}</strong>: ${esc(r.error)}</div>`).join('')) : '';
   const detail = (run.batch && !run.batch.error && run.batch.rows) ? `<details class="disclose" open style="margin-top:4px;"><summary>Xếp hạng, chống chép bài &amp; xuất CSV</summary><div style="margin-top:10px;">${renderBatchHtml(run.batch)}</div></details>` : '';
-  return `<div class="row" style="margin-bottom:8px;"><span class="section-title" style="margin:0;">Lần chấm gần nhất</span><span class="hint">${esc(fmtWhen(run.at))} · ${esc(run.scene_id)} · ${run.graded}/${run.count} bài · điểm TB ${run.avg_score ?? '—'}</span></div>${errHtml}${detail}`;
+  return `<div class="row" style="margin-bottom:8px;"><span class="section-title" style="margin:0;">Lần chấm gần nhất</span><span class="hint">${esc(fmtWhen(run.at))} · ${esc(run.scene_id)} · ${run.graded}/${run.count} bài · điểm TB ${run.avg_score ?? '—'}</span></div>${errHtml}${replay ? '<div class="drive-history teacher-only">' + replay + '</div>' : ''}${detail}`;
 }
 
 /* --- Khôi phục trạng thái sau F5 --- */
@@ -1318,6 +1334,7 @@ async function restoreStudioState(){
   if(hasSecret) cvatConnect();   // nối lại CVAT ngầm bằng thông tin còn trong tab
 }
 function restoreUiState(){
+  if(openLinkedDrive()) return;
   try {
     const t = localStorage.getItem('m43_tab');
     const btn = t && document.querySelector(`.nav-btn[data-tab="${t}"]`);
@@ -1370,12 +1387,15 @@ function buildGuidedFeedbackHtml(r, diffId){
     tips.push(`<strong>Đáy hộp chưa chạm mặt đường (${pct(rubMap.bottom.ratio)} đạt):</strong> kiểm tra khung Side &amp; Front, kéo đáy hộp sát mặt đường (≤ 20 cm).`);
   }
   let worstCls = null, worstFn = 0;
+  const hasFn = Object.values(r.per_class || {}).some(pc => pc.fn != null);
   for(const [c, pc] of Object.entries(r.per_class || {})){
-    const fn = Math.max(0, (pc.gt || 0) - (pc.tp || 0));
+    const fn = hasFn ? Number(pc.fn || 0) : Math.max(0, (pc.gt || 0) - (pc.tp || 0));
     if(fn > worstFn){ worstFn = fn; worstCls = c; }
   }
   if(worstCls && worstFn >= 3){
-    tips.push(`<strong>Bỏ sót nhiều <code>${esc(worstCls)}</code> (${worstFn} hộp):</strong> quét kỹ các camera phụ (<code>CAM_BACK</code>, <code>CAM_FRONT_LEFT</code>) để không bỏ lỡ vật thể nhỏ.`);
+    tips.push(hasFn
+      ? `<strong>Bỏ sót ${worstFn} hộp <code>${esc(worstCls)}</code>.</strong> Kiểm tra các góc camera và LiDAR để tìm vật thể bị bỏ qua.`
+      : `<strong>${worstFn} hộp <code>${esc(worstCls)}</code> chưa đạt TP.</strong> Kiểm tra hộp còn thiếu, sai nhãn và độ khớp 3D.`);
   }
   if(r.tracking?.id_switches > 0){
     tips.push(`<strong>Nhảy Track ID (${r.tracking.id_switches} lần IDSW):</strong> dùng chế độ Track và bấm phím <code>O</code> (Outside) khi vật thể bị khuất thay vì tạo hộp mới.`);
@@ -1484,12 +1504,13 @@ function renderGradeCardHtml(d, title, studentName){
     const tid = (w.gt_track !== undefined && w.gt_track !== null) ? ` <span class="muted">#${w.gt_track}</span>` : '';
     const jump = d.diff_id ? `class="clickable" title="Bấm để soi frame này trên 6 camera" onclick="openVisualDiff('${esc(d.diff_id)}', '${esc(w.frame)}')"` : '';
     const yawE = w.yaw_err_deg ?? 0;
+    const failed = !w.tp || w.yaw_ok === false || w.bottom_ok === false || w.lw_swapped;
     return `<tr ${jump}>
-      <td><code>${esc(w.frame)}</code></td>
+      <td><code>${esc(w.frame)}</code> ${failed ? driveButton(d.diff_id, '3D', w.frame, w) : ''}</td>
       <td><span class="cls-dot" style="background:${COLORS[gLbl]||'#38bdf8'}"></span>${esc(gLbl)}${tid}${w.class_ok ? '' : ` → <span style="color:var(--err);font-weight:600;">${esc(sLbl)}</span>`}</td>
       <td class="num"><span class="score ${w.iou_ok ? 'ok' : 'err'}">${(w.iou_3d ?? 0).toFixed(2)}</span></td>
-      <td class="num"><span class="${yawE <= 15 ? '' : 'score warn'}">${yawE.toFixed(1)}°</span></td>
-      <td class="num">${((w.bottom_dz_m ?? 0)*100).toFixed(0)} cm</td>
+      <td class="num"><span class="${yawE <= (r.thresholds?.yaw_ok_deg ?? 15) ? '' : 'score warn'}">${yawE.toFixed(2)}°</span></td>
+      <td class="num">${((w.bottom_dz_m ?? 0)*100).toFixed(1)} cm</td>
     </tr>`;
   }).join('');
 
@@ -1504,6 +1525,7 @@ function renderGradeCardHtml(d, title, studentName){
       </div>
       <div class="toolbar">
         ${d.diff_id ? `<button class="btn sm primary" onclick="openVisualDiff('${esc(d.diff_id)}')">${ico('eye','ico-sm')}Soi Visual Diff</button>` : ''}
+        ${driveButton(d.diff_id)}
         <button class="btn sm ext-only" onclick="printCertificate('${esc(sName)}', ${sc}, '${pct(r.f1)}', '${r.mean_iou_3d ?? '—'}', '${r.yaw_err_deg?.mean ?? '—'}°', '${rank}')">${ico('printer','ico-sm')}In phiếu</button>
         ${d.md_url ? `<a class="btn sm" href="${esc(d.md_url)}" download>${ico('download','ico-sm')}.md</a>` : ''}
         ${d.json_url ? `<a class="btn sm" href="${esc(d.json_url)}" download>${ico('download','ico-sm')}.json</a>` : ''}
@@ -1558,7 +1580,7 @@ function renderBatchHtml(d){
           <thead><tr><th class="num" style="width:56px;">Hạng</th><th>Học viên / file</th><th class="num">Điểm</th><th>Xếp loại</th><th class="num">F1</th><th class="num">3D IoU</th><th class="num">Yaw TB</th><th class="ext-only"></th></tr></thead>
           <tbody>${(d.rows || []).map((r, i) => `<tr>
             <td class="num"><span class="rank-no">${i+1}</span></td>
-            <td><strong>${esc(r.student)}</strong></td>
+            <td><strong>${esc(r.student)}</strong> ${driveButton(r.diff_id)}</td>
             <td class="num"><span class="score ${scoreTone(r.score_100)}">${r.score_100.toFixed(1)}</span></td>
             <td><span class="pill ${scoreTone(r.score_100)}">${esc(r.cert)}</span></td>
             <td class="num">${pct(r.f1)}</td>
@@ -1685,45 +1707,242 @@ async function runConsensusQa(){
 }
 
 
+/* Hành trình 3D. Dữ liệu chấm chỉ chuyển tới khung cùng nguồn của lần mở hiện tại. */
+function driveButton(id, label = 'Hành trình 3D', fid, issue){
+  if(!id || CURRENT_ROLE !== 'teacher') return '';
+  const jump = fid ? `data-drive-frame="${esc(fid)}" data-drive-issue="${esc(JSON.stringify(issue || null))}" title="Mở hành trình 3D tại ${esc(fid)}"` : '';
+  return `<button type="button" class="btn sm soft drive-launch teacher-only" data-drive-id="${esc(id)}" ${jump} onclick="event.stopPropagation(); openDrive(this.dataset.driveId, this.dataset.driveFrame, JSON.parse(this.dataset.driveIssue || 'null'), this)">${ico('play','ico-sm')}${esc(label)}</button>`;
+}
+const drivePanel = document.getElementById('drivePanel');
+const driveTab = document.getElementById('driveTab');
+const viewerClassic = document.getElementById('viewerClassic');
+let driveRequest = null, diffRequestSeq = 0, returnButton = null;
+function setDriveView(on){
+  drivePanel.hidden = !on;
+  viewerClassic.hidden = on || !vData?.frames?.length;
+  document.getElementById('driveMax').hidden = !on;
+  for(const btn of [driveTab,document.getElementById('bevTab')]){
+    const selected = (btn === driveTab) === on;
+    btn.classList.toggle('active', selected);
+    btn.setAttribute('aria-pressed', String(selected));
+  }
+}
+function closeDrive(redraw = true){
+  ++diffRequestSeq;
+  driveRequest?.abort();
+  driveRequest = null;
+  if(drivePanel.hidden) return;
+  if(document.fullscreenElement === drivePanel) document.exitFullscreen().catch(() => {});
+  drivePanel.querySelector('iframe')?.remove();
+  setDriveView(false);
+  if(redraw){
+    if(vData?.frames?.length) drawViewer();
+    else if(document.getElementById('t-viewer').classList.contains('active')) loadScene();
+  }
+}
+function resetViewer(){
+  closeDrive(false);
+  if(vPlaying) toggleVPlay();
+  ++vLoadSeq;
+  vData = null; ACTIVE_DIFF = null; vFocus = null; vIdx = 0;
+  driveTab.disabled = true;
+  viewerClassic.hidden = true;
+  document.getElementById('diffBanner').style.display = 'none';
+  document.getElementById('diffHintBanner').style.display = 'none';
+  renderIssuePanel();
+}
+function backToGrade(){
+  const pane = returnButton?.closest('.pane');
+  openTab(pane?.id || 't-grade');
+  if(returnButton?.isConnected) returnButton.focus();
+}
+function driveFromViewer(){
+  if(!drivePanel.hidden || driveTab.disabled) return;
+  const fid = vData?.frames?.[vIdx]?.id;
+  const focus = vFocus?.frame === fid ? ACTIVE_DIFF?.issues?.[vFocus.gi] : null;
+  openDrive(ACTIVE_DIFF?.id, vIdx || focus ? fid : undefined, focus);
+}
+window.addEventListener('pagehide', () => closeDrive(false));
+
+async function openDrive(id, fid, issue, trigger){
+  if(CURRENT_ROLE !== 'teacher') return;
+  const body = id ? {id} : {pack_id:ACTIVE_PACK_ID, scene_id:document.getElementById('vScene').value};
+  if(!id && !body.scene_id) return;
+  if(trigger && !trigger.closest('#t-viewer')) returnButton = trigger;
+  if(id && (ACTIVE_DIFF?.id !== id || !vData?.frames?.length)) resetViewer();
+  else closeDrive(false);
+  if(vPlaying) toggleVPlay();
+  openTab('t-viewer', true);
+  setDriveView(true);
+  document.getElementById('driveTools').scrollIntoView({block:'start'});
+  driveRequest = new AbortController();
+  const {signal} = driveRequest;
+  const live = () => !signal.aborted && !drivePanel.hidden && CURRENT_ROLE === 'teacher';
+  const overlay = document.getElementById('driveOverlay'), status = document.getElementById('driveStatus');
+  overlay.hidden = false;
+  status.textContent = 'Đang đồng bộ hành trình, camera và kết quả chấm…';
+  const fail = message => {
+    if(!live()) return;
+    driveRequest.abort();
+    drivePanel.querySelector('iframe')?.remove();
+    overlay.hidden = false;
+    status.textContent = message || 'Không thể mở hành trình 3D. Hãy thử chấm lại bài.';
+    document.getElementById('driveClose').focus();
+  };
+  const timer = setTimeout(() => fail('Hành trình tải quá lâu. Hãy quay lại và thử lại.'), 90000);
+  signal.addEventListener('abort', () => clearTimeout(timer), {once:true});
+  try {
+    const res = await fetch('/api/drive', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), signal
+    });
+    let d = await res.json();
+    if(!live()) return;
+    if(d.need_cvat) d = await cvatPost('/api/cvat/drive', body);
+    if(!live()) return;
+    if(!d.ok || !d.drive){ fail(d.error); return; }
+    if(issue?.linked){
+      const row = d.drive.frames.find(f => f.id === fid)?.issues.find(e =>
+        e.track === issue.track && e.kinds.includes(issue.kind));
+      if(!row){ fail('Không tìm thấy lỗi trong khung được liên kết.'); return; }
+      issue = {...row, kinds:[issue.kind]};
+    }
+    if(id && ACTIVE_DIFF?.id !== id){
+      const diff = await (await fetch('/api/diff?id=' + encodeURIComponent(id), {signal})).json();
+      if(!live()) return;
+      if(!diff.ok || diff.ref_label !== 'Teacher GT' || !selectDiff(diff)){ fail(diff.error || 'Không tìm thấy cảnh của bài chấm.'); return; }
+      await loadScene(fid, {driveSignal:signal});
+      if(!live()) return;
+    }
+    if(!vData?.frames?.length){ fail('Không thể tải cảnh của bài chấm.'); return; }
+    if(fid){
+      const target = vData.frames.findIndex(f => f.id === fid);
+      if(target < 0){ fail('Không tìm thấy khung hình được chọn.'); return; }
+      vIdx = target;
+      const issues = ACTIVE_DIFF?.issues || [];
+      const gi = issue ? issues.findIndex(it => it.frame === fid && (issue.kinds
+        ? it.ref_idx === issue.ref_idx && it.cmp_idx === issue.cmp_idx && it.kinds[0] === issue.kinds[0]
+        : it.label === issue.gt_label && it.track === issue.gt_track && (it.track != null ||
+          (Math.abs(it.iou_3d - issue.iou_3d) < .001 && Math.abs(it.yaw_err_deg - issue.yaw_err_deg) < .1)))) : -1;
+      vFocus = gi < 0 ? null : {gi,frame:fid,ref_idx:issues[gi].ref_idx,cmp_idx:issues[gi].cmp_idx};
+      document.getElementById('vSlider').value = vIdx;
+      renderIssuePanel();
+    }
+    document.getElementById('driveTools').scrollIntoView({block:'start'});
+    const frame = document.createElement('iframe');
+    frame.id = 'driveFrame';
+    frame.title = 'Hành trình 3D';
+    frame.allowFullscreen = true;
+    frame.src = '/ui/drive/index.html?v=20261213-drive3';
+    status.textContent = 'Đang dựng cảnh 3D…';
+    window.addEventListener('message', e => {
+      if(!live() || e.origin !== location.origin || e.source !== frame.contentWindow) return;
+      if(e.data?.type === 'm43-close') closeDrive();
+      else if(e.data?.type === 'm43-position'){
+        const i = vData?.frames?.findIndex(f => f.id === e.data.frame);
+        if(i >= 0){
+          vIdx = i;
+          const gi = e.data.issue ? ACTIVE_DIFF?.issues?.findIndex(it => it.frame === e.data.frame &&
+            it.ref_idx === e.data.issue.ref_idx && it.cmp_idx === e.data.issue.cmp_idx && it.kinds.includes(e.data.issue.kind)) : -1;
+          vFocus = gi >= 0 ? {gi, frame:e.data.frame, ref_idx:e.data.issue.ref_idx, cmp_idx:e.data.issue.cmp_idx} : null;
+          document.getElementById('vSlider').value = i;
+          _issueKey = '';
+        }
+      }
+      else if(e.data?.type === 'm43-error') fail(e.data.error);
+      else if(e.data?.type === 'm43-ready'){
+        clearTimeout(timer);
+        overlay.hidden = true;
+        frame.focus();
+      }
+    }, {signal});
+    frame.addEventListener('load', () => {
+      if(!live()) return;
+      try {
+        if(!frame.contentDocument?.querySelector('script')){ fail('Không tải được trình xem 3D.'); return; }
+        frame.contentWindow.postMessage({type:'m43-drive', drive:d.drive, frame:fid, issue:issue || undefined}, location.origin);
+      } catch(_){ fail('Không chuyển được dữ liệu cho trình xem 3D.'); }
+    }, {once:true, signal});
+    drivePanel.appendChild(frame);
+  } catch(_){ fail('Không tải được hành trình. Kiểm tra kết nối tới M43 Studio và thử lại.'); }
+}
+
+// A local bookmark carries only the stored comparison ID and an optional focus.
+// openDrive performs the same access check as the grade report button.
+function openLinkedDrive(){
+  if(CURRENT_ROLE !== 'teacher') return false;
+  const match = /^#drive\/([0-9a-f]{32})(?:\/(frame_\d+)(?:\/(miss|fp|pos|yaw|class|bottom|idsw)\/(\d+))?)?$/.exec(location.hash);
+  if(!match) return false;
+  const [,id,frame,kind,track] = match;
+  openDrive(id, frame, kind ? {linked:true,kind,track:Number(track)} : null);
+  return true;
+}
+window.addEventListener('hashchange', openLinkedDrive);
+
 /* --- SECTION 5: LIVE 6-CAM VIEWER & VISUAL DIFF --- */
 function resetAllCamZoom(){ camResetAll(); }   // tên cũ còn được gọi ở bản HTML trước
 async function openVisualDiff(diffId, jumpFrameId){
-  const res = await fetch(`/api/diff?id=${encodeURIComponent(diffId)}`);
-  const d = await res.json();
+  closeDrive();
+  const seq = ++diffRequestSeq;
+  let d;
+  try {
+    const res = await fetch(`/api/diff?id=${encodeURIComponent(diffId)}`);
+    d = await res.json();
+  } catch(_){ d = {ok:false}; }
+  if(seq !== diffRequestSeq) return;
   if(!d.ok){ await m43Alert({title: 'Không tải được Visual Diff', message: d.error || 'Dữ liệu Visual Diff không còn trên máy chủ. Hãy chấm lại bài để tạo lại.', tone: 'warn'}); return; }
-  ACTIVE_DIFF = d; vFocus = null; ISSUE_FILTER = 'all'; _issueKey = '';
+  if(!selectDiff(d)){ toast('Không tìm thấy bộ đề hoặc cảnh đã chấm.', 'warn'); return; }
+  openTab('t-viewer', true);
+  await loadScene(jumpFrameId);
+}
+
+function selectDiff(d){
+  const pack = ALL_PACKS.find(p => p.id === d.pack_id);
+  if(!pack || !packScenes(pack).includes(d.scene_id)) return false;
+  ACTIVE_DIFF = d; vFocus = null; ISSUE_FILTER = 'all'; ISSUE_ONLY_FRAME = false; _issueKey = ''; issueLimit = 300;
   if(d.pack_id && d.pack_id !== ACTIVE_PACK_ID){
     ACTIVE_PACK_ID = d.pack_id;
     populatePackSelectors();
   }
-  const vSel = document.getElementById('vScene');
-  if(d.scene_id && Array.from(vSel.options).some(o => o.value === d.scene_id)) vSel.value = d.scene_id;
+  document.getElementById('vScene').value = d.scene_id;
   syncViewerAccess();
-  openTab('t-viewer');
-  await loadScene(jumpFrameId);
+  return true;
 }
 
 function clearVisualDiff(){
+  closeDrive(false);
+  returnButton = null;
   ACTIVE_DIFF = null; vFocus = null;
   renderIssuePanel();
   document.getElementById('diffBanner').style.display = 'none';
   drawViewer();
 }
 
-async function loadScene(jumpFrameId){
+async function loadScene(jumpFrameId, {driveSignal, replay = !drivePanel.hidden} = {}){
+  if(!driveSignal) closeDrive(false);
+  if(vPlaying) toggleVPlay();
   const sid = document.getElementById('vScene').value;
-  if(!sid){ setViewerNotice('Chưa có scene để soi trong bộ đề đang chọn.'); return; }
+  if(!sid){ resetViewer(); setViewerNotice('Chưa có scene để soi trong bộ đề đang chọn.'); return; }
+  if(ACTIVE_DIFF && (ACTIVE_DIFF.scene_id !== sid || ACTIVE_DIFF.pack_id !== ACTIVE_PACK_ID)){
+    ACTIVE_DIFF = null; vFocus = null;
+  }
+  if(!syncViewerAccess()) return;
   const mySeq = ++vLoadSeq;
+  driveTab.disabled = true;
+  vData = null; viewerClassic.hidden = true;
+  document.getElementById('diffBanner').style.display = 'none';
+  document.getElementById('diffHintBanner').style.display = 'none';
+  document.getElementById('issuePanel').style.display = 'none';
+  _issueKey = '';
   vSelTrack = null;
   document.getElementById('vFrameText').textContent = `Đang tải ${sid}…`;
   document.getElementById('vBoxInfo')._html = '';
   document.getElementById('vBoxInfo').textContent = 'Bấm một hộp trên BEV để xem thông số và làm nổi bật trên camera.';
   let d;
   try {
-    const res = await fetch(`/api/scene?pack=${encodeURIComponent(ACTIVE_PACK_ID)}&id=${encodeURIComponent(sid)}`);
+    const res = await fetch(`/api/scene?pack=${encodeURIComponent(ACTIVE_PACK_ID)}&id=${encodeURIComponent(sid)}`, {signal:driveSignal});
     d = await res.json();
   } catch(e){ d = {error: 'Không tải được scene: ' + e}; }
-  if(mySeq !== vLoadSeq) return; // Discard stale response
+  if(mySeq !== vLoadSeq || driveSignal?.aborted || sid !== document.getElementById('vScene').value) return;
   vData = d;
   if(vData.error){ document.getElementById('vBoxInfo').innerHTML = noticeHtml('err', esc(vData.error)); document.getElementById('vFrameText').textContent = 'Lỗi tải scene'; setViewerNotice('Không tải được scene: ' + vData.error); return; }
   setViewerNotice('');
@@ -1734,7 +1953,9 @@ async function loadScene(jumpFrameId){
   }
   document.getElementById('vSlider').max = Math.max(0, vData.frames.length - 1);
   document.getElementById('vSlider').value = vIdx;
+  viewerClassic.hidden = !drivePanel.hidden;
   drawViewer();
+  if(!driveSignal && replay && !driveTab.disabled && document.getElementById('t-viewer').classList.contains('active')) openDrive(ACTIVE_DIFF?.id);
 }
 
 function vSet(i){ if(!vData) return; vIdx = Math.max(0, Math.min(vData.frames.length-1, i)); document.getElementById('vSlider').value = vIdx; drawViewer(); }
@@ -2056,8 +2277,10 @@ const ISSUE_KINDS = {
   yaw:    {label: 'SAI YAW',      color: '#38bdf8', hint: 'Sai hướng > 15°'},
   bottom: {label: 'LỆCH ĐÁY',     color: '#a3e635', hint: 'Đáy box lệch mặt đất > 20 cm'},
   empty:  {label: 'FRAME TRỐNG',  color: '#94a3b8', hint: 'Học viên chưa vẽ gì ở frame này'},
+  idsw:   {label: 'ĐỔI ID',       color: '#fa8e67', hint: 'Một vật thể đã ghép bị đổi ID theo dõi'},
 };
 
+let issueLimit = 300;
 function renderIssuePanel(){
   const box = document.getElementById('issuePanel');
   if(!box) return;
@@ -2069,7 +2292,7 @@ function renderIssuePanel(){
   _issueKey = key;
   const counts = {};
   for(const i of issues) for(const k of i.kinds) counts[k] = (counts[k] || 0) + 1;
-  const frameNo = id => { const f = vData?.frames?.findIndex(x => x.id === id); return (f >= 0) ? f + 1 : id; };
+  const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
   const rows = [];
   issues.forEach((it, gi) => {
     if(ISSUE_FILTER !== 'all' && !it.kinds.includes(ISSUE_FILTER)) return;
@@ -2084,20 +2307,26 @@ function renderIssuePanel(){
     const tip = k === 'all' ? '' : ` title="${ISSUE_KINDS[k].hint}"`;
     return `<button class="chip-btn${on ? ' on' : ''}"${tip} style="--c:${col}" onclick="setIssueFilter('${k}')">${lbl} <b>${n}</b></button>`;
   }).join('');
-  const LIMIT = 300;
-  const body = rows.slice(0, LIMIT).map(([gi, it]) => {
-    const badges = it.kinds.map(k => `<span class="issue-badge" style="--c:${ISSUE_KINDS[k]?.color || '#94a3b8'}">${ISSUE_KINDS[k]?.label || k}</span>`).join('');
-    const who = it.label ? `<strong>${it.label}</strong>${it.track !== null && it.track !== undefined && it.track >= 0 ? ` <span class="muted">#${it.track}</span>` : ''}` : '<span class="muted">—</span>';
+  const body = rows.slice(0, issueLimit).map(([gi, it]) => {
+    const badges = it.kinds.map(k => `<span class="issue-badge" style="--c:${ISSUE_KINDS[k]?.color || '#94a3b8'}">${esc(ISSUE_KINDS[k]?.label || k)}</span>`).join('');
+    const who = it.label ? `<strong>${esc(it.label)}</strong>${it.track !== null && it.track !== undefined && it.track >= 0 ? ` <span class="muted">#${esc(it.track)}</span>` : ''}` : '<span class="muted">—</span>';
     const sel = (vFocus && vFocus.gi === gi) ? ' selected' : '';
-    return `<tr class="clickable${sel}" onclick="focusIssue(${gi})" title="Bấm để nhảy tới frame, chọn camera thấy rõ nhất và zoom vào box"><td><code>#${frameNo(it.frame)}</code></td><td>${badges}</td><td style="white-space:nowrap;">${who}</td><td class="muted" style="font-size:11.5px;">${it.detail || ''}</td></tr>`;
+    const issue = ISSUE_FILTER === 'all' ? it : {...it, kinds:[ISSUE_FILTER]};
+    const replay = ACTIVE_DIFF.ref_label === 'Teacher GT' ? driveButton(ACTIVE_DIFF.id,'3D',it.frame,issue) : '';
+    return `<tr class="clickable${sel}" onclick="focusIssue(${gi})" title="Bấm để nhảy tới frame, chọn camera thấy rõ nhất và zoom vào box"><td><code>${esc(it.frame)}</code> ${replay}</td><td>${badges}</td><td style="white-space:nowrap;">${who}</td><td class="muted" style="font-size:11.5px;">${esc(it.detail || '')}</td></tr>`;
   }).join('');
   box.style.display = 'block';
   box.innerHTML = `
-    <h3>Danh sách lỗi <span class="pill">${issues.length}</span> <span class="hint" style="font-weight:400;">bấm một dòng để zoom vào hộp</span></h3>
+    <h3>Danh sách lỗi <span class="pill">${total} lượt lỗi · ${issues.length} dòng</span> <span class="hint" style="font-weight:400;">Bấm một dòng để phóng to hộp</span></h3>
     <div class="chip-row">${chips}
       <label class="check" style="font-size:12px;margin-left:auto;"><input type="checkbox" ${ISSUE_ONLY_FRAME ? 'checked' : ''} onchange="setIssueOnlyFrame(this.checked)" /> Chỉ frame này</label></div>
     <div class="issue-scroll"><table><thead><tr><th>Frame</th><th>Lỗi</th><th>Vật thể</th><th>Chi tiết</th></tr></thead><tbody>${body || '<tr><td colspan="4" class="muted">Không có lỗi nào khớp bộ lọc.</td></tr>'}</tbody></table></div>
-    ${rows.length > LIMIT ? `<div class="muted" style="font-size:11.5px;margin-top:4px;">Hiện ${LIMIT}/${rows.length} dòng đầu — hãy dùng bộ lọc để thu hẹp.</div>` : ''}`;
+    ${rows.length > issueLimit ? `<button type="button" class="btn sm" onclick="showMoreIssues()">Xem thêm · Đã hiện ${issueLimit}/${rows.length}</button>` : ''}`;
+}
+function showMoreIssues(){
+  const before = document.querySelector('#issuePanel .issue-scroll').scrollTop;
+  issueLimit += 300; _issueKey = ''; renderIssuePanel();
+  document.querySelector('#issuePanel .issue-scroll').scrollTop = before;
 }
 function setIssueFilter(k){ ISSUE_FILTER = k; _issueKey = ''; renderIssuePanel(); }
 function setIssueOnlyFrame(v){ ISSUE_ONLY_FRAME = !!v; _issueKey = ''; renderIssuePanel(); }
@@ -2124,6 +2353,7 @@ function bestCamForBox(fr, diffFrame, isRef, idx){
 }
 
 function focusIssue(gi){
+  closeDrive(false);
   const it = ACTIVE_DIFF?.issues?.[gi];
   if(!it || !vData) return;
   const fidx = vData.frames.findIndex(f => f.id === it.frame);
@@ -2172,11 +2402,11 @@ function focusIssue(gi){
 function renderViewerStats(fr){
   const n = vData.frames.length;
   const ft = document.getElementById('vFrameText');
-  ft.innerHTML = `<span class="fs-item"><span class="fs-k">Frame</span><b>${vIdx + 1}</b><span class="fs-of">/ ${n}</span></span>`
+  ft.innerHTML = `<span class="fs-item"><span class="fs-k">Khung</span><b>${vIdx}</b><span class="fs-of">/ ${n - 1}</span></span>`
     + `<span class="fs-item fs-id">${esc(fr.id)}</span>`
     + `<span class="fs-item"><b>${fr.boxes.length}</b><span class="fs-k">hộp</span></span>`
     + `<span class="fs-item"><b>${fr.cams.length}</b><span class="fs-k">camera</span></span>`;
-  ft.title = `${vIdx + 1}/${n} · ${fr.id} · ${fr.boxes.length} hộp · ${fr.cams.length} camera`;
+  ft.title = `Khung ${vIdx} · ${fr.id} · ${fr.boxes.length} hộp · ${fr.cams.length} camera`;
   const cc = document.getElementById('vCamCount');
   if(cc) cc.textContent = `${fr.cams.length} viewport`;
   const sl = document.getElementById('vSlider');
@@ -2212,6 +2442,9 @@ function drawViewer(){
 
   const banner = document.getElementById('diffBanner');
   const hint = document.getElementById('diffHintBanner');
+  driveTab.disabled = CURRENT_ROLE !== 'teacher' || !getActivePack()?.teacher_zips.includes(vData.scene_id + '_teacher.zip') ||
+    vData.pack_id !== ACTIVE_PACK_ID || vData.scene_id !== document.getElementById('vScene').value ||
+    !!(ACTIVE_DIFF && (ACTIVE_DIFF.ref_label !== 'Teacher GT' || ACTIVE_DIFF.pack_id !== ACTIVE_PACK_ID || ACTIVE_DIFF.scene_id !== vData.scene_id));
   if(ACTIVE_DIFF){
     banner.style.display = 'flex';
     if(hint) hint.style.display = 'none';

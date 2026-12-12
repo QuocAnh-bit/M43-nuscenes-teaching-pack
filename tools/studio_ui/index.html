@@ -2,13 +2,14 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
+  <link rel="icon" href="data:," />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>M43 Studio — Đào tạo &amp; kiểm định gán nhãn 3D LiDAR</title>
   <script>
     /* Đặt theme trước khi vẽ trang để không bị nháy sai màu (cùng khóa m43_theme với app.js) */
     try { if(localStorage.getItem('m43_theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch(_) {}
   </script>
-  <link rel="stylesheet" href="/ui/style.css?v=20261213-play2" />
+  <link rel="stylesheet" href="/ui/style.css?v=20261213-drive2" />
 </head>
 <body class="role-teacher mode-core">
   <!-- SIDEBAR -->
@@ -667,6 +668,21 @@
           </div>
 
           <div class="viewer-stage">
+            <div id="driveTools" class="toolbar teacher-only">
+              <div class="bev-seg" role="group" aria-label="Chế độ xem">
+                <button type="button" id="bevTab" class="active" aria-pressed="true" aria-controls="viewerClassic" onclick="closeDrive()">Camera &amp; BEV</button>
+                <button type="button" id="driveTab" aria-pressed="false" aria-controls="drivePanel" onclick="driveFromViewer()" disabled>Hành trình 3D</button>
+              </div>
+              <button type="button" class="btn sm" id="driveGrade" onclick="backToGrade()">Về chấm bài</button>
+              <button type="button" class="btn sm" id="driveMax" onclick="vwFullscreen('drivePanel')" hidden>Toàn màn hình</button>
+            </div>
+            <section id="drivePanel" aria-label="Hành trình 3D" hidden>
+              <div id="driveOverlay">
+                <p id="driveStatus" role="status"></p>
+                <button type="button" id="driveClose" class="btn" onclick="closeDrive()">Về Camera &amp; BEV</button>
+              </div>
+            </section>
+            <div id="viewerClassic">
             <div class="viewer-split">
               <section class="vp-panel cam-panel" id="camPanel" aria-label="Camera">
                 <header class="vp-panel-head">
@@ -744,6 +760,7 @@
               <span id="vFrameText">—</span>
             </div>
 
+            </div>
             <div id="issuePanel" style="display:none;"></div>
           </div>
         </div>
@@ -772,6 +789,6 @@
       </div>
     </div>
   </dialog>
-  <script src="/ui/app.js?v=20261213-play2"></script>
+  <script src="/ui/app.js?v=20261213-drive3"></script>
 </body>
 </html>

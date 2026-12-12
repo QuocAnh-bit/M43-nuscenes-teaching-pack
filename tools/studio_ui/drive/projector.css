@@ -1,0 +1,210 @@
+/* Classroom view. Strong contrast in light rooms, larger text at 720p. */
+body{--blue:#1657ce;--edge:#d7dfe9;--muted:#46576b}
+#world:after{display:none}
+.gauge{color:white;text-shadow:none;top:19px;left:19px;display:flex;flex-flow:column;align-items:center;justify-content:center;gap:1px;min-width:96px;min-height:94px;background:rgba(12,23,37,.9);border:1px solid #ffffff45;box-shadow:0 4px 22px #13202d25;border-radius:18px;padding:9px 17px 13px;pointer-events:none;z-index:3}
+.gauge small{color:#e5ecf9;font-size:15px;letter-spacing:.2px}
+#km{font-size:clamp(46px,4.4vw,70px);font-weight:600;line-height:1;letter-spacing:-2.5px}
+.tools{padding:4px;gap:2px;background:#101c2ceb;border:1px solid #ffffff2b;box-shadow:0 5px 14px #0e1e3622;border-radius:13px}
+.tools button{color:white;box-shadow:none;border:none;background:transparent}
+.tools button:hover{background:#465369}
+.tools button[aria-pressed=true]{background:#276ceb;color:#fff}
+#target{font-size:clamp(15px,1.27vw,23px);font-weight:700;background:#bd3512;box-shadow:0 2px 8px #252d3c53;border:1px solid #ffc6a7;transform:translate(-50%,-122%);padding:6px 13px}
+#flag{font-size:clamp(15px,1.16vw,20px);top:21px;background:#fff6e9;border:1px solid #ffc89f;padding:10px 15px;color:#a72b0d}
+#caption{background:#0e1b2cdd;color:white;font-size:13px;bottom:19px;left:18px;line-height:1.43;padding:8px 12px}
+#caption i{background:#5dbeff;height:3px}
+.segment{background:#0f1b2dec;border:1px solid #ffffff33;box-shadow:0 6px 20px #18244136}
+.segment button{font-size:15px;font-weight:600;color:white}
+.segment button[aria-pressed=true]{color:#13243b;background:#fff}
+.segment button:hover{box-shadow:inset 0 0 0 1px #cedaea}
+#maincam{flex:0 1 auto;aspect-ratio:16/9;min-height:0;max-height:unset;width:100%;align-self:center}
+#maincam #focus{cursor:zoom-in;background:#0e1927}
+#maincam.large{position:fixed;inset:0;z-index:12;background:#0a1019fa;aspect-ratio:auto;width:100%;height:100%;border-radius:0}
+#maincam.large #focus{cursor:zoom-out}
+#maincam.large #camName{left:24px;bottom:24px;font-size:20px}
+#maincam.large button{font-size:17px;min-height:46px}
+.camControl{color:#fff;border:1px solid #ffffff52;position:absolute;background:#101d2ee0;right:9px;bottom:9px;border-radius:8px;padding:0 10px;min-height:32px;font-size:13px}
+.camControl:hover{background:#28364a}
+#expand{top:9px;bottom:auto;padding:0;width:34px}
+#expand svg{width:17px}
+.tile span{font-size:13px}
+#note{padding:13px 15px}
+#note p{font-size:clamp(15px,1.04vw,19px)}
+#note h2{font-size:clamp(18px,1.28vw,23px)}
+#note button{font-size:14px}
+#credit{margin-top:auto}
+#cases{font-size:14px}
+#present{color:#194eaa;background:#ebf2ff;border-color:#c7dafa}
+#present:hover,#present[aria-pressed=true]{color:white;background:#155bd7;border-color:#155bd7}
+#teacherBox{display:none}
+#maincam,#cams,#note{transition:box-shadow .18s ease}
+#frame{font-size:14px}
+#lesson{border:0}
+#time{min-width:120px}
+#nav .ico:focus-visible{outline:2px solid var(--blue)}
+#next{color:#184693;border-color:#b6cbee}
+@media(min-width:901px){
+ aside{gap:10px;display:flex}
+ #maincam{min-height:168px;flex:1 1 26vh;max-height:calc((34vw - 36px)*.5625)}
+ #cams{width:100%}
+ .tile{min-height:52px;aspect-ratio:unset;height:min(5.67vw,9.1vh)}
+ #note{margin-top:1px}
+ #cases{flex-shrink:0}
+ body.present{grid-template-rows:0px 1fr 78px;min-height:550px}
+ body.present header{visibility:hidden;overflow:hidden}
+ body.present #present{position:fixed;right:22px;bottom:18px;visibility:visible;z-index:7;height:42px}
+ body.present footer{padding-right:198px}
+ body.present main{grid-template-columns:1fr}
+ body.present #world{grid-column:1;grid-row:1}
+ body.present aside{position:absolute;left:18px;bottom:100px;width:clamp(288px,23vw,510px);z-index:3;display:flex;gap:0;padding:0;overflow:visible;border:1px solid #ffffff69;background:#0e1c2d;box-shadow:0 10px 26px #121b2863;border-radius:14px}
+ body.present #maincam:not(.large){flex:none;aspect-ratio:16/9;width:100%;min-height:0}
+ body.present #caption,body.present aside>.row,body.present #cases,body.present #credit,body.present #cams,body.present #note{display:none}
+ body.present #teacherBox:not([hidden]){display:block;position:absolute;bottom:21px;right:20px;width:clamp(285px,25vw,510px);background:#0b182aed;padding:16px 18px;border:1px solid #ffae74aa;color:#fff;border-radius:14px;font-size:clamp(16px,1.16vw,23px);line-height:1.42}
+ #teacherBox strong{color:#ffc88d;display:block;font-size:1.14em;margin-bottom:7px}
+ #teacherBox p{margin:0}
+ #teacherBox button{margin-top:13px;font-size:.9em;color:#122038;border-radius:8px}
+ body.present .segment{bottom:21px}
+ body.present #target{font-size:clamp(18px,1.4vw,26px)}
+ body.present #flag{font-size:clamp(17px,1.3vw,24px)}
+}
+@media(min-width:901px) and (max-height:815px){
+ body{grid-template-rows:58px 1fr 77px}
+ aside{padding:10px 14px;gap:7px}
+ #note{padding:10px 12px}
+ #maincam{min-height:151px}
+ #note p{margin:4px 0;font-size:14px}
+ #note .row{margin-top:8px}
+ #note h2{font-size:17px}
+ #credit{font-size:11px}
+ .tile{height:8.8vh}
+ #cases{min-height:35px}
+}
+@media(min-width:901px) and (max-height:730px){
+ aside{gap:6px;padding-block:8px}
+ #note{padding:7px 10px}
+ #credit{display:none}
+ .tile{height:8.3vh}
+ #note .row{margin-top:5px}
+}
+@media(max-width:1210px){
+ header{gap:6px;padding-inline:10px}
+ header h1,#caption{display:none}
+ .gauge{min-width:74px;min-height:72px;padding:8px}
+ #flag{top:90px;left:45%}
+ body.present #flag{top:20px;left:50%}
+ #time{min-width:0}
+}
+@media(max-width:1050px){
+ #present{display:none}
+}
+@media(max-width:900px){
+ .gauge{top:10px;left:10px}
+ #flag{top:63px;left:52%;height:max-content}
+ #maincam:not(.large){flex:none;min-height:0}
+ #target{font-size:13px}
+}
+@media(max-width:600px){
+ #flag{top:auto;bottom:75px;left:50%;padding:5px 12px;font-size:14px}
+ .gauge{min-width:65px;min-height:68px}
+ #km{font-size:38px}.gauge small{font-size:13px}
+ .tools{right:10px;top:10px}
+ .segment button{font-size:13px}
+ #note button{font-size:13px}
+ #time{font-size:11px}
+ #lesson{min-height:30px}
+}
+/* Grade review stays usable within Studio's viewer, including 720p projectors. */
+header .space{display:none}
+#submission{flex:1;max-width:none}
+#views{gap:5px;flex-shrink:0}
+#views button,#frame,#review select,#here{min-height:35px;border-radius:8px;font-size:14px;padding:0 9px}
+#views button[aria-pressed=true],#here[aria-pressed=true]{background:var(--blue);color:white;border-color:var(--blue)}
+#views button#browse[aria-pressed=false]{color:#a5370d;background:#fff4eb;border-color:#f3ccad}
+#frame,#kind{min-width:0;flex:1;max-width:100%}
+#frameStats{font-weight:600;font-size:13px}
+#review{display:flex;flex-direction:column;flex:1 1 260px;min-height:148px;gap:8px}
+#totals{font-size:14px;color:#304961}
+#cases{position:relative;flex:1;overflow-y:auto;padding:0;overscroll-behavior:contain;scrollbar-gutter:stable}
+#cases strong{position:sticky;top:0;display:block;background:#eef3fa;padding:6px 10px;border-radius:6px;font-size:13px;color:#315680;z-index:1}
+#cases button{display:block;min-height:0;width:100%;text-align:left;padding:6px 10px;border:none;border-bottom:1px solid var(--edge);border-radius:0;white-space:normal}
+#cases button[aria-current]{background:#fff1e5;box-shadow:inset 4px 0 #d34b17;color:#96340e}
+#cases small{display:block;font-size:13px;font-weight:400;color:#455973}
+#legend{position:absolute;bottom:80px;left:50%;transform:translateX(-50%);display:flex;gap:18px;align-items:center;background:#101d2eea;color:white;padding:6px 12px;border-radius:9px;font-size:14px;font-weight:600;white-space:nowrap}
+#legend span:before{content:'';display:inline-block;width:18px;margin-right:6px;vertical-align:middle;border-top:3px solid #34f5ed}
+#legend span+span:before{border-top:3px dashed #ff8a24}
+#nav,#errorNav{gap:4px}
+#backIssue{font-size:22px;padding:0 11px}
+#next{min-width:144px;font-size:13px;padding:0 9px}
+#pins{display:flex;top:calc(50% + 11px);bottom:0}
+.pin{background:none;top:0;width:12px;height:22px;padding:0;min-height:0;border:0}
+.pin:active{transform:translateX(-50%)}
+.pin:before{top:3px;width:6px;transform:none;height:var(--count);border-radius:3px;background:#de5419}
+.pin:hover:before,.pin:focus-visible:before{background:#164cb7}
+button:disabled{opacity:.5;cursor:default}
+#note p:empty{display:none}
+#note .row:not(:has(button:not([hidden]))){display:none}
+#world.inspecting #target,#world.inspecting .gauge{display:none}
+#world.inspecting #flag{left:14px;top:15px;bottom:auto;transform:none;max-width:calc(100% - 225px);white-space:normal}
+#views button,#here{transition:none}
+#cases button:focus-visible{outline-offset:-3px}
+#caption{font-size:12px;max-width:21%;text-align:center}
+#time{font-size:13px;white-space:nowrap}
+@media(min-width:901px){
+ body{min-height:0;grid-template-rows:54px minmax(0,1fr) 72px}
+ main{grid-template-columns:minmax(0,1fr) clamp(365px,34vw,620px)}
+ body.wide main,body.present main{grid-template-columns:minmax(0,1fr)}
+ body.present #review,body.present #frameStats{display:none}
+ body.present aside:has(#maincam[hidden]){display:none}
+ #flag{left:44%;top:20px;padding:8px 10px;font-size:14px}
+ body:not(.present) #maincam:not(.large){min-height:120px}
+ aside{padding:10px 12px;gap:7px}
+ #note .row{gap:5px}
+ #note button{padding:0 9px;font-size:13px}
+}
+@media(min-width:901px) and (max-width:1120px){
+ #flag{top:80px;left:50%}
+ .tools{right:10px;top:10px}
+ .gauge{left:10px;top:10px;min-height:60px}
+ #km{font-size:36px}
+ .tools .ico{width:37px;min-height:35px}
+}
+@media(min-width:901px) and (max-height:800px){
+ .tile{height:7.6vh;min-height:47px}
+ #note p{font-size:14px;margin:3px 0}
+ #note .row{margin-top:5px}
+ #note h2{font-size:16px}
+ #note{padding:8px 10px}
+ #note button{min-height:32px}
+ #credit{display:none}
+}
+@media(min-width:901px) and (max-height:680px){
+ body:not(.present){grid-template-rows:48px minmax(0,1fr) 60px}
+ body:not(.present) header button{min-height:34px}
+ aside{padding:7px 10px;gap:5px}
+ #note p{font-size:13px}
+ #note h2{font-size:15px}
+ #maincam:not(.large){min-height:108px}
+ #views button,#frame,#review select,#here{min-height:32px}
+ #time{font-size:12px}
+ #play{min-height:42px;height:42px;width:42px}
+ #track{height:56px}
+}
+@media(max-width:900px){
+ #views,#frameStats,#review{grid-column:1/-1}
+ #review{height:280px;flex:none}
+ #frame{width:0}
+ header{flex-wrap:nowrap}
+ #lesson{font-size:12px}
+ #legend{bottom:120px}
+}
+@media(max-width:640px){
+ #lesson{width:auto;order:0}
+ #lesson i{display:none}
+ #submission{font-size:12px}
+ #driveBack,#lesson{padding:0 5px;font-size:12px}
+ #nav .ico{width:24px}
+ #next{min-width:0}
+ #flag{bottom:68px;top:auto}
+ #legend{bottom:109px;font-size:12px}
+ #time{display:none}
+ #world.inspecting #flag{max-width:96%;top:72px;left:50%;transform:translateX(-50%)}
+}

@@ -266,9 +266,8 @@ def match_frame(gt: list[Box], st: list[Box], cfg: dict[str, Any]) -> list[tuple
     return pairs
 
 
-def grade(gt_data: dict[str, Any], st_data: dict[str, Any], cfg: dict[str, Any] | None = None,
-          tracking: str = "off", only_annotated: bool = False) -> dict[str, Any]:
-    cfg = {**DEFAULTS, **(cfg or {})}
+def aligned_boxes(gt_data: dict[str, Any], st_data: dict[str, Any]):
+    """Use exactly the same CVAT frame mapping in grading and Visual Diff."""
     gt_frames, gt_info = boxes_by_frame(gt_data)
     st_frames_raw, st_info = boxes_by_frame(st_data)
 
@@ -286,6 +285,30 @@ def grade(gt_data: dict[str, Any], st_data: dict[str, Any], cfg: dict[str, Any] 
         for sk, gk in zip(st_order, gt_order):
             st_frames[gk] = st_frames_raw[sk]
         unmatched_frames = []
+    return gt_frames, st_frames, gt_info, st_info, unmatched_frames
+
+
+def pair_metrics(gb: Box, sb: Box, i3: float, cfg: dict[str, Any]) -> dict[str, Any]:
+    """Rubric uses raw IoU, yaw rounded to 0.01° and bottom offset to 1 mm."""
+    yerr = round(yaw_error_deg(gb.yaw, sb.yaw), 2)
+    dz = (sb.center[2] - sb.scale[2] / 2) - (gb.center[2] - gb.scale[2] / 2)
+    dz = round(float(dz), 3)
+    cls_ok = sb.label == gb.label
+    iou_ok = bool(i3 >= cfg["tp_iou_3d"].get(gb.label, 0.5))
+    swap_lw = (abs(sb.scale[0] - gb.scale[1]) + abs(sb.scale[1] - gb.scale[0])
+               < abs(sb.scale[0] - gb.scale[0]) + abs(sb.scale[1] - gb.scale[1]) - 0.5)
+    return {
+        "lw_swapped": bool(swap_lw),
+        "yaw_err_deg": yerr, "bottom_dz_m": dz,
+        "yaw_ok": yerr <= cfg["yaw_ok_deg"], "bottom_ok": abs(dz) <= cfg["bottom_ok_m"],
+        "class_ok": cls_ok, "iou_ok": iou_ok, "tp": cls_ok and iou_ok,
+    }
+
+
+def grade(gt_data: dict[str, Any], st_data: dict[str, Any], cfg: dict[str, Any] | None = None,
+          tracking: str = "off", only_annotated: bool = False) -> dict[str, Any]:
+    cfg = {**DEFAULTS, **(cfg or {})}
+    gt_frames, st_frames, gt_info, st_info, unmatched_frames = aligned_boxes(gt_data, st_data)
 
     frames = sorted(gt_frames)
     if only_annotated:
@@ -296,7 +319,10 @@ def grade(gt_data: dict[str, Any], st_data: dict[str, Any], cfg: dict[str, Any] 
     per_class = {c: Counter() for c in CLASSES}
     pairs_all = []
     fp_total = fn_total = gt_total = st_total = 0
-    gt_track_hist: dict[int, list[tuple[str, int | None]]] = defaultdict(list)
+    # Keep the previous matched student ID across gaps, just as in CLEAR-MOT.
+    track_ids: dict[int, set] = defaultdict(set)
+    last_track = {}
+    switches = []
     per_frame = []
     confusion = defaultdict(Counter)
 
@@ -313,26 +339,22 @@ def grade(gt_data: dict[str, Any], st_data: dict[str, Any], cfg: dict[str, Any] 
         fn_total += fn
         fp_total += fp
         tp_f = 0
-        for i, j, bev, i3 in pairs:
+        # Visual Diff places matched student boxes first, in match_frame order.
+        for cmp_idx, (i, j, bev, i3) in enumerate(pairs):
             gb, sb = g[i], s[j]
-            yerr = yaw_error_deg(gb.yaw, sb.yaw)
-            dz_bottom = (sb.center[2] - sb.scale[2] / 2) - (gb.center[2] - gb.scale[2] / 2)
-            swap_lw = (abs(sb.scale[0] - gb.scale[1]) + abs(sb.scale[1] - gb.scale[0])
-                       < abs(sb.scale[0] - gb.scale[0]) + abs(sb.scale[1] - gb.scale[1]) - 0.5)
-            cls_ok = sb.label == gb.label
-            iou_ok = i3 >= cfg["tp_iou_3d"].get(gb.label, 0.5)
-            tp = cls_ok and iou_ok
-            tp_f += tp
+            metric = pair_metrics(gb, sb, i3, cfg)
+            tp_f += metric["tp"]
             confusion[gb.label][sb.label] += 1
             pairs_all.append({
                 "frame": f, "gt_label": gb.label, "st_label": sb.label, "gt_track": gb.track, "st_track": sb.track,
-                "bev_iou": round(bev, 4), "iou_3d": round(i3, 4), "yaw_err_deg": round(yerr, 2),
+                "ref_idx": i, "cmp_idx": cmp_idx, "bev_iou": round(bev, 4), "iou_3d": round(i3, 4),
                 "center_err_m": round(float(np.linalg.norm(gb.center - sb.center)), 3),
-                "bottom_dz_m": round(float(dz_bottom), 3), "lw_swapped": bool(swap_lw),
-                "class_ok": cls_ok, "iou_ok": bool(iou_ok), "tp": bool(tp),
+                **metric,
             })
         for idx, gb in enumerate(g):
             per_class[gb.label]["gt"] += 1
+            if idx not in mg:
+                per_class[gb.label]["fn"] += 1
         for sb in s:
             if sb.label in per_class:
                 per_class[sb.label]["pred"] += 1
@@ -341,35 +363,33 @@ def grade(gt_data: dict[str, Any], st_data: dict[str, Any], cfg: dict[str, Any] 
                 per_class[p["gt_label"]]["tp"] += 1
         # lịch sử track để đếm ID switch
         if track_on:
-            matched = {i: j for i, j, _, _ in pairs}
+            matched = {i: (j, ci) for ci, (i, j, _, _) in enumerate(pairs)}
             for i, gb in enumerate(g):
-                if gb.track is None:
+                if gb.track is None or i not in matched:
                     continue
-                sj = matched.get(i)
-                gt_track_hist[gb.track].append((f, None if sj is None else (s[sj].track if s[sj].track is not None
-                                                                             else ("noid", f, sj))))
+                sj, cmp_idx = matched[i]
+                sb = s[sj]
+                sid = sb.track if sb.track is not None else ("noid", f, sj)
+                old = last_track.get(gb.track)
+                if old is not None and old != sid:
+                    prev = None if isinstance(old, tuple) else old
+                    before = "thiếu" if prev is None else str(prev)
+                    after = "thiếu" if sb.track is None else str(sb.track)
+                    switches.append({
+                        "frame": f, "kinds": ["idsw"], "label": gb.label, "st_label": sb.label,
+                        "track": gb.track, "prev_track": prev, "st_track": sb.track,
+                        "ref_idx": i, "cmp_idx": cmp_idx, "iou_3d": None,
+                        "yaw_err_deg": None, "dz_cm": None, "detail": f"ID {before} → {after}",
+                    })
+                track_ids[gb.track].add(sid)
+                last_track[gb.track] = sid
         per_frame.append({"frame": f, "gt": len(g), "student": len(s), "matched": len(pairs), "tp": tp_f,
                           "fn": fn, "fp": fp})
 
     # ---- tracking (CLEAR-MOT) ----
-    idsw = 0
-    tracks_pure = 0
-    tracks_eval = 0
-    if track_on:
-        for tid, hist in gt_track_hist.items():
-            last = None
-            ids = set()
-            for _, sid in hist:
-                if sid is None:
-                    continue
-                ids.add(sid)
-                if last is not None and sid != last:
-                    idsw += 1
-                last = sid
-            if any(sid is not None for _, sid in hist):
-                tracks_eval += 1
-                if len(ids) == 1:
-                    tracks_pure += 1
+    idsw = len(switches)
+    tracks_eval = len(track_ids)
+    tracks_pure = sum(len(ids) == 1 for ids in track_ids.values())
     n_pairs = len(pairs_all)
 
     def frac(pred) -> float:
@@ -378,9 +398,9 @@ def grade(gt_data: dict[str, Any], st_data: dict[str, Any], cfg: dict[str, Any] 
     yaw_errs = [p["yaw_err_deg"] for p in pairs_all]
     crit = {
         "position_size": frac(lambda p: p["iou_ok"]),
-        "yaw": frac(lambda p: p["yaw_err_deg"] <= cfg["yaw_ok_deg"]),
+        "yaw": frac(lambda p: p["yaw_ok"]),
         "class": frac(lambda p: p["class_ok"]),
-        "bottom": frac(lambda p: abs(p["bottom_dz_m"]) <= cfg["bottom_ok_m"]),
+        "bottom": frac(lambda p: p["bottom_ok"]),
         "tracking": (tracks_pure / tracks_eval if tracks_eval else 0.0) if track_on else None,
         "completeness": (n_pairs / gt_total) if gt_total else 0.0,
     }
@@ -398,7 +418,7 @@ def grade(gt_data: dict[str, Any], st_data: dict[str, Any], cfg: dict[str, Any] 
         prec = pc["tp"] / pc["pred"] if pc["pred"] else None
         rec = pc["tp"] / pc["gt"] if pc["gt"] else None
         f1 = (2 * prec * rec / (prec + rec)) if prec and rec else (0.0 if (pc["gt"] or pc["pred"]) else None)
-        classes_out[c] = {"gt": pc["gt"], "pred": pc["pred"], "tp": pc["tp"],
+        classes_out[c] = {"gt": pc["gt"], "pred": pc["pred"], "tp": pc["tp"], "fn": pc["fn"],
                           "precision": None if prec is None else round(prec, 4),
                           "recall": None if rec is None else round(rec, 4),
                           "f1": None if f1 is None else round(f1, 4)}
@@ -426,6 +446,7 @@ def grade(gt_data: dict[str, Any], st_data: dict[str, Any], cfg: dict[str, Any] 
         "lw_swapped": sum(1 for p in pairs_all if p["lw_swapped"]),
         "tracking": {
             "graded": track_on,
+            "events": switches,
             "gt_tracks_evaluated": tracks_eval, "gt_tracks_single_id": tracks_pure, "id_switches": idsw,
             "mota": round(1 - (fn_total + fp_total + idsw) / gt_total, 4) if (track_on and gt_total) else None,
             "student_boxes_without_track_id": st_info["without_track"],
