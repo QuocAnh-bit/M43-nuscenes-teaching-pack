@@ -3,498 +3,1062 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>M43 — nuScenes-mini → 3D Annotation Teaching Pack | Demo Slides</title>
+<title>M43 — Giải Quyết Nỗi Đau Thực Tế Của Người Gán Nhãn 3D LiDAR | Slide Bảo Vệ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600;700&family=Fira+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 <style>
   :root {
-    --bg: #0b1020;
-    --card: #131b31;
-    --card2: #192340;
-    --border: #263459;
-    --text: #e6edf7;
-    --muted: #93a4c4;
-    --accent: #38bdf8;
-    --green: #34d399;
-    --amber: #fbbf24;
+    --bg: #080f1d;
+    --bg-grad: radial-gradient(circle at 12% 10%, rgba(15,118,110,0.22), transparent 42%), radial-gradient(circle at 88% 85%, rgba(2,132,199,0.16), transparent 44%);
+    --surface: #0f172a;
+    --surface-2: #162238;
+    --border: #24344f;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --primary: #14b8a6;
+    --primary-soft: rgba(20,184,166,0.14);
+    --blue: #38bdf8;
+    --blue-soft: rgba(56,189,248,0.14);
+    --orange: #fb923c;
+    --orange-soft: rgba(251,146,60,0.14);
     --red: #f87171;
-    --purple: #a78bfa;
+    --red-soft: rgba(248,113,113,0.14);
+    --green: #34d399;
+    --green-soft: rgba(52,211,153,0.14);
+    --code-bg: #070d19;
+    --shadow: 0 14px 36px rgba(0,0,0,0.35);
+  }
+  body.theme-light {
+    --bg: #f8fafc;
+    --bg-grad: radial-gradient(circle at 10% 10%, rgba(15,118,110,0.08), transparent 40%), radial-gradient(circle at 90% 90%, rgba(2,132,199,0.08), transparent 42%);
+    --surface: #ffffff;
+    --surface-2: #f1f5f9;
+    --border: #cbd5e1;
+    --text: #0f172a;
+    --muted: #475569;
+    --primary: #0f766e;
+    --primary-soft: rgba(15,118,110,0.10);
+    --blue: #0369a1;
+    --blue-soft: rgba(3,105,161,0.10);
+    --orange: #c2410c;
+    --orange-soft: rgba(194,65,12,0.10);
+    --red: #b91c1c;
+    --red-soft: rgba(185,28,28,0.09);
+    --green: #047857;
+    --green-soft: rgba(4,120,87,0.10);
+    --code-bg: #f1f5f9;
+    --shadow: 0 10px 28px rgba(15,23,42,0.08);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-family: 'Fira Sans', 'Segoe UI', system-ui, sans-serif;
     background: var(--bg);
+    background-image: var(--bg-grad);
     color: var(--text);
     height: 100vh;
     overflow: hidden;
     display: flex;
     flex-direction: column;
+    transition: background .2s, color .2s;
   }
-  .deck {
-    flex: 1;
-    position: relative;
-    overflow: hidden;
+  code, .mono {
+    font-family: 'Fira Code', Consolas, monospace;
+    font-size: 0.88em;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    padding: 1px 6px;
+    border-radius: 5px;
+    color: var(--blue);
   }
+  .deck { flex: 1; position: relative; overflow: hidden; }
   .slide {
     position: absolute;
     inset: 0;
-    padding: 36px 56px 64px;
+    padding: 28px 54px 66px;
     display: none;
     flex-direction: column;
     justify-content: center;
-    gap: 18px;
-    animation: fadeIn 0.25s ease;
+    gap: 16px;
+    overflow-y: auto;
+    animation: slideIn .24s ease-out;
   }
   .slide.active { display: flex; }
-  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-
-  .tag {
-    display: inline-block;
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    padding: 4px 12px;
-    border-radius: 999px;
-    background: rgba(56, 189, 248, 0.14);
-    color: var(--accent);
-    border: 1px solid rgba(56, 189, 248, 0.35);
-    width: fit-content;
+  @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  @keyframes bottleneckGlow {
+    0%, 100% {
+      transform: scale(1);
+      box-shadow: 0 0 12px rgba(248,113,113,0.45), 0 0 28px rgba(248,113,113,0.28), inset 0 0 10px rgba(248,113,113,0.25);
+    }
+    50% {
+      transform: scale(1.07);
+      box-shadow: 0 0 20px rgba(248,113,113,0.85), 0 0 46px rgba(251,146,60,0.55), inset 0 0 16px rgba(248,113,113,0.45);
+    }
   }
-  h1 { font-size: 42px; line-height: 1.18; font-weight: 800; }
-  h2 { font-size: 30px; line-height: 1.25; font-weight: 750; color: #f8fafc; }
-  h3 { font-size: 18px; font-weight: 700; color: var(--accent); margin-bottom: 6px; }
-  p, li { font-size: 16px; line-height: 1.55; color: var(--text); }
-  .muted { color: var(--muted); }
-  .accent { color: var(--accent); }
-  .green { color: var(--green); font-weight: 700; }
-  .red { color: var(--red); font-weight: 700; }
-  .amber { color: var(--amber); font-weight: 700; }
+  .bottleneck-orb {
+    width: 58px; height: 58px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(248,113,113,0.34), rgba(248,113,113,0.12) 70%);
+    border: 2px solid var(--red);
+    display: flex; align-items: center; justify-content: center;
+    animation: bottleneckGlow 2s ease-in-out infinite;
+  }
+  .bottleneck-orb svg { filter: drop-shadow(0 0 6px rgba(248,113,113,0.9)); }
+  @keyframes goldGlow {
+    0%, 100% {
+      box-shadow: 0 0 12px rgba(250,204,21,0.55), 0 0 26px rgba(245,158,11,0.35);
+      transform: translateY(0);
+    }
+    50% {
+      box-shadow: 0 0 20px rgba(253,224,71,0.95), 0 0 42px rgba(245,158,11,0.65);
+      transform: translateY(-1px);
+    }
+  }
+  .m43-bridge-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 14px; border-radius: 999px;
+    background: linear-gradient(135deg, #f59e0b 0%, #fde047 50%, #d97706 100%);
+    color: #1c1200; font-size: 12px; font-weight: 800; letter-spacing: 0.03em;
+    border: 1.5px solid #fef08a; white-space: nowrap;
+    animation: goldGlow 2.2s ease-in-out infinite;
+  }
+  @keyframes goldBridgePulse {
+    0%, 100% { filter: drop-shadow(0 0 6px rgba(250,204,21,0.65)) drop-shadow(0 0 16px rgba(245,158,11,0.35)); }
+    50% { filter: drop-shadow(0 0 12px rgba(254,240,138,0.95)) drop-shadow(0 0 28px rgba(245,158,11,0.75)); }
+  }
+  .m43-bridge-svg {
+    width: 176px; height: auto; display: block;
+    animation: goldBridgePulse 2.2s ease-in-out infinite;
+  }
+  .bottleneck-arm {
+    width: 22px; height: 0; border-top: 2px dashed var(--red);
+    filter: drop-shadow(0 0 5px rgba(248,113,113,0.7));
+  }
 
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  .slide-head { display: flex; flex-direction: column; gap: 6px; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 4px 12px; border-radius: 999px; width: fit-content;
+    background: var(--primary-soft); color: var(--primary); border: 1px solid rgba(20,184,166,0.35);
+  }
+  .eyebrow.orange { background: var(--orange-soft); color: var(--orange); border-color: rgba(251,146,60,0.4); }
+  .eyebrow.blue { background: var(--blue-soft); color: var(--blue); border-color: rgba(56,189,248,0.4); }
+  .eyebrow.red { background: var(--red-soft); color: var(--red); border-color: rgba(248,113,113,0.4); }
+
+  h1 { font-size: 38px; line-height: 1.16; font-weight: 800; letter-spacing: -0.02em; }
+  h2 { font-size: 27px; line-height: 1.24; font-weight: 800; letter-spacing: -0.015em; }
+  h3 { font-size: 16.5px; font-weight: 700; color: var(--primary); margin-bottom: 6px; display: flex; align-items: center; gap: 7px; }
+  p, li { font-size: 14.5px; line-height: 1.54; color: var(--text); }
+  .lead { font-size: 16px; color: var(--muted); max-width: 980px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .ok { color: var(--green); font-weight: 700; }
+  .warn { color: var(--orange); font-weight: 700; }
+  .bad { color: var(--red); font-weight: 700; }
+  .accent { color: var(--primary); font-weight: 700; }
+  .blue { color: var(--blue); font-weight: 700; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid2-60 { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
   .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+
   .card {
-    background: var(--card);
+    background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 14px;
-    padding: 18px 20px;
+    padding: 16px 18px;
+    box-shadow: var(--shadow);
   }
-  .kpi-num { font-size: 34px; font-weight: 800; margin: 4px 0; }
-  ul { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+  .card.tint-teal { border-color: rgba(20,184,166,0.45); background: linear-gradient(180deg, var(--primary-soft), var(--surface) 45%); }
+  .card.tint-blue { border-color: rgba(56,189,248,0.45); background: linear-gradient(180deg, var(--blue-soft), var(--surface) 45%); }
+  .card.tint-orange { border-color: rgba(251,146,60,0.45); background: linear-gradient(180deg, var(--orange-soft), var(--surface) 45%); }
+  .card.tint-red { border-color: rgba(248,113,113,0.45); background: linear-gradient(180deg, var(--red-soft), var(--surface) 45%); }
+
+  .quote-card {
+    background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--red);
+    border-radius: 12px; padding: 15px 18px; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .quote-card.orange { border-left-color: var(--orange); }
+  .quote-card.blue { border-left-color: var(--blue); }
+  .quote-title { font-size: 16px; font-weight: 800; color: var(--text); line-height: 1.35; }
+  .quote-who { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+
+  .vs-box { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .vs-col { border-radius: 14px; padding: 16px 18px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow); }
+  .vs-col.before { border-color: rgba(248,113,113,0.45); background: linear-gradient(180deg, var(--red-soft), var(--surface) 38%); }
+  .vs-col.after { border-color: rgba(20,184,166,0.5); background: linear-gradient(180deg, var(--primary-soft), var(--surface) 38%); }
+
+  .kpi-num { font-size: 28px; font-weight: 800; line-height: 1.1; margin: 4px 0 6px; font-family: 'Fira Code', monospace; }
+  ul { padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
 
   table {
-    width: 100%;
-    border-collapse: collapse;
-    background: var(--card);
-    border-radius: 12px;
-    overflow: hidden;
-    font-size: 15px;
+    width: 100%; border-collapse: collapse;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden; font-size: 13.5px; box-shadow: var(--shadow);
   }
-  th, td {
-    padding: 11px 14px;
-    border-bottom: 1px solid var(--border);
-    text-align: left;
-  }
-  th { background: var(--card2); color: var(--accent); font-weight: 700; }
+  th, td { padding: 9px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+  th { background: var(--surface-2); color: var(--primary); font-weight: 700; font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.04em; }
   tr:last-child td { border-bottom: none; }
 
-  .img-box {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+  .pill {
+    display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+    background: var(--primary-soft); color: var(--primary); border: 1px solid rgba(20,184,166,0.35);
   }
-  .img-box img {
-    width: 100%;
-    max-height: 280px;
-    object-fit: contain;
-    border-radius: 8px;
-    background: #060913;
-  }
-  .img-cap { font-size: 13px; color: var(--muted); text-align: center; }
+  .pill.red { background: var(--red-soft); color: var(--red); border-color: rgba(248,113,113,0.4); }
+  .pill.orange { background: var(--orange-soft); color: var(--orange); border-color: rgba(251,146,60,0.4); }
+  .pill.blue { background: var(--blue-soft); color: var(--blue); border-color: rgba(56,189,248,0.4); }
 
-  .flow {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 14px;
+  .diagram-wrap {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    padding: 14px 16px; box-shadow: var(--shadow);
   }
-  .flow-step {
-    background: linear-gradient(180deg, var(--card2), var(--card));
-    border: 1px solid var(--border);
-    border-top: 3px solid var(--accent);
-    border-radius: 12px;
-    padding: 16px;
-  }
-  .badge-pass { background: rgba(52,211,153,0.16); color: var(--green); padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 13px; }
-  .badge-fail { background: rgba(248,113,113,0.16); color: var(--red); padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 13px; }
-  code {
-    background: rgba(56,189,248,0.12);
-    color: #bae6fd;
-    padding: 2px 6px;
-    border-radius: 5px;
-    font-family: Consolas, monospace;
-    font-size: 14px;
-  }
+  .diagram-wrap svg { width: 100%; height: auto; display: block; }
 
+  .callout {
+    border-left: 4px solid var(--primary);
+    background: var(--primary-soft);
+    padding: 12px 16px; border-radius: 0 10px 10px 0;
+    font-size: 14.5px; line-height: 1.5;
+  }
+  .callout.orange { border-left-color: var(--orange); background: var(--orange-soft); }
+
+  .action-btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    background: var(--primary); color: #fff; text-decoration: none;
+    padding: 9px 16px; border-radius: 9px; font-weight: 700; font-size: 13.5px;
+    border: none; cursor: pointer; transition: transform .15s, opacity .15s;
+  }
+  .action-btn:hover { opacity: 0.92; transform: translateY(-1px); }
+  .action-btn.sec { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+
+  /* Bottom navigation bar */
   .bar {
-    height: 48px;
-    background: #080c18;
-    border-top: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 24px;
-    font-size: 14px;
-    color: var(--muted);
+    height: 50px; background: var(--surface); border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 22px; gap: 14px; z-index: 20;
   }
-  .bar-btns { display: flex; gap: 8px; align-items: center; }
-  .btn {
-    background: var(--card2);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 6px 14px;
-    cursor: pointer;
-    font-weight: 600;
-    font-size: 13px;
+  .bar-left { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+  .bar-brand { font-weight: 800; color: var(--primary); font-family: 'Fira Code', monospace; }
+  .progress-wrap { flex: 1; max-width: 340px; height: 6px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, var(--primary), var(--blue)); transition: width .25s ease; }
+  .bar-right { display: flex; align-items: center; gap: 8px; }
+  .nav-btn {
+    background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+    padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;
+    font-family: inherit;
   }
-  .btn:hover { border-color: var(--accent); color: var(--accent); }
-  .progress { height: 3px; background: var(--border); width: 100%; }
-  .progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--green)); transition: width 0.25s; }
+  .nav-btn:hover { border-color: var(--primary); color: var(--primary); }
+  .counter { font-family: 'Fira Code', monospace; font-size: 13px; font-weight: 700; min-width: 56px; text-align: center; }
+
+  .overview {
+    position: fixed; inset: 0; background: rgba(8,15,29,0.92); backdrop-filter: blur(8px);
+    z-index: 50; display: none; padding: 32px 44px; overflow-y: auto;
+  }
+  .overview.open { display: block; }
+  .overview-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 16px; }
+  .ov-item {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px; cursor: pointer; transition: border-color .15s, transform .15s;
+  }
+  .ov-item:hover, .ov-item.cur { border-color: var(--primary); transform: translateY(-2px); }
+  .ov-num { font-family: 'Fira Code', monospace; font-size: 12px; color: var(--primary); font-weight: 700; }
+  .ov-title { font-size: 14px; font-weight: 700; margin-top: 4px; color: var(--text); }
+
+  @media print {
+    body { height: auto; overflow: visible; background: #fff !important; color: #0f172a !important; }
+    .bar, .overview { display: none !important; }
+    .deck { overflow: visible; }
+    .slide { position: static !important; display: flex !important; page-break-after: always; min-height: 98vh; padding: 24px 32px; }
+  }
 </style>
 </head>
 <body>
-<div class="progress"><div class="progress-fill" id="pfill"></div></div>
 <div class="deck" id="deck">
 
-  <!-- SLIDE 1: TITLE -->
-  <section class="slide active">
-    <span class="tag">AI20K Build Phase · Cohort 5 · Đề tài M43</span>
-    <h1>nuScenes-mini → <span class="accent">3D Annotation Teaching Pack</span><br/>cho CVAT (Datumaro 3D 1.0)</h1>
-    <p class="muted" style="font-size:19px; max-width:900px;">
-      Hệ thống chuyển đổi dữ liệu LiDAR + Camera, đóng gói tách biệt Student / Teacher (0 lộ đáp án), tự động kiểm chứng GT fidelity &lt; 1% và chấm bài học viên tự động bằng 3D/BEV IoU.
-    </p>
-    <div class="grid4" style="margin-top:12px;">
-      <div class="card"><div class="muted">Tiến độ &amp; Kiểm thử</div><div class="kpi-num green">14/14 PASS</div><div class="muted">0 lỗi Blocker · 0 conflict</div></div>
-      <div class="card"><div class="muted">GT Fidelity (Pilot)</div><div class="kpi-num accent">0.00% / 0.51%</div><div class="muted">JSON / sau CVAT (&lt; 1%)</div></div>
-      <div class="card"><div class="muted">Tracking liên tục</div><div class="kpi-num" style="color:var(--purple)">170 tracks</div><div class="muted">72 + 98 CUBOID TRACK</div></div>
-      <div class="card"><div class="muted">Build 1 lệnh sạch</div><div class="kpi-num amber">12.7 giây</div><div class="muted">4 ZIP chính thức + SHA-256</div></div>
+  <!-- SLIDE 1: PURPOSE + NUSCENES CONTEXT -->
+  <section class="slide active" data-title="M43 phục vụ vấn đề gì & Bối cảnh nuScenes">
+    <div class="slide-head">
+      <span class="eyebrow">AI20K Build Phase · Nhóm A-007 · Đề Tài M43</span>
+      <h1>Gỡ bỏ rào cản thực tế của <span class="accent">Người Gán Nhãn 3D LiDAR</span><br>&amp; Người Đào Tạo trên một quy trình Web liền mạch</h1>
     </div>
-    <div class="card" style="padding:12px 18px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; font-size:14px;">
-      <span><strong>TV1 Dương Quốc Anh</strong> (Lead &amp; Tích hợp)</span>
-      <span><strong>TV2 Trương Duy Anh</strong> (Dữ liệu &amp; Media)</span>
-      <span><strong>TV3 Nguyễn Bình Anh</strong> (Lõi 3D &amp; Converter)</span>
-      <span><strong>TV4 Hà Tiến Trịnh</strong> (QA &amp; Metrics)</span>
-      <span><strong>TV5 Lê Hoàng Đức</strong> (Tài liệu &amp; UX)</span>
-    </div>
-  </section>
 
-  <!-- SLIDE 2: ARCHITECTURE -->
-  <section class="slide">
-    <span class="tag">Kiến trúc &amp; Quy trình 4 bước</span>
-    <h2>Pipeline End-to-End chạy bằng 1 lệnh duy nhất</h2>
-    <div class="flow">
-      <div class="flow-step">
-        <h3>1. Media &amp; LiDAR (TV2)</h3>
-        <p><code>lidar_media.py</code></p>
-        <ul>
-          <li>Đọc <code>.pcd.bin</code> (5 kênh) → <code>.pcd</code> PCL binary (4 kênh <code>x,y,z,intensity</code>)</li>
-          <li>Đồng bộ 1-1 ảnh <code>CAM_FRONT</code> (hoặc <strong>6 góc cam</strong> <code>--multi-cam</code>)</li>
-          <li>Nén JPEG giữ 1600×900, 0 orphan</li>
-        </ul>
+    <div class="grid3">
+      <div class="card tint-teal">
+        <h3>Với Người Gán Nhãn 3D</h3>
+        <p class="small">Hết "mù mây điểm" &amp; hết sợ CVAT: được cầm tay tập thao tác chuẩn ngay trong lúc vẽ, đối chiếu hộp 3D lên ảnh thật và nhìn tận mắt lỗi sai để tự sửa.</p>
       </div>
-      <div class="flow-step" style="border-top-color:var(--purple)">
-        <h3>2. Lõi 3D &amp; GT (TV3)</h3>
-        <p><code>convert_annotations.py</code></p>
-        <ul>
-          <li>Biến đổi <code>Global → Ego → LIDAR_TOP</code></li>
-          <li>Xuất đủ 3 góc Euler <code>[rx, ry, rz]</code> chuẩn <code>Rx·Ry·Rz</code></li>
-          <li>Lọc <code>≥ 5</code> điểm, <code>≤ 60 m</code>, ánh xạ <code>attributes.track_id</code></li>
-        </ul>
-      </div>
-      <div class="flow-step" style="border-top-color:var(--green)">
-        <h3>3. Đóng gói tách biệt (TV1)</h3>
-        <p><code>build_pack.py</code></p>
-        <ul>
-          <li><strong>Student ZIP:</strong> CVAT Upload (<code>0</code> file GT — kiểm chứng <code>TC-12</code>)</li>
-          <li><strong>Teacher ZIP:</strong> Datumaro 3D 1.0 đầy đủ đáp án</li>
-          <li>Xuất <code>build_summary.json</code> &amp; <code>MANIFEST.json</code> (SHA-256)</li>
-        </ul>
-      </div>
-      <div class="flow-step" style="border-top-color:var(--amber)">
-        <h3>4. QA &amp; Chấm bài (TV4)</h3>
-        <p><code>verify_gt.py</code> &amp; <code>grade_student.py</code></p>
-        <ul>
-          <li>Tự động chạy <code>verify_gt.py</code> sau build (exit 1 nếu sai số ≥ 1%)</li>
-          <li>Import CVAT 2.81.0 + Visual QC</li>
-          <li>Chấm bài học viên 3D/BEV IoU, Yaw, ID switches</li>
-        </ul>
-      </div>
-    </div>
-    <div class="card" style="font-size:15px;">
-      <strong>Lệnh tái lập toàn bộ từ đầu:</strong> <code>python converter/build_pack.py</code> &nbsp;|&nbsp;
-      <strong>Kiểm chứng bàn giao:</strong> <code>python converter/build_pack.py --audit-packs</code> &nbsp;|&nbsp;
-      <strong>Bật 6 camera:</strong> <code>python converter/build_pack.py --multi-cam</code>
-    </div>
-  </section>
-
-  <!-- SLIDE 3: DATASET & CLASSES -->
-  <section class="slide">
-    <span class="tag">Dữ liệu &amp; Chuẩn hóa</span>
-    <h2>Tuyển chọn 2 Scenes tiêu biểu &amp; Gom 23 → 6 Class chuẩn</h2>
-    <div class="grid2">
-      <div class="card">
-        <h3>2 Scenes giảng dạy từ nuScenes-mini</h3>
-        <table>
-          <thead><tr><th>Scene</th><th>Độ khó</th><th>Frames</th><th>Box GT</th><th>Tracks</th></tr></thead>
-          <tbody>
-            <tr><td><code>scene_01_easy</code> (scene-0061)</td><td><span class="badge-pass">Easy</span></td><td>39</td><td>687</td><td>72</td></tr>
-            <tr><td><code>scene_02_hard</code> (scene-0103)</td><td><span class="badge-fail">Hard</span></td><td>40</td><td>956</td><td>98</td></tr>
-            <tr><td><strong>Tổng cộng</strong></td><td>—</td><td><strong>79</strong></td><td><strong>1.643</strong></td><td><strong>170</strong></td></tr>
-          </tbody>
-        </table>
-        <ul style="margin-top:12px;">
-          <li><strong>Scene 1:</strong> Ban ngày, đường thẳng, đủ 6/6 class — học viên làm quen vẽ 3D cuboid &amp; chỉnh Yaw.</li>
-          <li><strong>Scene 2:</strong> Giao lộ đông đúc, che khuất nhiều — luyện giữ <code>track_id</code> &amp; bật <code>Outside</code> (phím <code>O</code>).</li>
-        </ul>
+      <div class="card tint-blue">
+        <h3>Với Giảng Viên &amp; QA</h3>
+        <p class="small">Hết mất hàng giờ chuẩn bị file, sợ lộ đáp án hay chấm tay cả lớp: toàn bộ khâu tạo đề, giao bài, chấm công bằng &amp; soi lỗi nối liền trên 1 Web.</p>
       </div>
       <div class="card">
-        <h3>Chuẩn hóa Class &amp; Bộ lọc chất lượng (<code>config.yaml</code>)</h3>
-        <ul>
-          <li><strong>6 class chuẩn (0-based <code>label_id</code>):</strong> <code>car</code>, <code>truck</code>, <code>bus</code>, <code>pedestrian</code>, <code>motorcycle</code>, <code>bicycle</code>.</li>
-          <li>Gộp hợp lý: <code>ambulance/police → car</code>; <code>construction/trailer → truck</code>; <code>adult/child/worker/stroller/wheelchair → pedestrian</code>.</li>
-          <li>Loại bỏ nhóm tĩnh gây nhiễu bài tập (<code>barrier</code>, <code>trafficcone</code>, <code>debris</code>).</li>
-          <li><strong>Bộ lọc:</strong> <code>min_lidar_pts = 5</code>, <code>max_distance_m = 60.0 m</code> → loại sạch box rỗng ở quá xa.</li>
-          <li><strong>Chống lộ đáp án (<code>TC-12</code>):</strong> <code>student.zip</code> kiểm tra tự động 0 file <code>annotations/</code> &amp; <code>*.json</code>.</li>
-        </ul>
+        <h3>Với Phòng Lab &amp; Trường Học</h3>
+        <p class="small">Đào tạo đội ngũ gán nhãn 3D bài bản trên dữ liệu giao thông thật mà không cần GPU hay phụ thuộc nền tảng thương mại đắt đỏ.</p>
       </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns:1fr auto 1fr; gap:14px; align-items:center;">
+      <div class="card tint-orange" style="padding:13px 16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+          <strong style="color:var(--orange); font-size:14.5px;">Kho dữ liệu gốc: <code>nuScenes-mini</code></strong>
+          <span class="pill orange">Có sẵn GT 3D siêu chuẩn</span>
+        </div>
+        <p class="small">10 đoạn đường xe tự hành quay thật (LiDAR 3D + 6 góc camera). Điểm mạnh lớn nhất là đã có sẵn <strong>đáp án GT 3D chuẩn xác từ chuyên gia</strong> để làm thước đo chấm bài — nhưng bộ này làm ra để <strong>train AI</strong>, chưa đưa thẳng cho sinh viên vẽ được.</p>
+      </div>
+
+      <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; padding:0;">
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span class="bottleneck-arm" style="width:26px;"></span>
+          <div class="bottleneck-orb" style="width:34px; height:34px;">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--red)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 17H7A5 5 0 0 1 7 7h2"/>
+              <path d="M15 7h2a5 5 0 0 1 0 10h-2"/>
+              <line x1="2" y1="2" x2="22" y2="22"/>
+            </svg>
+          </div>
+          <span class="bottleneck-arm" style="width:26px;"></span>
+        </div>
+        <span style="font-size:10.5px; font-weight:800; color:var(--red); text-align:center; white-space:nowrap; text-shadow:0 0 10px rgba(248,113,113,0.45);">Không nối thẳng được</span>
+        <svg class="m43-bridge-svg" viewBox="0 0 184 74" xmlns="http://www.w3.org/2000/svg" aria-label="Cầu nối vàng M43" style="margin-top:2px;">
+          <defs>
+            <linearGradient id="goldBridgeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#f59e0b"/>
+              <stop offset="50%" stop-color="#fef08a"/>
+              <stop offset="100%" stop-color="#f59e0b"/>
+            </linearGradient>
+            <linearGradient id="goldDeckGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#d97706"/>
+              <stop offset="50%" stop-color="#facc15"/>
+              <stop offset="100%" stop-color="#d97706"/>
+            </linearGradient>
+          </defs>
+          <!-- Golden arch cables -->
+          <path d="M 14 54 Q 92 2 170 54" fill="none" stroke="url(#goldBridgeGrad)" stroke-width="3.6" stroke-linecap="round"/>
+          <!-- Vertical suspension cables -->
+          <line x1="40" y1="38" x2="40" y2="54" stroke="#fde047" stroke-width="1.6" opacity="0.9"/>
+          <line x1="62" y1="29" x2="62" y2="54" stroke="#fde047" stroke-width="1.6" opacity="0.9"/>
+          <line x1="92" y1="25" x2="92" y2="54" stroke="#fef08a" stroke-width="2"/>
+          <line x1="122" y1="29" x2="122" y2="54" stroke="#fde047" stroke-width="1.6" opacity="0.9"/>
+          <line x1="144" y1="38" x2="144" y2="54" stroke="#fde047" stroke-width="1.6" opacity="0.9"/>
+          <!-- Bridge towers -->
+          <line x1="26" y1="30" x2="26" y2="62" stroke="url(#goldBridgeGrad)" stroke-width="3.2" stroke-linecap="round"/>
+          <line x1="158" y1="30" x2="158" y2="62" stroke="url(#goldBridgeGrad)" stroke-width="3.2" stroke-linecap="round"/>
+          <!-- Main golden deck spanning left card to right card -->
+          <rect x="6" y="52" width="168" height="6" rx="3" fill="url(#goldDeckGrad)"/>
+          <circle cx="8" cy="55" r="4.5" fill="#fef08a"/>
+          <polygon points="182,55 171,48 171,62" fill="#fef08a"/>
+          <!-- Golden M43 emblem on bridge -->
+          <rect x="53" y="43" width="78" height="23" rx="11.5" fill="url(#goldBridgeGrad)" stroke="#fef9c3" stroke-width="1.4"/>
+          <text x="92" y="58.5" text-anchor="middle" fill="#1c1200" font-family="Fira Sans, sans-serif" font-size="12" font-weight="900" letter-spacing="0.5">★ M43</text>
+        </svg>
+      </div>
+
+      <div class="card tint-red" style="padding:13px 16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+          <strong style="color:var(--red); font-size:14.5px;">Công cụ vẽ: <code>CVAT 3D</code></strong>
+          <span class="pill red">Lệch chuẩn &amp; Dễ lộ đề</span>
+        </div>
+        <p class="small">Không đọc được file LiDAR gốc, hộp 3D đặt bị <strong>lệch vị trí xe</strong>, dữ liệu dính liền đáp án (đưa vào là <strong>lộ hết bài</strong>) và lẫn nhiều xe quá xa rất mờ nếu không lọc &amp; tách đề sạch trước.</p>
+      </div>
+    </div>
+
+    <div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:11px 16px;">
+      <div class="small"><strong>Nhóm thực hiện:</strong> TV1 Dương Quốc Anh · TV2 Trương Duy Anh · TV3 Nguyễn Bình Anh · TV4 Hà Tiến Trịnh · TV5 Lê Hoàng Đức</div>
+      <div class="small muted">Đề tài M43 · <code>nuScenes-mini → 3D Annotation Teaching Pack &amp; M43 Studio</code></div>
     </div>
   </section>
 
-  <!-- SLIDE 4: BASELINE BUGS -> PILOT FIXES -->
-  <section class="slide">
-    <span class="tag">Bước ngoặt kỹ thuật: Baseline → Pilot</span>
-    <h2>Phát hiện &amp; xử lý triệt để 2 lỗi gốc ở Baseline (<code>BUG-05</code> &amp; <code>BUG-06</code>)</h2>
+  <!-- SLIDE 2: THE REAL ANNOTATOR STRUGGLES -->
+  <section class="slide" data-title="4 Trăn trở lớn nhất của người gán nhãn 3D">
+    <div class="slide-head">
+      <span class="eyebrow red">1 · Trăn Trở Thực Tế Của Người Gán Nhãn 3D &amp; Người Đào Tạo</span>
+      <h2>Điều gì thực sự làm người làm gán nhãn 3D tốn thời gian và dễ bỏ cuộc?</h2>
+      <p class="lead">Trong thực tế triển khai, khó khăn lớn nhất không nằm ở thiếu công cụ vẽ — mà ở 4 nỗi trăn trở lặp đi lặp lại mỗi ngày:</p>
+    </div>
+
     <div class="grid2">
-      <div class="img-box">
-        <img src="../qa/t11_baseline/BUG_track_id_mat_scene02_f20_cuboid_shape.jpg" alt="Baseline BUG-05" />
-        <div class="img-cap"><span class="badge-fail">Baseline (T11) — BUG-05</span> Đặt <code>track_id</code> trong <code>group</code> → CVAT bỏ qua, 100% box biến thành <code>CUBOID SHAPE</code> (<strong>0 track</strong>)</div>
+      <div class="quote-card">
+        <span class="quote-who">Trăn trở #1 · Người gán nhãn 3D</span>
+        <div class="quote-title">"Mây điểm LiDAR chỉ là những đốm chấm rời rạc — đâu là đầu xe, đâu là đuôi xe, chấm nhỏ kia là người đi bộ hay cột đèn?"</div>
+        <p class="small muted">CVAT gốc chỉ đặt ảnh camera cạnh bên như ảnh tĩnh, <strong>không chiếu được hộp 3D lên ảnh 2D</strong>. Người vẽ rất dễ xoay ngược đầu xe 180°, đặt hộp bay khỏi mặt đường hoặc bỏ sót người đi bộ sát vỉa hè.</p>
       </div>
-      <div class="img-box">
-        <img src="../qa/t11_baseline/FIX_track_id_attr_scene02_98_tracks.jpg" alt="Pilot FIX BUG-05" />
-        <div class="img-cap"><span class="badge-pass">Pilot (T14/T18) — ĐÃ FIX</span> Chuyển sang <code>attributes.track_id</code> + <code>keyframe=true</code> → CVAT dựng đủ <strong>98 CUBOID TRACK</strong></div>
+
+      <div class="quote-card orange">
+        <span class="quote-who">Trăn trở #2 · Người mới vào nghề</span>
+        <div class="quote-title">"Mở không gian 3D lên quá rối — đọc hướng dẫn dài nhưng vào làm vẫn quên phím, lỡ xóa hộp khi xe khuất là hỏng sạch Track!"</div>
+        <p class="small muted">Gán nhãn 3D phải phối hợp 4 khung nhìn và giữ liên tục danh tính vật thể qua nhiều frame. Chỉ cần xóa hộp thay vì ẩn khi xe tạm khuất là làm gãy toàn bộ chuỗi theo dõi phía sau.</p>
       </div>
-    </div>
-    <div class="card" style="font-size:15px;">
-      <strong><code>BUG-06</code> (Sai số điểm <code>2.59%</code> → <code>0.00%</code>):</strong> Bản Baseline chỉ xuất <code>[0, 0, yaw]</code> bỏ mất góc nghiêng <code>pitch/roll</code> (tới 5.8°). Ở <code>T13</code>, TV3 giải tích chính xác quy ước Euler <code>R = Rx(rx)·Ry(ry)·Rz(rz)</code> của CVAT (sai số toán học <code>&lt; 5e-14</code>), kéo sai số điểm LiDAR từ <span class="red">2.59% (FAIL)</span> xuống <span class="green">0.00% JSON / 0.51% sau CVAT (PASS)</span>.
+
+      <div class="quote-card blue">
+        <span class="quote-who">Trăn trở #3 · Vòng lặp học tập bị đứt</span>
+        <div class="quote-title">"Vẽ xong cả trăm hộp nộp lên nhưng không biết mình sai ở đâu — nghe nhận xét chung chung thì biết sửa từ frame nào?"</div>
+        <p class="small muted">Chờ người kiểm duyệt chấm tay vừa lâu vừa mang tính cảm tính; chỉ nhận 1 điểm tổng khiến người gán nhãn cứ lặp lại mãi cùng một lỗi góc xoay hay kích thước.</p>
+      </div>
+
+      <div class="quote-card">
+        <span class="quote-who">Trăn trở #4 · Giảng viên &amp; Quản lý QA</span>
+        <div class="quote-title">"Chuẩn bị dữ liệu 3D sạch rất dễ sai &amp; lộ đáp án; đến lúc chấm cả lớp thì không thể rà hết bài vẽ đối phó hay chép file của nhau!"</div>
+        <p class="small muted">Dữ liệu xe tự hành thô lệch chuẩn CVAT, dễ mất tracking và sai góc nghiêng mặt đường; giao và thu bài thủ công cho 30–50 người khiến người dạy kiệt sức trước khi kịp hướng dẫn chuyên môn.</p>
+      </div>
     </div>
   </section>
 
-  <!-- SLIDE 5: KPI TABLE -->
-  <section class="slide">
-    <span class="tag">Đo lường định lượng (Checkpoint GĐ2 → GĐ3)</span>
-    <h2>Bảng so sánh KPI: Baseline (<code>T11</code>) → Pilot (<code>T18</code> / <code>T19</code>)</h2>
+  <!-- SLIDE 3: HOW M43 SERVES THE ENTIRE HUMAN JOURNEY -->
+  <section class="slide" data-title="Hành trình giải quyết trọn vẹn 4 trăn trở">
+    <div class="slide-head">
+      <span class="eyebrow">2 · M43 Phục Vụ Trọn Vòng Đời Người Học &amp; Người Dạy</span>
+      <h2>Biến quy trình rời rạc, dễ nản thành vòng lặp tiến bộ rõ rệt từng bước</h2>
+    </div>
+
+    <div class="diagram-wrap">
+      <svg viewBox="0 0 1100 220" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#14b8a6"/>
+          </marker>
+          <marker id="ahO" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#fb923c"/>
+          </marker>
+        </defs>
+
+        <rect x="14" y="24" width="236" height="140" rx="14" fill="#162238" stroke="#14b8a6" stroke-width="1.8"/>
+        <text x="30" y="50" fill="#14b8a6" font-size="13" font-weight="800">CHẶNG 1 · CHUẨN BỊ ĐỀ SẠCH</text>
+        <text x="30" y="74" fill="#f1f5f9" font-size="12.5" font-weight="700">Hết nỗi lo sai dữ liệu &amp; lộ đề</text>
+        <text x="30" y="96" fill="#94a3b8" font-size="11.5">• Tự động chuẩn hóa từ nuScenes</text>
+        <text x="30" y="114" fill="#94a3b8" font-size="11.5">• Đủ góc nghiêng mặt đường &amp; track</text>
+        <text x="30" y="132" fill="#94a3b8" font-size="11.5">• Tách cứng gói Học viên (0 đáp án)</text>
+        <text x="30" y="150" fill="#34d399" font-size="11.5">→ Sẵn sàng giao lớp an toàn</text>
+
+        <rect x="292" y="24" width="236" height="140" rx="14" fill="#162238" stroke="#38bdf8" stroke-width="1.8"/>
+        <text x="308" y="50" fill="#38bdf8" font-size="13" font-weight="800">CHẶNG 2 · LÀM QUEN &amp; VẼ 3D</text>
+        <text x="308" y="74" fill="#f1f5f9" font-size="12.5" font-weight="700">Hết nỗi sợ CVAT &amp; mù điểm</text>
+        <text x="308" y="96" fill="#94a3b8" font-size="11.5">• Tập trực tiếp qua Game Tour 7 bước</text>
+        <text x="308" y="114" fill="#94a3b8" font-size="11.5">• Chiếu hộp 3D lên ảnh camera 2D</text>
+        <text x="308" y="132" fill="#94a3b8" font-size="11.5">• Học cách giữ Track khi xe bị khuất</text>
+        <text x="308" y="150" fill="#34d399" font-size="11.5">→ Người mới tự vẽ chuẩn nhanh</text>
+
+        <rect x="570" y="24" width="236" height="140" rx="14" fill="#162238" stroke="#fb923c" stroke-width="1.8"/>
+        <text x="586" y="50" fill="#fb923c" font-size="13" font-weight="800">CHẶNG 3 · PHẢN HỒI &amp; SOI LỖI</text>
+        <text x="586" y="74" fill="#f1f5f9" font-size="12.5" font-weight="700">Biết chính xác mình sai ở đâu</text>
+        <text x="586" y="96" fill="#94a3b8" font-size="11.5">• Phân tích ngay điểm yếu từng tiêu chí</text>
+        <text x="586" y="114" fill="#94a3b8" font-size="11.5">• Chồng đáp án trên đủ 6 camera</text>
+        <text x="586" y="132" fill="#94a3b8" font-size="11.5">• Chỉ rõ hộp ngược đầu &amp; hộp bỏ SÓT</text>
+        <text x="586" y="150" fill="#34d399" font-size="11.5">→ Sửa trúng lỗi, lên tay rõ rệt</text>
+
+        <rect x="848" y="24" width="238" height="140" rx="14" fill="#162238" stroke="#34d399" stroke-width="1.8"/>
+        <text x="864" y="50" fill="#34d399" font-size="13" font-weight="800">CHẶNG 4 · QUẢN LÝ CÔNG BẰNG</text>
+        <text x="864" y="74" fill="#f1f5f9" font-size="12.5" font-weight="700">Giảng viên nhẹ gánh, lớp minh bạch</text>
+        <text x="864" y="96" fill="#94a3b8" font-size="11.5">• Giao &amp; kéo chấm cả lớp trên Web</text>
+        <text x="864" y="114" fill="#94a3b8" font-size="11.5">• Phạt thực chất bài vẽ đối phó</text>
+        <text x="864" y="132" fill="#94a3b8" font-size="11.5">• Tự cảnh báo bài sao chép nhau</text>
+        <text x="864" y="150" fill="#34d399" font-size="11.5">→ Bảo vệ an toàn dữ liệu lớp học</text>
+
+        <line x1="250" y1="94" x2="288" y2="94" stroke="#14b8a6" stroke-width="2.4" marker-end="url(#ah)"/>
+        <line x1="528" y1="94" x2="566" y2="94" stroke="#14b8a6" stroke-width="2.4" marker-end="url(#ah)"/>
+        <line x1="806" y1="94" x2="844" y2="94" stroke="#14b8a6" stroke-width="2.4" marker-end="url(#ah)"/>
+
+        <!-- Feedback loop arrow from Stage 3 back to Stage 2 -->
+        <path d="M 688 164 L 688 196 L 410 196 L 410 168" fill="none" stroke="#fb923c" stroke-width="2.2" stroke-dasharray="6 4" marker-end="url(#ahO)"/>
+        <text x="456" y="212" fill="#fb923c" font-size="12" font-weight="700">Vòng lặp sửa lỗi trực quan: Nhìn thấy lỗi trên 6 camera → Sửa lại trên CVAT → Điểm tăng ngay</text>
+      </svg>
+    </div>
+
+    <div class="callout">
+      <strong>Triết lý thiết kế của M43:</strong> Không nhồi tính năng cho đẹp — mọi phần mềm trong hệ thống đều tồn tại để <strong>gỡ đúng một nút thắt khiến người gán nhãn 3D vẽ sai hoặc người dạy quá tải</strong>.
+    </div>
+  </section>
+
+  <!-- SLIDE 4: NUSCENES EXTRACTION & STUDENT/TEACHER SPLITTING PIPELINE -->
+  <section class="slide" data-title="Chu trình trích xuất & chia đề từ nuScenes">
+    <div class="slide-head">
+      <span class="eyebrow">3 · Nền Tảng Cốt Lõi — Chu Trình Trích Xuất &amp; Chia Đề Từ <code>nuScenes-mini</code></span>
+      <h2>Kho đề lấy từ đâu và tách thành gói Học viên / Đáp án như thế nào để không sai, không lộ?</h2>
+      <p class="lead">Từ <strong>10 cảnh giao thông thật</strong> trong <code>nuScenes v1.0-mini</code> (ngày, đêm, mưa, giao lộ đông), M43 chạy quy trình 4 bước khép kín để lọc sạch dữ liệu học, chuẩn hóa hệ tọa độ và <strong>tách cứng 2 nhánh gói riêng biệt</strong>:</p>
+    </div>
+
+    <div class="diagram-wrap">
+      <svg viewBox="0 0 1100 248" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#14b8a6"/>
+          </marker>
+          <marker id="apB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+          </marker>
+          <marker id="apG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+          </marker>
+        </defs>
+
+        <!-- Step 1: Source -->
+        <rect x="10" y="34" width="205" height="176" rx="13" fill="#162238" stroke="#fb923c" stroke-width="1.8"/>
+        <text x="24" y="58" fill="#fb923c" font-size="12.5" font-weight="800">① NGUỒN DỮ LIỆU GỐC</text>
+        <text x="24" y="80" fill="#f1f5f9" font-size="13" font-weight="700">nuScenes v1.0-mini</text>
+        <text x="24" y="102" fill="#94a3b8" font-size="11.5">• 10 cảnh thật (ngày/đêm)</text>
+        <text x="24" y="120" fill="#94a3b8" font-size="11.5">• LiDAR .pcd.bin (5 kênh)</text>
+        <text x="24" y="138" fill="#94a3b8" font-size="11.5">• 6 Camera + Nhãn 3D</text>
+        <text x="24" y="164" fill="#fb923c" font-size="11" font-weight="700">Bộ chính: Easy + Hard</text>
+        <text x="24" y="182" fill="#38bdf8" font-size="11">Web chọn thêm từ 10 cảnh</text>
+
+        <!-- Step 2: Normalize & Filter -->
+        <rect x="248" y="20" width="286" height="206" rx="13" fill="#162238" stroke="#14b8a6" stroke-width="1.8"/>
+        <text x="264" y="45" fill="#14b8a6" font-size="12.5" font-weight="800">② CHUẨN HÓA &amp; LỌC CHO NGƯỜI HỌC</text>
+        <text x="264" y="69" fill="#f1f5f9" font-size="12" font-weight="700">• Cảm biến (lidar_media.py):</text>
+        <text x="274" y="87" fill="#94a3b8" font-size="11.5">Cắt kênh ring → .pcd 4 kênh chuẩn CVAT</text>
+        <text x="274" y="104" fill="#94a3b8" font-size="11.5">Ghép ảnh 1-cam / 6-cam sát thời điểm nhất</text>
+        <text x="264" y="128" fill="#f1f5f9" font-size="12" font-weight="700">• Lọc &amp; Chuyển tọa độ (convert_annotations):</text>
+        <text x="274" y="146" fill="#94a3b8" font-size="11.5">Gom 23 → 6 nhãn chuẩn giảng dạy</text>
+        <text x="274" y="163" fill="#94a3b8" font-size="11.5">Bỏ hộp &lt;5 điểm hoặc &gt;60m (tránh đoán mò)</text>
+        <text x="274" y="180" fill="#94a3b8" font-size="11.5">Global → Ego → LiDAR, đủ 3 góc [rx, ry, rz]</text>
+        <text x="274" y="197" fill="#34d399" font-size="11.5">Gắn cố định attributes.track_id (giữ Track)</text>
+
+        <!-- Step 3A: Student Split -->
+        <rect x="578" y="14" width="268" height="98" rx="12" fill="rgba(56,189,248,0.10)" stroke="#38bdf8" stroke-width="1.8"/>
+        <text x="594" y="38" fill="#38bdf8" font-size="12.5" font-weight="800">③A · GÓI HỌC VIÊN (*_student.zip)</text>
+        <text x="594" y="60" fill="#f1f5f9" font-size="11.5">• Chỉ gồm .pcd + ảnh related_images/</text>
+        <text x="594" y="78" fill="#34d399" font-size="11.5" font-weight="700">• Tuyệt đối 0 file JSON / 0 đáp án</text>
+        <text x="594" y="96" fill="#94a3b8" font-size="11">→ Giao lên CVAT cho học viên thực hành</text>
+
+        <!-- Step 3B: Teacher Split -->
+        <rect x="578" y="132" width="268" height="102" rx="12" fill="rgba(52,211,153,0.10)" stroke="#34d399" stroke-width="1.8"/>
+        <text x="594" y="156" fill="#34d399" font-size="12.5" font-weight="800">③B · GÓI ĐÁP ÁN (*_teacher.zip)</text>
+        <text x="594" y="178" fill="#f1f5f9" font-size="11.5">• Đủ .pcd + ảnh + annotations/default.json</text>
+        <text x="594" y="196" fill="#f1f5f9" font-size="11.5">• Chuẩn Datumaro 3D 1.0 (đủ track &amp; 3 góc)</text>
+        <text x="594" y="216" fill="#fb923c" font-size="11" font-weight="700">→ Giữ kín máy Giảng viên để chấm &amp; soi Diff</text>
+
+        <!-- Step 4: Verify & Store -->
+        <rect x="880" y="34" width="210" height="176" rx="13" fill="#162238" stroke="#14b8a6" stroke-width="1.8"/>
+        <text x="894" y="58" fill="#14b8a6" font-size="12.5" font-weight="800">④ KIỂM ĐỊNH &amp; LƯU KHO</text>
+        <text x="894" y="82" fill="#f1f5f9" font-size="11.5">• Tự chạy verify_gt.py</text>
+        <text x="902" y="99" fill="#94a3b8" font-size="11">Đếm điểm LiDAR đối chiếu gốc</text>
+        <text x="902" y="115" fill="#f87171" font-size="11">Lệch ngưỡng → tự chặn xuất</text>
+        <text x="894" y="140" fill="#f1f5f9" font-size="11.5">• Đóng dấu SHA-256</text>
+        <text x="902" y="157" fill="#94a3b8" font-size="11">Xuất MANIFEST.json toàn vẹn</text>
+        <text x="894" y="182" fill="#34d399" font-size="11.5" font-weight="700">• Lưu tách data_pack/packs/</text>
+        <text x="902" y="198" fill="#94a3b8" font-size="11">Không bao giờ ghi đè bộ cũ</text>
+
+        <!-- Arrows -->
+        <line x1="215" y1="122" x2="244" y2="122" stroke="#14b8a6" stroke-width="2.4" marker-end="url(#ap)"/>
+        <path d="M 534 100 L 556 100 L 556 64 L 574 64" fill="none" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#apB)"/>
+        <path d="M 534 146 L 556 146 L 556 184 L 574 184" fill="none" stroke="#34d399" stroke-width="2.2" marker-end="url(#apG)"/>
+        <path d="M 846 64 L 863 64 L 863 102 L 876 102" fill="none" stroke="#38bdf8" stroke-width="2" marker-end="url(#ap)"/>
+        <path d="M 846 184 L 863 184 L 863 142 L 876 142" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#ap)"/>
+      </svg>
+    </div>
+
+    <div class="grid2">
+      <div class="card small"><strong>Vì sao lọc vật thể <code>&lt;5 điểm</code> &amp; <code>&gt;60m</code>?</strong> Ở cự ly xa, LiDAR chỉ bắn trúng 1–2 điểm nhiễu — lọc bỏ giúp đề bài sát thực tế, người gán nhãn không bị bắt đoán mò vô lý (giảng viên vẫn chỉnh được ngưỡng trên Web khi cần).</div>
+      <div class="card small"><strong>Vì sao chia tách 2 nhánh cứng &amp; lưu riêng từng bộ?</strong> Đảm bảo gói đưa lên CVAT cho học viên tuyệt đối không lộ đáp án; giảng viên tự tạo thêm nhiều mã đề ngày/đêm mà bộ chính thức <code>T19</code> luôn còn nguyên vẹn.</div>
+    </div>
+  </section>
+
+  <!-- SLIDE 5: REAL BUGS SOLVED WHEN CONVERTING FROM NUSCENES TO CVAT -->
+  <section class="slide" data-title="Các lỗi thực tế đã khắc phục từ nuScenes sang CVAT">
+    <div class="slide-head">
+      <span class="eyebrow red">4 · Kinh Nghiệm Kỹ Thuật Thực Chiến — Các Lỗi Gốc Đã Phát Hiện &amp; Khắc Phục</span>
+      <h2>Những lỗi "khó nhằn" khi chuyển từ <code>nuScenes</code> sang CVAT &amp; cách nhóm xử lý triệt để</h2>
+      <p class="lead">Chuyển dữ liệu 3D giữa 2 hệ thống không chỉ là đổi đuôi file — trong quá trình QA thực tế trên CVAT <code>2.81.0</code>, nhóm đã phát hiện và sửa tận gốc 5 lỗi hệ thống quan trọng:</p>
+    </div>
+
     <table>
       <thead>
-        <tr><th>Chỉ số KPI</th><th>Mục tiêu Pilot</th><th>Baseline (T11)</th><th>Pilot Chính thức (T18 / T19)</th><th>Kết quả</th></tr>
+        <tr>
+          <th style="width:17%;">Lỗi gặp phải</th>
+          <th style="width:27%;">Hiện tượng thực tế khi test</th>
+          <th style="width:34%;">Nguyên nhân gốc &amp; Cách nhóm xử lý</th>
+          <th style="width:22%;">Kết quả sau khi sửa</th>
+        </tr>
       </thead>
       <tbody>
         <tr>
-          <td><strong>Import <code>student/</code></strong></td>
-          <td>100% frame + ảnh, 0 lộ GT</td>
-          <td>100% (79 frame)</td>
-          <td><strong>100%</strong> — 79/79 frame + 79 ảnh <code>CAM_FRONT</code>, <strong>0 lộ GT</strong></td>
-          <td><span class="badge-pass">ĐẠT</span></td>
+          <td><span class="pill red">BUG-05</span><br><strong>Mất sạch Tracking</strong></td>
+          <td>Đưa lên CVAT bị rời rạc từng frame, không giữ được mã xe di chuyển (<code>0</code> track).</td>
+          <td>CVAT bỏ qua <code>track_id</code> ở cấp gốc JSON → đổi sang gắn cố định <code>instance_token</code> vào đúng trường <code>attributes.track_id</code>.</td>
+          <td>Khôi phục <span class="ok">100% track</span> (<code>170</code> ở T19 &amp; <code>129</code> ở 4 scene mới).</td>
         </tr>
         <tr>
-          <td><strong>Import <code>teacher/</code></strong></td>
-          <td>100%, 0 lỗi schema</td>
-          <td>100%, 0 track</td>
-          <td><strong>100%</strong> — import nguyên ZIP Datumaro 3D 1.0, <strong>1.643/1.643 box</strong></td>
-          <td><span class="badge-pass">ĐẠT</span></td>
+          <td><span class="pill red">BUG-06</span><br><strong>Lệch hộp đường dốc</strong></td>
+          <td>Hộp 3D bị lệch khỏi cụm điểm LiDAR trên mặt đường nghiêng, sai số <code>2.59%</code> (FAIL KPI).</td>
+          <td>Bản đầu chỉ tính góc xoay ngang <code>yaw</code>, bỏ qua độ nghiêng → tính đủ chuỗi <code>Global → Ego → LiDAR</code> với cả <strong>3 góc Euler <code>[rx, ry, rz]</code></strong>.</td>
+          <td>Sai số giảm từ <span class="bad">2.59%</span> xuống <span class="ok">0.00%</span> trước CVAT.</td>
         </tr>
         <tr>
-          <td><strong>GT Fidelity (định lượng)</strong></td>
-          <td>Sai số số điểm <code>&lt; 1%</code></td>
-          <td><span class="red">2.59% (Chưa đạt)</span></td>
-          <td><span class="green">0.00%</span> (JSON) / <span class="green">0.51%</span> (sau CVAT); tâm ≤ 0.83 cm, góc ≤ 0.48°</td>
-          <td><span class="badge-pass">ĐẠT</span></td>
+          <td><span class="pill orange">BUG-07</span><br><strong>CVAT tự làm tròn</strong></td>
+          <td>Xuất ngược từ CVAT ra thấy hộp nhỏ (&lt;20 điểm, như người đi bộ xa) bị lệch % điểm.</td>
+          <td>Phát hiện CVAT <code>2.81</code> tự làm tròn tọa độ về <code>0.01</code> ngay khi import → đo định lượng chính xác &amp; bổ sung dung sai <code>±2 điểm</code> + ngưỡng IoU vào chuẩn chấm.</td>
+          <td>Độ lệch sau CVAT ổn định chỉ <span class="ok">0.497%</span> (tâm <code>≤0.85 cm</code>).</td>
         </tr>
         <tr>
-          <td><strong>Duy trì <code>track_id</code></strong></td>
-          <td>100% giữ ID xuyên frame</td>
-          <td><span class="red">0 track (Chưa đạt)</span></td>
-          <td><span class="green">72 + 98 tracks</span> (0 gộp/tách instance), đủ 3 góc <code>rx/ry/rz</code></td>
-          <td><span class="badge-pass">ĐẠT</span></td>
+          <td><span class="pill blue">BUG-15</span><br><strong>Chiếu 3D→2D văng xa</strong></td>
+          <td>Chiếu khung 3D lên ảnh camera 2D ban đầu bị bay lệch khỏi xe tới <code>114 m</code>.</td>
+          <td>Sửa đúng chiều ma trận ngoại tham <code>LiDAR → Ego(t_L) → Global → Ego(t_C) → Camera → K</code>, đối chiếu từng hộp với <code>nuscenes-devkit</code>.</td>
+          <td>Độ lệch giảm từ <span class="bad">114 m</span> xuống còn <span class="ok">0.033 px</span>.</td>
         </tr>
         <tr>
-          <td><strong>Đồng bộ &amp; Tái lập</strong></td>
-          <td>1 lệnh chạy sạch, 0 orphan</td>
-          <td>Chưa tối ưu</td>
-          <td><code>max_ts_delta ≤ 40.14 ms</code>, 4 ZIP ~20 MB, build sạch <strong>12.7s</strong></td>
-          <td><span class="badge-pass">ĐẠT</span></td>
+          <td><span class="pill red">HTTP 410 &amp; BUG-18</span><br><strong>Tích hợp &amp; Chấm bài</strong></td>
+          <td>CVAT <code>2.81</code> báo <code>410</code> khi tải bài cũ; bài vẽ đối phó 10% box vẫn đạt ~95đ ảo.</td>
+          <td>Chuyển sang luồng <strong>Async Export 3 bước</strong> trong <code>cvat_client.py</code>; thêm <strong>hệ số phủ</strong> <code>ghép/(ghép+sót+thừa)</code> phạt nặng bài vẽ thiếu/thừa.</td>
+          <td>Kéo bài CVAT mượt <span class="ok">100%</span>; vẽ 10% tụt về <span class="ok">~10đ</span>.</td>
         </tr>
       </tbody>
     </table>
-    <p class="muted" style="font-size:14px;">* Lưu ý kỹ thuật phát hiện tại T18: CVAT 2.81.0 làm tròn tọa độ/góc 2 chữ số thập phân khi import (<code>BUG-07</code>), nên box người đi bộ ít điểm (<code>&lt; 20</code> điểm) cần chấm bằng dung sai tuyệt đối <code>±2</code> điểm hoặc dùng 3D/BEV IoU.</p>
+
+    <div class="callout">
+      <strong>Giá trị kiểm chứng:</strong> Mọi lỗi sau khi sửa đều được khóa bằng kiểm thử tự động (<code>verify_gt.py</code>, <code>qa_bug15_projection.py</code>, <code>27/27</code> test chấm bài) để đảm bảo không bao giờ tái phát khi thêm scene mới.
+    </div>
   </section>
 
-  <!-- SLIDE 6: VISUAL QC PILOT -->
-  <section class="slide">
-    <span class="tag">Bằng chứng Visual QC trên CVAT 2.81.0 (T18)</span>
-    <h2>Box 3D ôm khít Point Cloud, khớp ảnh 2D &amp; giữ Track xuyên suốt</h2>
+  <!-- SLIDE 6: SOLVING PAIN #1 & #2 (ANNOTATOR CLARITY & ONBOARDING) -->
+  <section class="slide" data-title="Gỡ trăn trở #1 & #2: Hết mù điểm & hết sợ CVAT">
+    <div class="slide-head">
+      <span class="eyebrow orange">5 · Giải Quyết Trăn Trở #1 &amp; #2 Của Người Gán Nhãn</span>
+      <h2>Giúp người mới "nhìn thấu" mây điểm 3D và làm chủ CVAT ngay trong lúc vẽ</h2>
+    </div>
+
+    <div class="vs-box">
+      <div class="vs-col before">
+        <span class="pill red">Cách làm cũ khiến người gán nhãn khổ sở</span>
+        <h3 style="color:var(--red); margin-top:10px;">Mò mẫm giữa mây điểm &amp; tài liệu chữ dài</h3>
+        <ul>
+          <li>Mây điểm ở xa rất thưa; không chiếu được hộp 3D lên ảnh camera nên người vẽ chỉ đoán mò hướng đầu xe → <strong>rất hay xoay ngược 180°</strong>.</li>
+          <li>Lần đầu mở CVAT 3D không biết căn 3 góc nhìn Top/Side/Front nên hộp hay <strong>lơ lửng khỏi mặt đường</strong>.</li>
+          <li>Gặp xe tạm bị khuất, người mới theo thói quen bấm <strong>Delete</strong> xóa hộp → làm đứt <code>track_id</code>, đến lúc xe đi ra lại tạo mã mới gây hỏng cả chuỗi dữ liệu.</li>
+        </ul>
+      </div>
+
+      <div class="vs-col after">
+        <span class="pill">M43 gỡ tận gốc ngay tại chỗ làm việc</span>
+        <h3 style="margin-top:10px;">Cầm tay chỉ việc + Đối chiếu 3D–2D trực quan</h3>
+        <ul>
+          <li><strong>Học theo lộ trình dễ → khó:</strong> Cảnh 1 tập căn hộp &amp; phân loại 6 nhóm vật thể chuẩn; Cảnh 2 mới tập giữ Track trong giao lộ đông.</li>
+          <li><strong>Hướng dẫn tương tác ngay trong CVAT:</strong> Không bắt đọc thuộc lòng — Extension khoanh sáng từng vùng làm việc và cho người học <strong>bấm thử đúng phím thật</strong> (tạo hộp, chuyển frame, bật <code>Outside</code> khi xe khuất thay vì xóa).</li>
+          <li><strong>Chiếu hộp 3D lên ảnh camera 2D:</strong> Nhìn ảnh thật xác nhận tức thì mũi xe quay hướng nào, bánh xe có chạm đất không và vật thể xa là xe gì.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="callout orange">
+      <strong>Kết quả với người gán nhãn:</strong> Người chưa từng đụng CVAT 3D không còn "bơi" giữa tài liệu lý thuyết — họ nắm được quy tắc cốt lõi chỉ sau vài phút và tránh ngay những lỗi đắt giá nhất ngay từ những frame đầu tiên.
+    </div>
+  </section>
+
+  <!-- SLIDE 5: SOLVING PAIN #3 (INSTANT VISUAL FEEDBACK ON WEB) -->
+  <section class="slide" data-title="Gỡ trăn trở #3: Nhìn tận mắt lỗi sai để tự sửa">
+    <div class="slide-head">
+      <span class="eyebrow blue">6 · Giải Quyết Trăn Trở #3 — Biến Chấm Bài Thành Công Cụ Học Tức Thì</span>
+      <h2>Xóa cảnh "nộp bài xong chỉ nhận 1 con số mà không biết sửa chỗ nào"</h2>
+    </div>
+
+    <div class="vs-box">
+      <div class="vs-col before">
+        <span class="pill red">Trải nghiệm phản hồi cũ bị đứt gãy</span>
+        <h3 style="color:var(--red); margin-top:10px;">Chờ lâu, góp ý chung chung, khó tự sửa</h3>
+        <ul>
+          <li>Giảng viên mở từng bài, kéo từng frame so mắt với đáp án → 1 lớp 30 người mất cả ngày, đến lúc nhận góp ý thì học viên đã quên mình vẽ gì.</li>
+          <li>Lời phê kiểu <em>"cần căn sát hơn, còn sót người đi bộ"</em> quá mơ hồ — học viên mở lại 40 frame vẫn không tìm ra chính xác hộp nào bị lỗi.</li>
+          <li>Đặc biệt khó phát hiện <strong>vật thể bị bỏ sót (FN)</strong> lẫn trong đám mây điểm dày ở giao lộ.</li>
+        </ul>
+      </div>
+
+      <div class="vs-col after">
+        <span class="pill">Phản hồi trực quan ngay trên Web M43</span>
+        <h3 style="margin-top:10px;">Chỉ đích danh lỗi &amp; Phóng to đúng hộp trên 6 Camera</h3>
+        <ul>
+          <li><strong>Đọc vị đúng điểm yếu ngay lập tức:</strong> Tách bạch rõ sai ở đâu (lệch vị trí, xoay ngược đầu 180°, hộp bay khỏi mặt đường, nhầm loại xe hay nhảy ID tracking).</li>
+          <li><strong>Soi chồng đáp án trên đủ 6 góc camera (Visual Diff):</strong> Đặt khung người vẽ (màu đỏ) ngay cạnh đáp án chuẩn (nét đứt xanh) và <strong>đánh dấu nổi bật từng hộp bị bỏ SÓT</strong>.</li>
+          <li><strong>1 cú click bay thẳng vào điểm sai:</strong> Bấm vào lỗi trong danh sách → Web tự nhảy tới đúng frame và <strong>phóng to tới x12</strong> đúng chiếc xe đó trên cả bản đồ BEV lẫn 6 góc ảnh.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="callout">
+      <strong>Giá trị cốt lõi cho người học:</strong> Thay vì nghe giải thích dài dòng, người gán nhãn <strong>nhìn bằng mắt thường trên 6 góc ảnh</strong> thấy ngay mình đã quay ngược đầu xe tải hay bỏ sót người đi bộ góc trái → quay lại sửa bài dứt điểm và tiến bộ thấy rõ ngay lần nộp sau.
+    </div>
+  </section>
+
+  <!-- SLIDE 6: SOLVING PAIN #4 (FAIRNESS, ANTI-LEAK & ZERO MANUAL OVERLOAD) -->
+  <section class="slide" data-title="Gỡ trăn trở #4: Dữ liệu sạch, chấm công bằng, chống gian lận">
+    <div class="slide-head">
+      <span class="eyebrow">7 · Giải Quyết Trăn Trở #4 — Minh Bạch, Công Bằng &amp; An Toàn Cho Người Dạy</span>
+      <h2>Loại bỏ rủi ro lộ đề, bài vẽ đối phó và gánh nặng chấm tay cả lớp</h2>
+    </div>
+
     <div class="grid3">
-      <div class="img-box">
-        <img src="../qa/t18_pilot/QC_scene01_f00_truck_track4_om_khit.jpg" alt="Scene 1 frame 0" />
-        <div class="img-cap"><strong>Scene 1 — Frame 0:</strong> Xe tải <code>truck#4</code> ôm khít 3 góc nhìn Top/Side/Front &amp; khớp <code>CAM_FRONT</code></div>
+      <div class="card tint-teal">
+        <h3>1. Dữ liệu chuẩn xác, không lộ đáp án</h3>
+        <p class="small">Giải quyết lỗi lệch góc nghiêng mặt đường và đứt Tracking khi chuyển từ dữ liệu xe tự hành sang CVAT. Đề giao học viên bị <strong>tách cứng không chứa file đáp án</strong>; mỗi lần tạo mã đề mới lưu riêng biệt, tuyệt đối không ghi đè đề cũ.</p>
       </div>
-      <div class="img-box">
-        <img src="../qa/t18_pilot/QC_scene01_f15_truck_track4_giu_track.jpg" alt="Scene 1 frame 15" />
-        <div class="img-cap"><strong>Scene 1 — Frame 15:</strong> Sau 15 frame di chuyển, xe tải vẫn giữ nguyên <strong><code>track 4</code></strong></div>
+      <div class="card tint-orange">
+        <h3>2. Chặn triệt để chiêu "vẽ đối phó"</h3>
+        <p class="small">Phát hiện và sửa một lỗ hổng thực tế rất hay gặp ở hệ thống chấm tự động: nếu học viên chỉ vẽ <strong>10% số xe</strong> thật đẹp (hoặc vẽ bừa thêm nhiều hộp rác), điểm cũ vẫn có thể rất cao. M43 nhân thêm <strong>hệ số phủ</strong> để vẽ thiếu hay vẽ thừa đều bị trừ điểm thực chất.</p>
       </div>
-      <div class="img-box">
-        <img src="../qa/t18_pilot/QC_scene02_f20_98_cuboid_track_cam_front.jpg" alt="Scene 2 frame 20" />
-        <div class="img-cap"><strong>Scene 2 — Frame 20:</strong> Giao lộ đông đúc hiển thị đủ <strong>98 CUBOID TRACK</strong> + ảnh liên kết</div>
+      <div class="card tint-red">
+        <h3>3. Phát hiện sao chép &amp; chữa bài cả lớp</h3>
+        <p class="small">Khi chấm cả lớp cùng lúc, hệ thống tự đối chiếu hình học 3D giữa mọi cặp bài nộp: phát hiện hai bài trùng khớp tọa độ bất thường sẽ <strong>bật cảnh báo đỏ ngay lập tức</strong>, đồng thời thống kê lỗi cả lớp hay mắc nhất để giảng viên chữa chung.</p>
       </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-bottom:8px;">So sánh công bằng thực tế khi trị lỗ hổng vẽ đối phó (<code>BUG-18</code>)</h3>
+      <table style="box-shadow:none;">
+        <thead><tr><th>Cách làm bài của học viên</th><th>Nếu chấm theo cách thông thường</th><th>Cách chấm công bằng của M43</th></tr></thead>
+        <tbody>
+          <tr><td>Chỉ chọn vài xe dễ (~10% tổng số) vẽ thật chuẩn rồi nộp</td><td class="bad">~94.8 điểm (lọt điểm cao ảo)</td><td class="ok">~10 điểm (phạt đúng mức thiếu hụt)</td></tr>
+          <tr><td>Vẽ đủ xe + cố tình vẽ thừa thêm hàng loạt hộp rác</td><td class="bad">100 điểm (không bị phạt vẽ thừa)</td><td class="ok">50 điểm (bị trừ nặng do hộp rác)</td></tr>
+          <tr><td>Làm đầy đủ, bám sát vật thể thực tế</td><td>100 điểm</td><td class="ok">100 điểm (giữ trọn công sức)</td></tr>
+        </tbody>
+      </table>
     </div>
   </section>
 
-  <!-- SLIDE 7: EXTENSIONS -->
-  <section class="slide">
-    <span class="tag">Giá trị gia tăng — 3 Tính năng Mở rộng (T29–T32)</span>
-    <h2>Từ gói dữ liệu → Hệ thống Giảng dạy, Review &amp; Chấm điểm khép kín</h2>
+  <!-- SLIDE 7: DEEP DIVE — WHY INTEGRATING EVERYTHING ON THE WEB SOLVES THE BROKEN WORKFLOW -->
+  <section class="slide" data-title="Đi sâu tích hợp trên Web: Tại sao cần M43 Studio?">
+    <div class="slide-head">
+      <span class="eyebrow blue">8 · Đi Sâu Bài Toán Tích Hợp Trên Web (<code>M43 Studio ↔ CVAT</code>)</span>
+      <h2>Tại sao phải tích hợp lên Web thay vì chạy các công cụ rời rạc?</h2>
+      <p class="lead">Nếu tách rời <em>script chuyển dữ liệu + CVAT + script chấm + ảnh xem lỗi</em>, giảng viên phải chuyển file qua lại 5–6 bước cho mỗi học viên. Tích hợp lên Web giải quyết dứt điểm <strong>4 bài toán kết nối thực tế</strong>:</p>
+    </div>
+
+    <div class="diagram-wrap">
+      <svg viewBox="0 0 1100 185" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#14b8a6"/>
+          </marker>
+          <marker id="arwB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+          </marker>
+        </defs>
+
+        <rect x="14" y="16" width="290" height="152" rx="14" fill="rgba(251,146,60,0.09)" stroke="#fb923c" stroke-width="1.7"/>
+        <text x="30" y="42" fill="#fb923c" font-size="13.5" font-weight="800">NGƯỜI GÁN NHÃN (Chỉ vào CVAT)</text>
+        <text x="30" y="66" fill="#f1f5f9" font-size="12">• Nhận đúng bài của mình (0 đáp án)</text>
+        <text x="30" y="88" fill="#f1f5f9" font-size="12">• Có Game Tour 7 bước &amp; chiếu 3D→2D</text>
+        <text x="30" y="110" fill="#f1f5f9" font-size="12">• Làm xong bấm hoàn thành trên CVAT</text>
+        <text x="30" y="138" fill="#34d399" font-size="11.5" font-weight="700">✓ Không cần cài đặt, không chạm file đáp án</text>
+
+        <rect x="374" y="16" width="352" height="152" rx="14" fill="rgba(20,184,166,0.10)" stroke="#14b8a6" stroke-width="1.8"/>
+        <text x="390" y="42" fill="#14b8a6" font-size="13.5" font-weight="800">WEB M43 STUDIO (Máy Giảng Viên :8765)</text>
+        <text x="390" y="66" fill="#f1f5f9" font-size="12">• Nối 2 chiều CVAT Org (giao → theo dõi → kéo chấm)</text>
+        <text x="390" y="88" fill="#f1f5f9" font-size="12">• Xử lý Async Export CVAT 2.81 &amp; mạng xuyên Docker</text>
+        <text x="390" y="110" fill="#f1f5f9" font-size="12">• Lưu trạng thái bền qua F5 (không cần cài DB)</text>
+        <text x="390" y="138" fill="#f87171" font-size="11.5" font-weight="700">🔒 Bảo vệ 4 lớp: Allowlist tệp · Chặn DNS Rebind · Chặn CSRF</text>
+
+        <rect x="796" y="16" width="290" height="152" rx="14" fill="rgba(56,189,248,0.09)" stroke="#38bdf8" stroke-width="1.7"/>
+        <text x="812" y="42" fill="#38bdf8" font-size="13.5" font-weight="800">LÕI DỮ LIỆU &amp; ĐÁP ÁN (Cục bộ)</text>
+        <text x="812" y="66" fill="#f1f5f9" font-size="12">• Chuẩn hóa nuScenes &amp; kiểm định GT</text>
+        <text x="812" y="88" fill="#f1f5f9" font-size="12">• Chấm tự động + quét sao chép cả lớp</text>
+        <text x="812" y="110" fill="#f1f5f9" font-size="12">• Tính phép chiếu 6 camera cho Visual Diff</text>
+        <text x="812" y="138" fill="#34d399" font-size="11.5" font-weight="700">✓ Đáp án nằm kín tại máy Giảng viên</text>
+
+        <line x1="304" y1="92" x2="370" y2="92" stroke="#14b8a6" stroke-width="2.4" marker-end="url(#arw)" marker-start="url(#arw)"/>
+        <text x="311" y="80" fill="#14b8a6" font-size="10.5" font-weight="700">CVAT API</text>
+        <line x1="726" y1="92" x2="792" y2="92" stroke="#38bdf8" stroke-width="2.4" marker-end="url(#arwB)" marker-start="url(#arwB)"/>
+        <text x="738" y="80" fill="#38bdf8" font-size="10.5" font-weight="700">Nội bộ</text>
+      </svg>
+    </div>
+
     <div class="grid2">
-      <div class="img-box">
-        <img src="../qa/t31_bug15_retest/QC_scene_01_easy_frame_000000_projection.jpg" alt="Preview QA Scene 1" />
-        <div class="img-cap"><strong><code>T31 preview_qa.py</code> (TV3):</strong> Chiếu 3D box lên <code>CAM_FRONT</code> (sai số <code>0.033 px</code>) + BEV, xuất PNG/GIF/MP4 demo</div>
-      </div>
-      <div class="img-box">
-        <img src="../qa/t31_bug15_retest/QC_scene_02_hard_frame_000023_projection.jpg" alt="Preview QA Scene 2" />
-        <div class="img-cap"><strong><code>T31</code> Scene 2 Hard:</strong> Đã qua QA độc lập đối chiếu <code>nuscenes-devkit</code> (khớp 6.789 cặp đỉnh)</div>
-      </div>
-    </div>
-    <div class="grid2">
       <div class="card">
-        <h3><code>T32 grade_student.py</code> — Chấm bài tự động (TV4)</h3>
-        <p>Đọc trực tiếp ZIP export Datumaro 3D từ CVAT, tính <strong>3D/BEV IoU</strong>, <strong>P/R/F1 theo class</strong>, sai góc Yaw (lệch 90°/ngược 180°), <strong>ID switches (CLEAR-MOT)</strong>, tự quy điểm Scene 1 về thang 100 &amp; xuất <code>grading_report.md</code>. <strong>27/27 test PASS</strong> (chỉ dùng <code>numpy</code>).</p>
+        <h3>Giải quyết đứt gãy vận hành &amp; tương thích CVAT 2.81</h3>
+        <p class="small">CVAT bản mới thay đổi cơ chế tải nhãn (báo lỗi <code>HTTP 410</code> với API cũ) và hay bị kẹt giới hạn quota nếu không dọn bài cũ. Web M43 tự xử lý xuất bất đồng bộ 3 bước, tự cập nhật ai đã làm xong, ẩn tài khoản chủ/đáp án và dọn task ngay trên 1 màn hình (kể cả trên máy tính bảng/điện thoại).</p>
       </div>
-      <div class="card">
-        <h3><code>T29–T30</code> — Multi-Camera 6 góc nhìn (TV2 + TV1)</h3>
-        <p>Hỗ trợ xuất cả <strong>6 camera nuScenes</strong> (<code>CAM_FRONT</code>, <code>FRONT_LEFT/RIGHT</code>, <code>BACK</code>, <code>BACK_LEFT/RIGHT</code>) chỉ với 1 cờ <code>--multi-cam</code>, mặc định giữ 1-cam <code>CAM_FRONT</code> (~20 MB/ZIP) để import CVAT nhanh nhất.</p>
+      <div class="card tint-red">
+        <h3>Giải quyết rủi ro bảo mật của Web chạy cục bộ</h3>
+        <p class="small">Vì chạy trên máy có chứa token CVAT và mã nguồn mà không cần đăng nhập phức tạp, lớp <code>studio_security.py</code> khóa chặt chỉ phát đúng thư mục dữ liệu &amp; ảnh hướng dẫn (chặn đọc trộm <code>.cvat_secrets.json</code>, <code>.git</code>), chặn trang web lạ gọi chéo API và khóa Docker chỉ mở nội bộ.</p>
       </div>
     </div>
   </section>
 
-  <!-- SLIDE 8: DOCS & UX -->
-  <section class="slide">
-    <span class="tag">Tài liệu giảng dạy &amp; Kiểm thử UX (GĐ4)</span>
-    <h2>Trọn bộ <code>instructions/</code> — Sẵn sàng cho học viên &amp; giảng viên</h2>
-    <div class="grid3">
-      <div class="card">
-        <h3><code>student_guide.md</code></h3>
-        <ul>
-          <li>Hướng dẫn từng bước kèm <strong>7 ảnh chụp CVAT thật</strong>.</li>
-          <li>File <code>instructions/data/label.json</code> dán vào <code>Raw</code> tạo 6 nhãn trong 5 giây.</li>
-          <li>Quy tắc vẽ cuboid, chỉnh Yaw, xử lý che khuất &amp; bật <strong>Outside (phím O)</strong> cho track ngắt.</li>
-          <li>Hướng dẫn nộp bài chuẩn <code>Datumaro 3D 1.0</code>.</li>
-        </ul>
+  <!-- SLIDE 8: QUANTITATIVE PROOF (NUMBERS COME AFTER!) -->
+  <section class="slide" data-title="Bằng chứng số liệu kiểm chứng thực tế">
+    <div class="slide-head">
+      <span class="eyebrow">9 · Bằng Chứng Định Lượng — Con Số Xác Thực Những Gì Vừa Giải Quyết</span>
+      <h2>Kiểm chứng chặt chẽ trên 6 scenes (Ngày + Đêm) &amp; 60 ca test tự động</h2>
+      <p class="lead">Để chứng minh hệ thống vận hành chuẩn xác chứ không chỉ "chạy thử trên 2 cảnh đẹp", nhóm đã kiểm tra vòng tròn thực tế qua CVAT <code>2.81.0</code> trên tổng cộng <strong>6 cảnh giao thông khác nhau</strong> (bao gồm cả 2 cảnh ban đêm):</p>
+    </div>
+
+    <div class="grid4">
+      <div class="card tint-teal">
+        <div class="small muted">Độ lệch GT sau CVAT (6 scenes)</div>
+        <div class="kpi-num ok">0.497%</div>
+        <div class="small"><code>0.00%</code> trước CVAT (mục tiêu <code>&lt;1%</code>)</div>
+      </div>
+      <div class="card tint-blue">
+        <div class="small muted">Độ chính xác chiếu 3D → 6 Cam</div>
+        <div class="kpi-num blue">0.033 px</div>
+        <div class="small">Đối chiếu khớp từng hộp với devkit</div>
+      </div>
+      <div class="card tint-orange">
+        <div class="small muted">Kiểm thử tự động hóa</div>
+        <div class="kpi-num warn">72 PASS</div>
+        <div class="small">27 chấm bài + 33 bảo mật + 12 tách lớp giảng viên</div>
       </div>
       <div class="card">
-        <h3><code>teacher_guide.md</code></h3>
-        <ul>
-          <li>Quy trình chuẩn: tạo task bằng <code>*_student.zip</code> → Upload annotations từ <code>*_teacher.zip</code>.</li>
-          <li>Bảng rubric chấm điểm 6 tiêu chí + quy đổi Scene 1 (85% → 100%).</li>
-          <li>Kết hợp đối chiếu song song CVAT &amp; chạy lệnh chấm tự động <code>grade_student.py</code>.</li>
-          <li>Ghi chú dung sai <code>±2</code> điểm cho box <code>&lt; 20</code> điểm.</li>
-        </ul>
-      </div>
-      <div class="card">
-        <h3>QA &amp; Tái lập (<code>T23</code>, <code>T25</code>)</h3>
-        <ul>
-          <li>14/14 Test Case lõi <strong>PASS (100%)</strong>.</li>
-          <li>Rà soát chéo toàn bộ tài liệu vs 4 ZIP chính thức (4/4 SHA-256 khớp).</li>
-          <li>Kiểm chứng tải lại từ Drive, giải nén &amp; check 0 GT leak thành công 100%.</li>
-        </ul>
+        <div class="small muted">Tốc độ trên CPU thuần</div>
+        <div class="kpi-num accent">12.7s / &lt;0.3s</div>
+        <div class="small">Đóng gói 1 lệnh / Chấm 1 bài · 0 lộ GT</div>
       </div>
     </div>
-  </section>
 
-  <!-- SLIDE 9: LIVE DEMO & Q&A -->
-  <section class="slide">
-    <span class="tag">Kịch bản Demo 10 phút &amp; Phân công Q&amp;A (T28)</span>
-    <h2>Lộ trình trình bày trước Hội đồng / Mentor</h2>
     <table>
-      <thead><tr><th>Thời lượng</th><th>Nội dung Demo</th><th>Phụ trách</th><th>Chủ đề Q&amp;A kỹ thuật</th></tr></thead>
+      <thead>
+        <tr>
+          <th>Giai đoạn kiểm chứng</th>
+          <th>Dữ liệu thử nghiệm</th>
+          <th>Số hộp khớp</th>
+          <th>Sai số điểm (JSON → CVAT)</th>
+          <th>Lệch tâm / góc tối đa</th>
+          <th>Tracking &amp; Chấm lại</th>
+        </tr>
+      </thead>
       <tbody>
-        <tr><td><strong>0:00 – 2:00</strong></td><td>Giới thiệu bài toán M43, kiến trúc 4 bước &amp; quy trình quản trị Git/Sheet (0 conflict)</td><td><strong>TV1</strong> (Quốc Anh)</td><td>Config, đóng gói tách Student/Teacher, chống lộ GT</td></tr>
-        <tr><td><strong>2:00 – 4:00</strong></td><td>Chạy trực tiếp 1 lệnh <code>build_pack.py</code> + demo tính năng <code>--multi-cam</code> 6 góc</td><td><strong>TV2</strong> (Duy Anh)</td><td>Convert <code>.pcd.bin → .pcd</code>, đồng bộ timestamp, nén JPEG</td></tr>
-        <tr><td><strong>4:00 – 6:00</strong></td><td>Trình chiếu GIF/MP4 <code>preview_qa.py</code> &amp; giải thích fix <code>BUG-05</code>, <code>BUG-06</code>, <code>BUG-15</code></td><td><strong>TV3</strong> (Bình Anh)</td><td>Biến đổi Global→Ego→LiDAR, Euler <code>Rx·Ry·Rz</code>, phép chiếu 3D→2D</td></tr>
-        <tr><td><strong>6:00 – 8:00</strong></td><td>Demo CVAT 2.81.0 (Student vs Teacher) &amp; chạy <code>grade_student.py</code> xuất bảng điểm</td><td><strong>TV4</strong> (Tiến Trịnh)</td><td>GT fidelity <code>&lt; 1%</code>, CVAT rounding <code>BUG-07</code>, 3D/BEV IoU &amp; MOTA</td></tr>
-        <tr><td><strong>8:00 – 10:00</strong></td><td>Trình bày trải nghiệm học viên <code>student_guide.md</code>, bảng KPI &amp; tổng kết bàn giao</td><td><strong>TV5</strong> (Hoàng Đức)</td><td>UX thực hành CVAT, quy tắc <code>Outside</code>, rubric giảng dạy</td></tr>
+        <tr>
+          <td><strong>Bản đầu (Baseline)</strong></td>
+          <td>2 scenes ngày (chưa xử lý lỗi gốc)</td>
+          <td>1.643</td>
+          <td class="bad">2.59% (Chưa đạt)</td>
+          <td>Thiếu góc nghiêng <code>rx, ry</code></td>
+          <td class="bad">0 track (Mất sạch)</td>
+        </tr>
+        <tr>
+          <td><strong>Bộ chính thức <code>T19</code></strong></td>
+          <td><code>scene-0061, 0103</code> (79 frames)</td>
+          <td><strong>1.643 / 1.643</strong></td>
+          <td class="ok">0.00% → 0.51%</td>
+          <td><code>≤0.83 cm</code> · <code>≤0.48°</code></td>
+          <td class="ok">170/170 · 100đ / 0 IDSW</td>
+        </tr>
+        <tr>
+          <td><strong>Mở rộng 4 scenes mới</strong></td>
+          <td><code>0757, 0553, 1077, 1100</code> (<strong>2 ngày + 2 đêm</strong>)</td>
+          <td><strong>1.822 / 1.822</strong></td>
+          <td class="ok">0.00% → 0.497%</td>
+          <td><code>≤0.85 cm</code> · <code>≤0.470°</code></td>
+          <td class="ok">129/129 · 100đ / 0 IDSW</td>
+        </tr>
       </tbody>
     </table>
+
+    <div class="small muted" style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+      <span><strong>Tổng đã kiểm chứng:</strong> 239 frames · 3.465 hộp 3D · 299 tracks · Tài liệu <code>TC-15 PASS</code> (0 bug mở)</span>
+      <span><strong>Độ tin cậy:</strong> Đối chiếu chấm bài độc lập bằng <code>shapely + Hungarian</code> khớp 100%; ghim thư viện build lại khớp từng byte <code>T19</code>.</span>
+    </div>
   </section>
 
-  <!-- SLIDE 10: HANDOVER -->
-  <section class="slide">
-    <span class="tag">Bàn giao chính thức · Hạn nộp 13/12/2026</span>
-    <h2>Tổng kết &amp; Liên kết Sản phẩm M43</h2>
-    <div class="grid2">
-      <div class="card">
-        <h3>Liên kết chính thức</h3>
-        <ul>
-          <li><strong>GitHub Repo:</strong> <code>github.com/QuocAnh-bit/M43-nuscenes-teaching-pack</code></li>
-          <li><strong>Drive 4 ZIP Chính thức (T19):</strong> Thư mục <code>M43-T19-Official-Teaching-Pack</code> (đủ 4 ZIP + <code>MANIFEST.json</code> SHA-256)</li>
-          <li><strong>Drive Demo 3D+BEV (T31):</strong> Thư mục <code>M43-T31-Preview-QA</code> (PNG/GIF/MP4 2 scenes)</li>
-          <li><strong>Google Sheet Quản trị:</strong> 10 tab phân công, QA bug log, test cases &amp; KPI</li>
-        </ul>
+  <!-- SLIDE 9: SOLVING PAIN #5 (COST & REAL-WORLD FEASIBILITY) -->
+  <section class="slide" data-title="Gỡ trăn trở #5: Chi phí & Triển khai thực tế">
+    <div class="slide-head">
+      <span class="eyebrow blue">10 · Giải Quyết Trăn Trở #5 — Chi Phí &amp; Khả Năng Áp Dụng Tại Trường Học / Lab</span>
+      <h2>Đào tạo bài bản cả lớp 30–50 người mà không cần GPU hay phí bản quyền đắt đỏ</h2>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Nhu cầu thực tế</th>
+          <th>Cách triển khai M43</th>
+          <th>Phần cứng yêu cầu</th>
+          <th>Chi phí / tháng</th>
+          <th>Lợi ích mang lại</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Dùng cá nhân / Bảo vệ</strong></td>
+          <td>Chạy trực tiếp trên Laptop + CVAT Local</td>
+          <td>Laptop 16 GB RAM, 0 GPU</td>
+          <td class="ok">0 đ</td>
+          <td>Chạy 100% offline, ổn định tuyệt đối</td>
+        </tr>
+        <tr>
+          <td><strong>Phòng Lab trường ĐH</strong></td>
+          <td>1 PC Lab nội bộ chạy Docker (CVAT + Studio)</td>
+          <td>8 CPU · 16–32 GB RAM · 500 GB SSD</td>
+          <td class="ok">~200k đ (điện)</td>
+          <td>SV vào qua trình duyệt, không phải tải 4 GB dữ liệu</td>
+        </tr>
+        <tr>
+          <td><strong>Lớp học online từ xa</strong></td>
+          <td>1 VPS KVM (vd Hostinger KVM 4 Singapore) + HTTPS + mật khẩu cổng Studio</td>
+          <td>4 vCPU · 16 GB RAM · 200 GB NVMe</td>
+          <td class="blue">~330k – 1.1tr đ</td>
+          <td>30–50 SV làm bài từ nhà, dữ liệu vẫn tự chủ</td>
+        </tr>
+        <tr>
+          <td><strong>Thuê nền tảng thương mại</strong></td>
+          <td>Segments.ai / Labelbox / CVAT Cloud Team (30 người)</td>
+          <td>SaaS Cloud hãng</td>
+          <td class="bad">25 – 125 triệu đ</td>
+          <td>Chi phí rất cao &amp; dữ liệu rời khỏi nội bộ</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="callout">
+      <strong>Kết luận triển khai:</strong> Tiết kiệm <strong>&gt;94% chi phí</strong> so với nền tảng thương mại, dễ dàng đưa vào môn học hoặc quy trình đào tạo nhân sự gán nhãn mới ngay tại phòng Lab.
+    </div>
+  </section>
+
+  <!-- SLIDE 10: LIVE DEMO -->
+  <section class="slide" data-title="Demo trực tiếp: Trải nghiệm giải quyết vấn đề">
+    <div class="slide-head">
+      <span class="eyebrow orange">11 · Trải Nghiệm Thực Tế Trên Web (Live Demo 6 Phút)</span>
+      <h2>Xem trực tiếp cách M43 gỡ từng nỗi đau của người gán nhãn &amp; giảng viên</h2>
+    </div>
+
+    <div class="grid3">
+      <div class="card tint-blue">
+        <span class="pill blue">Câu chuyện 1 · Người mới bắt đầu</span>
+        <h3 style="margin-top:8px;">Giao đề sạch &amp; Học ngay trong CVAT</h3>
+        <p class="small">Giảng viên giao bài không lộ đáp án từ Web → Học viên mở CVAT bật <strong>🎮 Game Tour 7 bước</strong> cầm tay chỉ việc &amp; kiểm tra chống lộ đề trực tiếp.</p>
       </div>
-      <div class="card">
-        <h3>Điểm nhấn hoàn thiện</h3>
-        <ul>
-          <li><span class="green">100% KPI Pilot đạt chuẩn</span> (Import 100%, sai số <code>0.51% &lt; 1%</code>, 170 tracks liên tục).</li>
-          <li><span class="green">1 lệnh duy nhất</span> dựng toàn bộ gói + kiểm chứng tự động trong <strong>12.7 giây</strong>.</li>
-          <li><span class="green">Khép kín dạy &amp; chấm:</span> Đủ gói Student/Teacher, tài liệu 9 ảnh thật, <code>preview_qa.py</code>, <code>grade_student.py</code> và hỗ trợ 6 góc camera.</li>
-        </ul>
+      <div class="card tint-orange">
+        <span class="pill orange">Câu chuyện 2 · Nhìn thấy lỗi để sửa</span>
+        <h3 style="margin-top:8px;">Từ 81.97đ → Soi 6 Cam → 97.28đ</h3>
+        <p class="small">Nộp bài còn lỗi → bấm thẳng vào hộp sai tự phóng to <strong>x12</strong> trên 6 camera (thấy ngay 16 xe ngược đầu &amp; hộp bị SÓT) → nộp bản đã sửa thấy điểm nhảy vọt.</p>
+      </div>
+      <div class="card tint-red">
+        <span class="pill red">Câu chuyện 3 · Giữ công bằng cả lớp</span>
+        <h3 style="margin-top:8px;">Trị vẽ đối phó &amp; Chống chép bài</h3>
+        <p class="small">Thử bài chỉ vẽ 10% bị phạt tụt còn <strong>9.51đ</strong>; chấm cùng lúc 3 bài bật ngay <strong>Cảnh báo đỏ sao chép 100%</strong> và xuất sổ điểm Excel.</p>
       </div>
     </div>
-    <p style="text-align:center; font-size:22px; font-weight:700; color:var(--accent); margin-top:8px;">
-      Cảm ơn Mentor &amp; Hội đồng đã lắng nghe — Sẵn sàng Demo &amp; Q&amp;A!
-    </p>
+
+    <div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
+      <div>
+        <div style="font-weight:700; margin-bottom:4px;">Mở thẳng sản phẩm đang chạy ngay từ Slide:</div>
+        <div class="small muted">Bộ tệp kiểm thử chuẩn: <code>M43-Test-Kit-Mentor\3_Bai_Nop_Hoc_Vien_Test\</code></div>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a class="action-btn" href="http://127.0.0.1:8765/" target="_blank">Mở M43 Studio (Core Mode) ↗</a>
+        <a class="action-btn sec" href="http://127.0.0.1:8765/?mode=full" target="_blank">Mở Full Mode (?mode=full) ↗</a>
+        <a class="action-btn sec" href="http://localhost:8080/" target="_blank">Mở CVAT Local (:8080) ↗</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 11: TEAM & HANDOVER -->
+  <section class="slide" data-title="Đóng góp 5 thành viên & Bàn giao">
+    <div class="slide-head">
+      <span class="eyebrow">12 · Phân Công 5 Thành Viên, Bàn Giao &amp; Tầm Nhìn Mở Rộng</span>
+      <h2>Đầy đủ sản phẩm, bằng chứng kiểm thử &amp; nền tảng mở rộng sẵn sàng</h2>
+    </div>
+
+    <div class="grid2-60">
+      <table>
+        <thead>
+          <tr><th>Thành viên</th><th>Vai trò</th><th>Đóng góp nổi bật</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>TV1 · Dương Quốc Anh</strong></td><td>Lead &amp; Tích hợp</td><td>Pipeline 1 lệnh, gói <code>T19</code>, kiến trúc Web <code>M43 Studio</code>, Extension Game Tour, Docker, quản lý Git (0 conflict) &amp; Demo.</td></tr>
+          <tr><td><strong>TV2 · Trương Duy Anh</strong></td><td>Dữ liệu &amp; Media</td><td>Chuyển đổi LiDAR <code>.pcd.bin→.pcd</code> (4ch), đồng bộ 1/6-cam, tối ưu JPEG &amp; kiểm chứng tái lập <code>T16, T25</code>.</td></tr>
+          <tr><td><strong>TV3 · Nguyễn Bình Anh</strong></td><td>Lõi 3D &amp; Converter</td><td>Biến đổi tọa độ 3D, sửa gốc <code>BUG-05/06</code>, module chiếu 3D+BEV <code>preview_qa.py</code> (<code>T31</code>, fix <code>BUG-15</code>).</td></tr>
+          <tr><td><strong>TV4 · Hà Tiến Trịnh</strong></td><td>QA &amp; Metrics</td><td><code>verify_gt.py</code>, chấm tự động <code>T32</code> + <code>BUG-18</code>, QA <code>T11/T18/T23</code>, round-trip 4 scene mới, PR #15–#21 (CVAT Org, Visual Diff, bảo mật).</td></tr>
+          <tr><td><strong>TV5 · Lê Hoàng Đức</strong></td><td>Tài liệu &amp; UX</td><td>Trọn bộ giáo trình <code>instructions/</code>, 9 ảnh chụp thật CVAT 2.81 &amp; kiểm thử trải nghiệm người mới học.</td></tr>
+        </tbody>
+      </table>
+
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        <div class="card tint-teal">
+          <h3>Liên kết bàn giao chính thức</h3>
+          <ul class="small">
+            <li><strong>GitHub (<code>main @ ffc3449</code>):</strong> <code>QuocAnh-bit/M43-nuscenes-teaching-pack</code></li>
+            <li><strong>Nhánh dự phòng v1:</strong> <code>backup/pre-upgrade-v1</code></li>
+            <li><strong>Drive T19 &amp; T31:</strong> 4 ZIP SHA-256 + GIF/MP4 kiểm định 3D+BEV.</li>
+            <li><strong>Bản quyền dữ liệu:</strong> <code>nuScenes CC BY-NC-SA 4.0</code>.</li>
+          </ul>
+        </div>
+        <div class="card tint-blue">
+          <h3>Tầm nhìn mở rộng (đã dựng nền trong <code>--full-mode</code>)</h3>
+          <ul class="small">
+            <li><strong>Đưa dữ liệu tự quay vào dạy &amp; làm thật:</strong> Hỗ trợ thêm nguồn <code>KITTI 3D</code> &amp; LiDAR tự thu ngoài thực tế.</li>
+            <li><strong>Sản xuất dữ liệu sạch huấn luyện AI:</strong> QA chéo 2 người vẽ độc lập tự hợp nhất thành <code>Consensus GT</code>, chỉ đẩy hộp mâu thuẫn cho chuyên gia duyệt.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
   </section>
 
 </div>
-<div class="bar">
-  <div><strong>M43</strong> — nuScenes-mini → 3D Annotation Teaching Pack</div>
-  <div class="bar-btns">
-    <button class="btn" onclick="go(-1)">← Trước</button>
-    <span id="counter" style="min-width:64px; text-align:center;">1 / 10</span>
-    <button class="btn" onclick="go(1)">Tiếp →</button>
-    <button class="btn" onclick="toggleFS()">⛶ Toàn màn hình</button>
+
+<!-- Slide Overview Modal -->
+<div class="overview" id="overview">
+  <div style="display:flex; justify-content:space-between; align-items:center;">
+    <h2 style="color:#f8fafc;">Danh sách Slide (Bấm để nhảy nhanh · Esc để đóng)</h2>
+    <button class="nav-btn" onclick="toggleOverview()">Đóng (G)</button>
   </div>
+  <div class="overview-grid" id="ovGrid"></div>
 </div>
+
+<!-- Bottom Control Bar -->
+<footer class="bar">
+  <div class="bar-left">
+    <span class="bar-brand">M43 STUDIO</span>
+    <span>·</span>
+    <span id="slideTitleBar">M43 phục vụ vấn đề gì?</span>
+  </div>
+  <div class="progress-wrap"><div class="progress-fill" id="progFill" style="width:9.1%;"></div></div>
+  <div class="bar-right">
+    <button class="nav-btn" onclick="toggleTheme()" id="themeBtn" title="Phím L">☀️ Sáng</button>
+    <button class="nav-btn" onclick="toggleOverview()" title="Phím G">☰ Mục lục</button>
+    <button class="nav-btn" onclick="toggleFull()" title="Phím F">⛶ Toàn màn hình</button>
+    <button class="nav-btn" onclick="go(-1)">← Trước</button>
+    <span class="counter" id="counter">1 / 11</span>
+    <button class="nav-btn" onclick="go(1)">Tiếp →</button>
+  </div>
+</footer>
+
 <script>
-  const slides = [...document.querySelectorAll('.slide')];
+  const slides = Array.from(document.querySelectorAll('.slide'));
   let idx = 0;
-  function render() {
+
+  function renderOverview() {
+    const g = document.getElementById('ovGrid');
+    g.innerHTML = slides.map((s, i) => `
+      <div class="ov-item ${i === idx ? 'cur' : ''}" onclick="jump(${i}); toggleOverview();">
+        <div class="ov-num">SLIDE ${String(i + 1).padStart(2, '0')}</div>
+        <div class="ov-title">${s.dataset.title || ''}</div>
+      </div>
+    `).join('');
+  }
+
+  function show(n) {
+    idx = (n + slides.length) % slides.length;
     slides.forEach((s, i) => s.classList.toggle('active', i === idx));
     document.getElementById('counter').textContent = `${idx + 1} / ${slides.length}`;
-    document.getElementById('pfill').style.width = `${((idx + 1) / slides.length) * 100}%`;
+    document.getElementById('slideTitleBar').textContent = slides[idx].dataset.title || '';
+    document.getElementById('progFill').style.width = `${((idx + 1) / slides.length) * 100}%`;
+    renderOverview();
   }
-  function go(d) { idx = Math.max(0, Math.min(slides.length - 1, idx + d)); render(); }
-  function toggleFS() {
-    if (!document.fullscreenElement) document.documentElement.requestFullscreen();
-    else document.exitFullscreen();
+
+  function go(d) { show(idx + d); }
+  function jump(i) { show(i); }
+
+  function toggleTheme() {
+    const isLight = document.body.classList.toggle('theme-light');
+    document.getElementById('themeBtn').textContent = isLight ? '🌙 Tối' : '☀️ Sáng';
   }
-  document.addEventListener('keydown', e => {
-    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') go(1);
-    if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(-1);
-    if (e.key === 'Home') { idx = 0; render(); }
-    if (e.key === 'End') { idx = slides.length - 1; render(); }
+  function toggleOverview() {
+    document.getElementById('overview').classList.toggle('open');
+  }
+  function toggleFull() {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); go(1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(-1); }
+    else if (e.key.toLowerCase() === 'l') toggleTheme();
+    else if (e.key.toLowerCase() === 'g') toggleOverview();
+    else if (e.key.toLowerCase() === 'f') toggleFull();
+    else if (e.key === 'Escape') document.getElementById('overview').classList.remove('open');
   });
-  render();
+
+  show(0);
 </script>
 </body>
 </html>
