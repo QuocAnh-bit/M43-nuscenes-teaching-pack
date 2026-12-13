@@ -855,6 +855,7 @@ async function cvatConnect(){
       CVAT_MEMBERS = d.members || [];
       CVAT_ASSIGN = d.assignments || [];
       CVAT_USER = d.username || '';
+      if(CVAT_USER && !d.org) CVAT_PICKED.add(CVAT_USER);   // tài khoản cá nhân: chọn sẵn chính mình
       CVAT_ONLINE = true; CVAT_ONLINE_URL = d.base_url;
       if(d.last_run){ LAST_RUN = d.last_run; document.getElementById('cvatGradeOut').innerHTML = renderRunHtml(d.last_run); }
       renderMembers(); renderAssignments(); renderWorkspace();
@@ -1058,15 +1059,20 @@ function renderMembers(){
   const have = new Set(CVAT_ASSIGN.filter(a => a.pack_id === ACTIVE_PACK_ID && a.scene_id === scene && (a.state === 'assigned' || a.state === 'closed')).map(a => a.user_id));
   const known = new Set(CVAT_MEMBERS.map(m => m.username.toLowerCase()));
   const showAll = document.getElementById('cvatShowAll').checked;
-  const rows = [...CVAT_MEMBERS.filter(m => showAll || m.role === 'worker'), ...CVAT_EXTRA.filter(u => !known.has(u.toLowerCase())).map(u => ({user_id: null, username: u, name: '', role: 'nhập tay'}))];
+  const listed = CVAT_MEMBERS.filter(m => showAll || m.role === 'worker');
+  /* Tài khoản đang đăng nhập luôn có ở đầu danh sách: tài khoản cá nhân thì giao cho chính mình để demo */
+  const me = CVAT_USER && !listed.some(m => m.username.toLowerCase() === CVAT_USER.toLowerCase())
+    ? [{user_id: (CVAT_MEMBERS.find(m => m.username.toLowerCase() === CVAT_USER.toLowerCase()) || {}).user_id ?? null, username: CVAT_USER, name: '', role: 'bạn', self: true}] : [];
+  known.add((CVAT_USER || '').toLowerCase());
+  const rows = [...me, ...listed, ...CVAT_EXTRA.filter(u => !known.has(u.toLowerCase())).map(u => ({user_id: null, username: u, name: '', role: 'nhập tay'}))];
   if(!rows.length){ box.innerHTML = CVAT_MEMBERS.length ? '<span class="muted">Tổ chức chưa có học viên (role worker). Mời học viên vào tổ chức trên CVAT, hoặc thêm username bên dưới.</span>' : '<span class="muted">Kết nối CVAT và nhập tổ chức để tải danh sách học viên, hoặc thêm username bên dưới.</span>'; return; }
   box.innerHTML = rows.map(m => {
     const done = m.user_id && have.has(m.user_id);
     return `<label>
       <input type="checkbox" class="cvat-m-chk" data-user="${esc(m.username)}" data-uid="${m.user_id ?? ''}" ${done ? 'disabled' : (CVAT_PICKED.has(m.username) ? 'checked' : '')} onchange="pickMember(this)" />
       <span style="min-width:0;flex:1;"><strong>${esc(m.username)}</strong> <span class="muted">${esc(m.name)}</span></span>
-      ${done ? '<span class="pill ok">Đã giao</span>' : `<span class="pill">${m.user_id ? esc(m.role) : 'tự thêm'}</span>`}
-      ${m.user_id ? '' : `<button type="button" class="x-btn" title="Bỏ tài khoản này khỏi danh sách" onclick="event.preventDefault();removeManualStudent(${esc(JSON.stringify(m.username))})">×</button>`}</label>`;
+      ${done ? '<span class="pill ok">Đã giao</span>' : (m.self ? '<span class="pill info">Bạn</span>' : `<span class="pill">${m.user_id ? esc(m.role) : 'tự thêm'}</span>`)}
+      ${m.user_id || m.self ? '' : `<button type="button" class="x-btn" title="Bỏ tài khoản này khỏi danh sách" onclick="event.preventDefault();removeManualStudent(${esc(JSON.stringify(m.username))})">×</button>`}</label>`;
   }).join('');
   updateAssignBtn();
 }
@@ -2001,7 +2007,7 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Mô phỏng 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261213-drive27';
+    frame.src = '/ui/drive/index.html?v=20261213-drive28';
     driveStep(3, 'Đang dựng cảnh 3D…');
     frame.classList.add('warming');
     window.addEventListener('message', e => {
