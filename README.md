@@ -1,4 +1,4 @@
-# M43 — nuScenes-mini → 3D Annotation Teaching Pack (CVAT Datumaro 3D)
+# BoxCoach3D (M43) — nuScenes-mini → 3D Annotation Teaching Pack (CVAT Datumaro 3D)
 
 Bộ công cụ & gói dữ liệu giảng dạy gán nhãn **3D Cuboid trên dữ liệu LiDAR + Camera (`nuScenes-mini`)**, đóng gói sẵn hai phiên bản tách biệt **Student** (không lộ đáp án) và **Teacher** (đủ Ground Truth 3D + `track_id` chuẩn **CVAT Datumaro 3D 1.0**).
 

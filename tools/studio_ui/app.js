@@ -1429,7 +1429,7 @@ function printCertificate(studentName, score, f1, iou, yaw, certStatus){
   const w = window.open('', '_blank', 'width=860,height=640');
   const today = new Date().toLocaleDateString('vi-VN');
   const pass = score >= 85;
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Phiếu đánh giá M43 — ${esc(studentName)}</title>
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Phiếu đánh giá BoxCoach3D — ${esc(studentName)}</title>
   <style>
     body{font-family:'Segoe UI',system-ui,sans-serif;background:#f4f6f9;color:#0f172a;padding:36px;}
     .cert{max-width:740px;margin:0 auto;background:#fff;border:1px solid #cbd5e1;border-top:4px solid ${pass?'#0f766e':'#2563eb'};border-radius:10px;padding:34px 40px;}
@@ -1445,7 +1445,7 @@ function printCertificate(studentName, score, f1, iou, yaw, certStatus){
   </style></head><body>
   <div class="cert">
     <div class="top">
-      <div><h1>Phiếu đánh giá gán nhãn 3D LiDAR</h1><div class="sub">M43 Studio · chuẩn CVAT Datumaro 3D 1.0</div></div>
+      <div><h1>Phiếu đánh giá gán nhãn 3D LiDAR</h1><div class="sub">BoxCoach3D · chuẩn CVAT Datumaro 3D 1.0</div></div>
       <div class="badge">${esc(certStatus)}</div>
     </div>
     <p style="font-size:15px;">Học viên: <strong style="font-size:18px;">${esc(studentName)}</strong></p>
@@ -1849,7 +1849,7 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Hành trình 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261213-drive14';
+    frame.src = '/ui/drive/index.html?v=20261213-drive15';
     status.textContent = 'Đang dựng cảnh 3D…';
     window.addEventListener('message', e => {
       if(!live() || e.origin !== location.origin || e.source !== frame.contentWindow) return;
@@ -1880,7 +1880,7 @@ async function openDrive(id, fid, issue, trigger){
       } catch(_){ fail('Không chuyển được dữ liệu cho trình xem 3D.'); }
     }, {once:true, signal});
     drivePanel.appendChild(frame);
-  } catch(_){ fail('Không tải được hành trình. Kiểm tra kết nối tới M43 Studio và thử lại.'); }
+  } catch(_){ fail('Không tải được hành trình. Kiểm tra kết nối tới BoxCoach3D và thử lại.'); }
 }
 
 // A local bookmark carries only the stored comparison ID and an optional focus.

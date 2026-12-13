@@ -530,7 +530,7 @@
     {
       title: "7/7 · Lưu bài (Ctrl+S) & Soi lỗi trên Web",
       selectors: [".cvat-save-button", "button[title*='Save']", ".cvat-annotation-header-left-group"],
-      body: "Nhấn <code>Ctrl + S</code> (hoặc bấm nút <strong>Save</strong>). Xong mở <strong>M43 Studio (:8765)</strong> để chấm &amp; soi 6-Cam!",
+      body: "Nhấn <code>Ctrl + S</code> (hoặc bấm nút <strong>Save</strong>). Xong mở <strong>BoxCoach3D (:8765)</strong> để chấm &amp; soi 6-Cam!",
       tip: "🎮 Nhấn Ctrl + S hoặc bấm nút Save góc trên trái!",
       quest: "save",
     },

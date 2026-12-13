@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "M43 CVAT 3D-to-2D & Guided Tour",
+  "name": "BoxCoach3D · CVAT 3D-to-2D & Guided Tour",
   "version": "1.2.2",
   "description": "Chiếu hộp 3D lên ảnh camera 2D & Game Tour hướng dẫn 7 bước siêu gọn ngay trong CVAT 3D.",
   "host_permissions": [

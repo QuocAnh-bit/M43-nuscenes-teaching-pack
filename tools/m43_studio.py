@@ -995,8 +995,8 @@ class M43Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         page = ("<!DOCTYPE html><html lang='vi'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
-                "<title>M43 Studio · Đăng nhập</title></head><body style='font-family:system-ui;max-width:360px;margin:15vh auto'>"
-                "<h2>M43 Studio</h2><p>Nhập mã truy cập giảng viên.</p>" + error +
+                "<title>BoxCoach3D · Đăng nhập</title></head><body style='font-family:system-ui;max-width:360px;margin:15vh auto'>"
+                "<h2>BoxCoach3D</h2><p>Nhập mã truy cập giảng viên.</p>" + error +
                 "<form method='post' action='/login'><input name='key' type='password' autofocus required "
                 "style='width:100%;padding:8px;box-sizing:border-box'><button style='margin-top:10px;padding:8px 16px'>Vào Studio</button>"
                 "</form></body></html>").encode("utf-8")
@@ -1465,7 +1465,7 @@ class M43Handler(BaseHTTPRequestHandler):
 
 def main() -> int:
     global _FULL_MODE, _ALLOW_ANY_HOST, _ACCESS_KEY
-    parser = argparse.ArgumentParser(description="M43 Studio — Teacher 3D Teaching Pack & QA Tool")
+    parser = argparse.ArgumentParser(description="BoxCoach3D (M43) — Teacher 3D Teaching Pack & QA Tool")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
@@ -1492,13 +1492,13 @@ def main() -> int:
     server = ThreadingHTTPServer((args.host, args.port), M43Handler)
     url = f"http://{args.host}:{args.port}"
     mode_lbl = "FULL MODE (All Extensions)" if _FULL_MODE else "CORE MODE (Teacher Scope)"
-    print(f"[M43 Studio] Running at {url} [{mode_lbl}] (Ctrl+C to stop)", flush=True)
+    print(f"[BoxCoach3D] Running at {url} [{mode_lbl}] (Ctrl+C to stop)", flush=True)
     if not args.no_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\n[M43 Studio v2] Stopped.")
+        print("\n[BoxCoach3D] Stopped.")
     return 0
 
 
