@@ -870,7 +870,10 @@ def _cvat_assign_batch(client: CVATClient, body: dict[str, Any], labels: list[di
             if uid in (None, ""):
                 found = client.find_user(uname)
                 if not found:
-                    raise ValueError(f"Không tìm thấy user '{uname}' trên CVAT.")
+                    if not client.org:
+                        raise ValueError(f"Không thấy '{uname}': ở tài khoản cá nhân, CVAT chỉ cho giao bài cho chính bạn. "
+                                         "Hãy tạo Organization trên CVAT, mời học viên vào, rồi nhập tên tổ chức ở bước Kết nối.")
+                    raise ValueError(f"Không thấy '{uname}' trong tổ chức '{client.org}'. Mời tài khoản này vào tổ chức trên CVAT trước.")
                 uid = found["user_id"]
             uid = int(uid)
             dup = next((a for a in STATE.assignments() if a.get("base") == base and a.get("org", "") == client.org
