@@ -9,7 +9,7 @@
     /* Đặt theme trước khi vẽ trang để không bị nháy sai màu (cùng khóa m43_theme với app.js) */
     try { if(localStorage.getItem('m43_theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch(_) {}
   </script>
-  <link rel="stylesheet" href="/ui/style.css?v=20261213-drive19" />
+  <link rel="stylesheet" href="/ui/style.css?v=20261213-drive20" />
 </head>
 <body class="role-teacher mode-core">
   <!-- SIDEBAR -->
@@ -387,6 +387,12 @@
           <div class="head-actions"><span class="conn-chip status-chip"></span></div>
         </div>
 
+        <ol class="flow-steps" id="cvatSteps" aria-label="Các bước giao bài">
+          <li data-step="1"><span class="fs-no">1</span><div><b>Kết nối CVAT</b><small>Dán API token hoặc đăng nhập</small></div></li>
+          <li data-step="2"><span class="fs-no">2</span><div><b>Giao bài cho lớp</b><small>Chọn scene và học viên</small></div></li>
+          <li data-step="3"><span class="fs-no">3</span><div><b>Theo dõi &amp; chấm</b><small>Chốt bài rồi chấm điểm</small></div></li>
+        </ol>
+
         <div class="split cvat-split">
           <div>
             <div class="panel">
@@ -402,22 +408,28 @@
                 <div class="fields">
                   <label class="field"><span>Địa chỉ CVAT</span><input type="text" id="cvatUrl" value="https://app.cvat.ai" oninput="markCvatPreset()" /></label>
                   <label class="field"><span>Tổ chức <span class="hint">(slug, để trống nếu dùng tài khoản cá nhân)</span></span><input type="text" id="cvatOrg" placeholder="vd: lop3d" /></label>
-                  <div class="fields two">
+                  <div class="field">
+                    <span class="field-label">Cách đăng nhập</span>
+                    <div class="segmented auth-seg" role="group" aria-label="Cách đăng nhập CVAT">
+                      <button type="button" class="btn sm" id="authToken" onclick="setCvatAuth('token')">API token <em>khuyên dùng</em></button>
+                      <button type="button" class="btn sm" id="authPass" onclick="setCvatAuth('pass')">Tài khoản &amp; mật khẩu</button>
+                    </div>
+                  </div>
+                  <div class="fields two auth-pass">
                     <label class="field"><span>Username</span><input type="text" id="cvatUser" autocomplete="username" /></label>
                     <label class="field"><span>Password</span><input type="password" id="cvatPass" autocomplete="new-password" /></label>
                   </div>
-                  <label class="field"><span>Hoặc API token <span class="hint">(CVAT Online: Settings → Security)</span></span><input type="password" id="cvatToken" autocomplete="off" spellcheck="false" /></label>
+                  <label class="field auth-token"><span>API token <span class="hint">(app.cvat.ai → Settings → Security → Create token)</span></span><input type="password" id="cvatToken" autocomplete="off" spellcheck="false" placeholder="Dán token vào đây" /></label>
                 </div>
-                <div class="row" style="margin-top:14px;">
-                  <button class="btn primary" id="btnCvatConn" onclick="cvatConnToggle()">Kết nối</button>
-                </div>
-                <p class="conn-status" id="cvatConnMsg">Mật khẩu / token chỉ giữ trong tab trình duyệt này, không ghi ra đĩa.</p>
+                <button class="btn primary block" id="btnCvatConn" onclick="cvatConnToggle()" style="margin-top:14px;">Kết nối</button>
+                <p class="conn-status" id="cvatConnMsg"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Mật khẩu / token chỉ giữ trong tab trình duyệt này, không ghi ra đĩa.</p>
               </div>
             </div>
 
             <div class="panel">
               <div class="panel-head"><h3><svg class="ico head-ico" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg>Giao bài cho lớp</h3></div>
               <div class="panel-body">
+                <div class="lock-note"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></svg>Kết nối CVAT ở bước 1 để tải danh sách học viên và giao bài.</div>
                 <div class="fields">
                   <label class="field"><span>Scene <span class="hint">(theo bộ đề đang chọn ở thanh trên)</span></span><select id="cvatScene" onchange="onCvatSceneChange()"></select></label>
                   <div class="field">
@@ -433,7 +445,7 @@
                   </div>
                 </div>
                 <div class="toolbar" style="margin-top:14px;">
-                  <button class="btn primary" id="btnAssignBatch" onclick="cvatAssignBatch()">Giao bài cho học viên đã chọn</button>
+                  <button class="btn primary block" id="btnAssignBatch" onclick="cvatAssignBatch()"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg>Giao bài cho học viên đã chọn</button>
                   <button class="btn" id="btnCreateTea" onclick="cvatCreateTeacher()" title="Tạo task chứa đáp án GT để giảng viên xem trên CVAT">Tạo task đáp án</button>
                 </div>
                 <details class="disclose" style="margin-top:14px;">
@@ -443,7 +455,7 @@
                     <button class="btn" id="btnAssignStu" onclick="cvatAssignStudent()">Giao nhanh</button>
                   </div>
                 </details>
-                <details class="log-box" open>
+                <details class="log-box">
                   <summary>Nhật ký thao tác CVAT</summary>
                   <pre class="term" id="cvatLog">Sẵn sàng kết nối CVAT.</pre>
                 </details>
@@ -795,6 +807,6 @@
       </div>
     </div>
   </dialog>
-  <script src="/ui/app.js?v=20261213-drive19"></script>
+  <script src="/ui/app.js?v=20261213-drive20"></script>
 </body>
 </html>

@@ -735,13 +735,24 @@ function markCvatPreset(){
   document.getElementById('btnPresetOnline').className = online ? 'btn sm primary' : 'btn sm';
 }
 
+/* Chọn 1 trong 2 cách đăng nhập: chỉ gửi trường của cách đã chọn để không lẫn token với mật khẩu. */
+function setCvatAuth(mode){
+  mode = mode === 'pass' ? 'pass' : 'token';
+  const pane = document.getElementById('t-cvat');
+  if(pane) pane.dataset.auth = mode;
+  document.getElementById('authToken')?.classList.toggle('active', mode === 'token');
+  document.getElementById('authPass')?.classList.toggle('active', mode === 'pass');
+  try { localStorage.setItem('m43_cvat_auth', mode); } catch(_) {}
+}
+function cvatAuthMode(){ return document.getElementById('t-cvat')?.dataset.auth === 'pass' ? 'pass' : 'token'; }
 function cvatCreds(){
+  const tok = cvatAuthMode() === 'token';
   return {
     pack_id: ACTIVE_PACK_ID,
     base_url: document.getElementById('cvatUrl').value.trim(),
-    username: document.getElementById('cvatUser').value.trim(),
-    password: document.getElementById('cvatPass').value,
-    api_token: document.getElementById('cvatToken').value.trim(),
+    username: tok ? '' : document.getElementById('cvatUser').value.trim(),
+    password: tok ? '' : document.getElementById('cvatPass').value,
+    api_token: tok ? document.getElementById('cvatToken').value.trim() : '',
     org: document.getElementById('cvatOrg').value.trim()
   };
 }
@@ -987,6 +998,10 @@ function restoreCvatForm(){
       hasSecret = !!(sec.token || (sec.pass && f && f.user));
     }
   } catch(_) {}
+  let authMode = null;
+  try { authMode = localStorage.getItem('m43_cvat_auth'); } catch(_) {}
+  if(!authMode) authMode = document.getElementById('cvatToken').value ? 'token' : (document.getElementById('cvatUser').value ? 'pass' : 'token');
+  setCvatAuth(authMode);
   markCvatPreset();
   return hasSecret;
 }
@@ -1035,7 +1050,17 @@ function renderAssignments(){
   if(!box) return;
   const list = CVAT_ASSIGN;
   /* Mục 2 là nơi quản lý (cần CVAT): chưa kết nối thì không hiện bản lưu cũ để khỏi nhầm trạng thái. Điểm đã lưu xem ở Mục 3. */
-  if(!CVAT_ONLINE){ box.innerHTML = emptyHtml('plug', 'Chưa kết nối CVAT', 'Kết nối ở khung bên trái để xem và quản lý bài đã giao của lớp bạn.', '', true); return; }
+  if(!CVAT_ONLINE){ box.innerHTML = `<div class="asg-guide">
+      <div class="empty-ico">${ico('plug')}</div>
+      <div class="empty-title">Chưa kết nối CVAT</div>
+      <p class="empty-desc">Bài đã giao của lớp bạn sẽ hiện ở đây, kèm trạng thái làm bài và điểm.</p>
+      <ol>
+        <li><b>Lấy API token</b> trên app.cvat.ai: Settings → Security → Create token.</li>
+        <li><b>Dán token</b> vào khung bên trái, điền tên tổ chức (nếu có) rồi bấm <b>Kết nối</b>.</li>
+        <li><b>Chọn scene và học viên</b>, bấm Giao bài. Học viên vẽ trên CVAT, bạn chốt bài và chấm ở đây.</li>
+      </ol>
+      <button class="btn sm primary" onclick="document.getElementById(cvatAuthMode()==='token'?'cvatToken':'cvatUser').focus()">Bắt đầu kết nối</button>
+    </div>`; return; }
   if(!list.length){ box.innerHTML = emptyHtml('list', 'Chưa giao bài nào', 'Chọn scene và học viên ở khung Giao bài cho lớp, rồi bấm Giao bài.', '', true); return; }
   const keep = new Set(selectedAssignIds());   // giữ nguyên các ô đã tích khi bảng tự cập nhật
   box.innerHTML = `<table>
@@ -1097,8 +1122,16 @@ function updateConnChip(){
   const cb = document.getElementById('btnCvatConn');
   if(cb && !cb.querySelector('.spinner')){   // không đụng vào nút lúc đang quay "Đang kết nối..."
     cb.textContent = CVAT_ONLINE ? 'Ngắt kết nối' : 'Kết nối';
-    cb.className = CVAT_ONLINE ? 'btn' : 'btn primary';
+    cb.className = (CVAT_ONLINE ? 'btn' : 'btn primary') + ' block';
   }
+  const pane = document.getElementById('t-cvat');
+  if(pane) pane.classList.toggle('cvat-on', !!CVAT_ONLINE);
+  const hasAsg = CVAT_ONLINE && (CVAT_ASSIGN || []).length > 0;
+  document.querySelectorAll('#cvatSteps li').forEach(li => {
+    const n = +li.dataset.step;
+    const st = !CVAT_ONLINE ? (n === 1 ? 'now' : '') : (n === 1 ? 'done' : (n === 2 ? (hasAsg ? 'done' : 'now') : (hasAsg ? 'now' : '')));
+    li.className = st;
+  });
   NEEDS_CVAT.forEach(id => {
     const b = document.getElementById(id);
     if(!b || b.querySelector('.spinner')) return;   // đang quay spinner: để setBtnLoading lo
