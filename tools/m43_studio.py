@@ -493,8 +493,39 @@ def _parse_multipart(ctype: str, raw: bytes) -> tuple[dict[str, str], list[tuple
 _FULL_MODE: bool = os.environ.get("M43_FULL_MODE", "").strip().lower() in ("1", "true", "yes")
 
 
+# Bài mẫu để demo: chấm bằng một nút, không phải chọn file. Mặc định là thư mục bài test của Test Kit
+# nằm cạnh repo; đổi bằng biến M43_DEMO_DIR. Chỉ đọc file .zip/.json ngay trong thư mục đó.
+DEMO_DIR = Path(os.environ.get("M43_DEMO_DIR") or REPO_ROOT.parent / "M43-Test-Kit-Mentor" / "3_Bai_Nop_Hoc_Vien_Test")
+
+
+def _demo_samples(scene_id: str | None = None) -> list[Path]:
+    if not DEMO_DIR.is_dir():
+        return []
+    files = sorted(p for p in DEMO_DIR.iterdir() if p.is_file() and p.suffix.lower() in (".zip", ".json"))
+    if scene_id is None:
+        return files
+    m = re.search(r"scene_0*(\d+)", scene_id)
+    want = int(m.group(1)) if m else 1
+    return [p for p in files if int((re.search(r"scene_?0*(\d+)", p.name, re.I) or [None, "1"])[1]) == want]
+
+
+def _grade_batch(files: list[tuple[str, bytes]], pack_id: str, teacher_zip: Path, only_annotated: bool) -> dict[str, Any]:
+    GRADING_OUT.mkdir(parents=True, exist_ok=True)
+    run_dir = Path(tempfile.mkdtemp(prefix="batch_", dir=str(GRADING_OUT)))
+    items: list[tuple[str, Path]] = []
+    for idx, (fname, fbytes) in enumerate(files):
+        p = run_dir / f"{idx:02d}_{fname}"
+        p.write_bytes(fbytes)
+        items.append((fname, p))
+    out = run_batch_grading(items, teacher_zip, run_dir, only_annotated=only_annotated)
+    _attach_drive_ids(out, items, teacher_zip, pack_id, teacher_zip.name.removesuffix("_teacher.zip"))
+    out["csv_url"] = f"/files/{Path(out['csv_path']).relative_to(REPO_ROOT).as_posix()}"
+    return out
+
+
 def _status_payload() -> dict[str, Any]:
     return {
+        "demo_samples": [p.name for p in _demo_samples()],
         "repo_root": str(REPO_ROOT),
         "nuscenes_ready": (REPO_ROOT / "data" / "nuScenes-mini" / "v1.0-mini").exists(),
         "in_docker": Path("/.dockerenv").exists(),
@@ -913,6 +944,9 @@ class M43Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", ctype or default_ctype)
         self.send_header("X-Content-Type-Options", "nosniff")
+        if target.suffix.lower() in (".jpg", ".jpeg", ".png"):
+            # Ảnh camera không đổi trong một bộ đề: cho trình duyệt giữ lại để Hành trình 3D phát mượt.
+            self.send_header("Cache-Control", "private, max-age=600")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -1057,6 +1091,9 @@ class M43Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
 
+        if parsed.path == "/api/demo_batch":
+            self._handle_demo_batch(body if isinstance(body, dict) else {})
+            return
         if parsed.path == "/api/drive":
             try:
                 if not isinstance(body, dict):
@@ -1376,17 +1413,20 @@ class M43Handler(BaseHTTPRequestHandler):
             self._send_json({"ok": False, "error": f"Không thấy đáp án {teacher_zip}."}, 400)
             return
 
-        GRADING_OUT.mkdir(parents=True, exist_ok=True)
-        run_dir = Path(tempfile.mkdtemp(prefix="batch_", dir=str(GRADING_OUT)))
-        items: list[tuple[str, Path]] = []
-        for idx, (_, fname, fbytes) in enumerate(stu_files):
-            p = run_dir / f"{idx:02d}_{fname}"
-            p.write_bytes(fbytes)
-            items.append((fname, p))
-        out = run_batch_grading(items, teacher_zip, run_dir, only_annotated=(fields.get("only_annotated") == "1"))
-        _attach_drive_ids(out, items, teacher_zip, pack_id, teacher_zip.name.removesuffix("_teacher.zip"))
-        out["csv_url"] = f"/files/{Path(out['csv_path']).relative_to(REPO_ROOT).as_posix()}"
-        self._send_json(out)
+        self._send_json(_grade_batch([(Path(fname).name, fbytes) for _, fname, fbytes in stu_files],
+                                     pack_id, teacher_zip, fields.get("only_annotated") == "1"))
+
+    def _handle_demo_batch(self, body: dict[str, Any]) -> None:
+        pack_id = str(body.get("pack_id") or "default")
+        teacher_zip = _pack_root(pack_id) / "teacher" / Path(str(body.get("teacher_zip") or "scene_01_easy_teacher.zip")).name
+        if not teacher_zip.exists():
+            self._send_json({"ok": False, "error": f"Không thấy đáp án {teacher_zip.name}."}, 400)
+            return
+        samples = _demo_samples(teacher_zip.name.removesuffix("_teacher.zip"))
+        if not samples:
+            self._send_json({"ok": False, "error": f"Không có bài mẫu cho cảnh này trong {DEMO_DIR}."}, 404)
+            return
+        self._send_json(_grade_batch([(p.name, p.read_bytes()) for p in samples], pack_id, teacher_zip, False))
 
     def _handle_consensus_upload(self) -> None:
         ctype = self.headers.get("Content-Type", "")

@@ -573,6 +573,7 @@
                 <label class="field" style="flex:1; min-width:260px;"><span>File bài làm <span class="hint">(giữ Ctrl để chọn nhiều .zip / .json)</span></span><input type="file" id="batchFiles" accept=".zip,.json" multiple /></label>
                 <label class="field" style="min-width:200px;"><span>Đáp án Teacher</span><select id="batchTeacherSelect"></select></label>
                 <button class="btn primary" id="btnBatchGrade" onclick="runBatchGrade()">Chấm cả lớp</button>
+                <button class="btn" id="btnDemoBatch" onclick="runDemoBatch()" hidden title="Chấm các bài mẫu có sẵn trong Test Kit, không cần chọn file">Chấm bài mẫu</button>
               </div>
               <p class="hint" style="margin-top:8px;">Hệ thống xếp hạng, thống kê lỗi cả lớp và cảnh báo khi 2 bài trùng khớp trên 99,5%. Bảng điểm xuất được ra CSV.</p>
             </div>
@@ -789,6 +790,6 @@
       </div>
     </div>
   </dialog>
-  <script src="/ui/app.js?v=20261213-drive4"></script>
+  <script src="/ui/app.js?v=20261213-drive5"></script>
 </body>
 </html>

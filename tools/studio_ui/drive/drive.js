@@ -183,15 +183,21 @@ function focusPair(f,issue,key){
  eye.lookAt(x,y,z)
  return {x,z,dz,label:visible||primary,ghost:!visible,anchor:V(x,roof+radius*.14,z)}
 }
-let orbit=0,topView=false,zoom=1,drag=null
+let orbit=0,topView=false,zoom=1,drag=null,lowQuality=false
 root.onpointerdown=e=>{if(e.target!==renderer.domElement)return;drag=[e.clientX,orbit];root.setPointerCapture(e.pointerId)}
 root.onpointermove=e=>{if(drag){orbit=drag[1]-(e.clientX-drag[0])*.009;paint()}}
 root.onpointerup=root.onpointercancel=()=>drag=null
 root.onwheel=e=>{e.preventDefault();zoom=Math.min(1.73,Math.max(.69,zoom+e.deltaY*.001));paint()}
 function resize(){
  const w=root.clientWidth,h=root.clientHeight
- renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(w,h,false)
+ renderer.setPixelRatio(Math.min(devicePixelRatio,lowQuality?1:1.5));renderer.setSize(w,h,false)
  eye.aspect=w/h;eye.updateProjectionMatrix();paint()
+}
+// Máy yếu (card đồ họa tích hợp, máy chiếu 4K): giảm độ nét bóng và độ phân giải để giữ chuyển động mượt.
+function lighten(){
+ sun.shadow.mapSize.set(1024,1024)
+ if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}
+ renderer.shadowMap.needsUpdate=true
 }
 function egoAt(t){
  const points=d.path

@@ -24,7 +24,7 @@ function icon(id,key=id){$(id).innerHTML='<svg aria-hidden="true" viewBox="0 0 2
 for(let id of ['full','top','reset','wide','prev','step','trace'])icon(id)
 icon('expand','full')
 const cameraLabels={CAM_FRONT_LEFT:'Trước trái',CAM_FRONT:'Phía trước',CAM_FRONT_RIGHT:'Trước phải',CAM_BACK_LEFT:'Sau trái',CAM_BACK:'Phía sau',CAM_BACK_RIGHT:'Sau phải',image_0:'Phía trước'}
-let d,F,t=0,index=0,mode='teacher',playing=false,auto=false,cam=0,prevTime=0,all=[],manual=null,active=null,end=0,cache=new Map(),seq=0,oldFrame=-1
+let slow=0,d,F,t=0,index=0,mode='teacher',playing=false,auto=false,cam=0,prevTime=0,all=[],manual=null,active=null,end=0,cache=new Map(),seq=0,oldFrame=-1
 let tiles=[],names=[],cameraKey=''
 function front(f){
  return Math.max(0,f.cams.findIndex(c=>/^(CAM_FRONT|image_0)\./i.test(c)))
@@ -53,8 +53,13 @@ function getImages(i){
  const list=F[i].urls.map(url=>{let im=new Image();im.src=url;im.decode().catch(()=>{});return im})
  cache.set(i,list)
  }
- for(let k of cache.keys())if(Math.abs(k-sensor)>3)cache.delete(k)
+ for(let k of cache.keys())if(k<sensor-2||k>sensor+4)cache.delete(k)
  return cache.get(i)
+}
+// Tải và giải mã trước ảnh 2 khung kế tiếp để khi phát, đổi khung không bị khựng.
+function prefetch(i){
+ for(let j=i+1;j<=Math.min(F.length-1,i+2);j++)if(!cache.has(j))
+  cache.set(j,F[j].urls.map(url=>{let im=new Image();im.src=url;im.decode().catch(()=>{});return im}))
 }
 function photo(){
  let ticket=++seq,imgs=getImages(sensor),f=F[index],e=active?.issue
@@ -244,7 +249,7 @@ function paint(){
    $('frame').value=index
    if(onlyHere)renderCases()
   }
-  syncCases();note();photo()
+  syncCases();note();photo();prefetch(index)
  }
  $('time').textContent=stamp(t)+' / '+stamp(end)
  $('seek').value=t
@@ -263,6 +268,8 @@ function run(on){
 function tick(now){
  const dt=clamp((now-prevTime)/1000,0,.14);prevTime=now
  if(playing&&!document.hidden){
+  slow=slow*.95+(dt>.026?.05:0)
+  if(slow>.6&&!lowQuality){lowQuality=true;lighten();resize()}
   const stop=manual?.start??end
   t=Math.min(stop,t+dt*rate())
   if(t>=stop){

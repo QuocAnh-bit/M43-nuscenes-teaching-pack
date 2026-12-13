@@ -370,6 +370,8 @@ async function refreshStatus(selectId){
     if(!res.ok) throw new Error(`HTTP ${res.status}`);
     st = await res.json();
     STATUS = st; STATUS_ERR = ''; STATUS_AT = new Date();
+    const demoBtn = document.getElementById('btnDemoBatch');
+    if(demoBtn){ const n = (st.demo_samples || []).length; demoBtn.hidden = !n || CURRENT_ROLE === 'student'; demoBtn.title = `Chấm ${n} bài mẫu có sẵn, không cần chọn file`; }
   } catch(e){
     STATUS_ERR = String(e && e.message || e); STATUS_AT = new Date();
     const ns = document.getElementById('nuscStatus');
@@ -1651,6 +1653,21 @@ async function runBatchGrade(){
   finally { setBtnLoading(btn, false); }
 }
 
+// Demo: chấm các bài mẫu có sẵn trên máy (Test Kit) theo đáp án đang chọn, không phải import file.
+async function runDemoBatch(){
+  const wrap = document.getElementById('batchResultWrap');
+  const btn = document.getElementById('btnDemoBatch');
+  setBtnLoading(btn, true, 'Đang chấm bài mẫu…');
+  wrap.innerHTML = noticeHtml('info', '<span class="spinner"></span> Đang chấm các bài mẫu và chạy kiểm tra chống chép bài…');
+  try {
+    const res = await fetch('/api/demo_batch', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ pack_id: ACTIVE_PACK_ID, teacher_zip: document.getElementById('batchTeacherSelect').value }) });
+    const d = await res.json();
+    wrap.innerHTML = d.ok ? renderBatchHtml(d) : noticeHtml('err', esc(d.error));
+  } catch(e){ wrap.innerHTML = noticeHtml('err', 'Lỗi: ' + esc(e)); }
+  finally { setBtnLoading(btn, false); }
+}
+
 /* --- QA CHÉO & CONSENSUS GT (Full Mode) --- */
 async function runConsensusQa(){
   const fa = document.getElementById('consFileA').files[0];
@@ -1832,7 +1849,7 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Hành trình 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261213-drive4';
+    frame.src = '/ui/drive/index.html?v=20261213-drive5';
     status.textContent = 'Đang dựng cảnh 3D…';
     window.addEventListener('message', e => {
       if(!live() || e.origin !== location.origin || e.source !== frame.contentWindow) return;
