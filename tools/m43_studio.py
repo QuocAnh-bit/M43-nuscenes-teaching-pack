@@ -203,15 +203,12 @@ def _scan_nuscenes(dataroot_str: str, version: str) -> dict[str, Any]:
         for s in nusc.scene:
             desc = s["description"]
             low = desc.lower()
-            tags = []
-            if "night" in low:
-                tags.append("Đêm")
-            if "rain" in low:
-                tags.append("Mưa")
-            if any(k in low for k in ("ped", "cross", "intersection", "bus", "truck")):
-                tags.append("Đông/Phức tạp")
-            if not tags:
-                tags.append("Ban ngày")
+            tags = ["Đêm" if "night" in low else "Ngày"]
+            for keys, tag in ((("rain",), "Mưa"), (("intersection",), "Ngã tư"), (("parking lot",), "Bãi đỗ"),
+                              (("many peds", "peds", "ped "), "Đông người"), (("construction",), "Công trường"),
+                              (("bus", "truck"), "Xe lớn"), (("bicycle", "cyclist", "scooter", "motorcycle"), "Xe 2 bánh")):
+                if any(k in low for k in keys) and tag not in tags:
+                    tags.append(tag)
             scenes.append({
                 "name": s["name"],
                 "nbr_samples": s["nbr_samples"],

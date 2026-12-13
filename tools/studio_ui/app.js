@@ -229,6 +229,7 @@ function openTab(tabId, deferScene = false){
   document.body.classList.toggle('view-viewer', tabId === 't-viewer');   // Soi 3D: bỏ giới hạn bề rộng trang cho khung BEV + camera
   window.scrollTo(0, 0);
   if(tabId === 't-home') renderWorkspace();
+  if(tabId === 't-packs' && !document.querySelector('#sceneScanWrap table') && !document.querySelector('#btnScan[aria-busy]')) scanDataset();
   if(tabId === 't-grade' && CURRENT_ROLE === 'student') switchGradeSub('single');
   if(tabId === 't-viewer'){
     if(syncViewerAccess() && !vData && !deferScene) loadScene();
@@ -296,15 +297,13 @@ function populatePackSelectors(){
 
   const wrap = document.getElementById('allPacksWrap');
   wrap.innerHTML = ALL_PACKS.length ? `<table>
-    <thead><tr><th>Bộ đề</th><th class="num">Scene</th><th class="num">Gói ZIP</th><th class="num">Dung lượng</th><th></th></tr></thead>
-    <tbody>${ALL_PACKS.map(p => {
+    <thead><tr><th>Bộ đề</th><th class="num">Dung lượng</th><th></th></tr></thead>
+    <tbody>${[...ALL_PACKS].sort((a, b) => (b.id === ACTIVE_PACK_ID) - (a.id === ACTIVE_PACK_ID)).map(p => {
       const on = p.id === ACTIVE_PACK_ID;
-      return `<tr class="${on ? 'is-active' : ''}">
-      <td><div class="pk">${thumbHtml(p)}<div class="pk-txt"><strong>${esc(packName(p))}</strong><div class="cell-sub"><span class="path-cell" title="${esc(p.rel_root)}">${esc(p.rel_root)}</span></div></div></div></td>
-      <td class="num">${packScenes(p).length}</td>
-      <td class="num" title="${p.student_zips.length} bản học viên · ${p.teacher_zips.length} bản đáp án">${p.student_zips.length + p.teacher_zips.length}</td>
-      <td class="num">${fmtSize(packSizeMb(p))}</td>
-      <td class="num">${on ? `<span class="pill info">${ico('check','ico-sm')}Đang chọn</span>` : `<button class="btn sm soft" onclick="selectPack('${esc(p.id)}')">Chọn</button>`}</td>
+      return `<tr class="pack-row ${on ? 'is-active' : ''}" onclick="selectPack('${esc(p.id)}')" title="${esc(p.rel_root)}/">
+      <td><div class="pk">${thumbHtml(p)}<div class="pk-txt"><strong>${esc(packName(p))}</strong><div class="cell-sub">${packScenes(p).length} scene · ${p.student_zips.length + p.teacher_zips.length} file ZIP</div></div></div></td>
+      <td class="num nowrap">${fmtSize(packSizeMb(p))}</td>
+      <td class="num">${on ? `<span class="pill info">${ico('check','ico-sm')}Đang dùng</span>` : `<button class="btn sm soft" onclick="event.stopPropagation(); selectPack('${esc(p.id)}')">Dùng</button>`}</td>
     </tr>`; }).join('')}</tbody></table>`
     : emptyHtml('box', 'Chưa có bộ đề nào', 'Quét nuScenes-mini và đóng gói bộ đề đầu tiên ở khung bên trái.');
 
@@ -349,13 +348,11 @@ function renderActivePackDetails(){
   const box = document.getElementById('packTableWrap');
   if(p.manifest && p.manifest.packs){
     box.innerHTML = `<table>
-      <thead><tr><th>Gói ZIP</th><th>Loại</th><th class="num">Frame / ảnh</th><th class="num">Dung lượng</th><th>SHA-256</th><th></th></tr></thead>
-      <tbody>${p.manifest.packs.map(x => `<tr>
-        <td><code>${esc(x.scene_id)}_${esc(x.role)}.zip</code></td>
-        <td>${x.role === 'teacher' ? '<span class="pill info">Đáp án</span>' : '<span class="pill">Học viên</span>'}</td>
-        <td class="num">${x.pcd_count} / ${x.image_count}</td>
-        <td class="num">${fmtSize(x.size_mb)}</td>
-        <td><code title="${esc(x.sha256)}">${esc(String(x.sha256).slice(0,10))}…</code></td>
+      <thead><tr><th>File</th><th class="num">Frame</th><th class="num">Dung lượng</th><th></th></tr></thead>
+      <tbody>${p.manifest.packs.map(x => `<tr title="${esc(x.scene_id)}_${esc(x.role)}.zip · SHA-256 ${esc(x.sha256)}">
+        <td><div class="zip-name"><b>${esc(x.scene_id)}</b>${x.role === 'teacher' ? '<span class="pill info">Đáp án</span>' : '<span class="pill">Học viên</span>'}</div></td>
+        <td class="num" title="${x.pcd_count} khung LiDAR · ${x.image_count} ảnh camera">${x.pcd_count}</td>
+        <td class="num nowrap">${fmtSize(x.size_mb)}</td>
         <td class="num"><a class="btn sm soft" aria-label="Tải ${esc(x.scene_id)}_${esc(x.role)}.zip" href="/files/${x.file.replace(/\\/g,'/')}" download>${ico('download','ico-sm')}Tải</a></td>
       </tr>`).join('')}</tbody></table>`;
   } else {
@@ -651,13 +648,12 @@ async function scanDataset(){
     if(!d.ok){ wrap.innerHTML = `<div style="padding:12px;">${noticeHtml('err', esc(d.error))}</div>`; return; }
     if(!d.scenes || !d.scenes.length){ wrap.innerHTML = emptyHtml('search', 'Không tìm thấy scene nào', 'Kiểm tra lại đường dẫn và phiên bản dữ liệu rồi quét lại.', '', true); return; }
     const html = `<table>
-      <thead><tr><th class="check-col"><input type="checkbox" id="scAll" aria-label="Chọn tất cả scene" onchange="document.querySelectorAll('#sceneScanWrap .sc-chk').forEach(c=>c.checked=this.checked)" /></th><th>Scene</th><th class="num">Frame</th><th>Điều kiện</th><th>Mô tả</th></tr></thead>
+      <thead><tr><th class="check-col"><input type="checkbox" id="scAll" aria-label="Chọn tất cả scene" onchange="document.querySelectorAll('#sceneScanWrap .sc-chk').forEach(c=>c.checked=this.checked)" /></th><th>Scene</th><th>Mô tả</th></tr></thead>
       <tbody>${d.scenes.map((s,i) => `<tr>
-        <td class="check-col"><input type="checkbox" class="sc-chk" value="${esc(s.name)}" aria-label="Chọn ${esc(s.name)}" ${i<2?'checked':''} /></td>
-        <td class="nowrap"><code>${esc(s.name)}</code></td>
-        <td class="num">${s.nbr_samples}</td>
-        <td class="nowrap"><span class="tag">${esc(s.tags)}</span></td>
-        <td><div class="scene-desc" title="${esc(s.description_en||'')}">${esc(s.description)}</div></td>
+        <td class="check-col"><input type="checkbox" class="sc-chk" id="sc_${i}" value="${esc(s.name)}" aria-label="Chọn ${esc(s.name)}" ${i<2?'checked':''} /></td>
+        <td class="nowrap"><label for="sc_${i}" class="sc-name"><b>${esc(s.name)}</b><span>${s.nbr_samples} frame</span></label></td>
+        <td><div class="scene-desc" title="${esc(s.description_en||'')}">${esc(s.description)}</div>
+          <div class="sc-tags">${String(s.tags||'').split(', ').filter(Boolean).map(t => `<span class="sc-tag${t==='Đêm'?' night':''}">${esc(t)}</span>`).join('')}</div></td>
       </tr>`).join('')}</tbody></table>`;
     SCAN_CACHE[ACTIVE_ADAPTER] = html;
     wrap.innerHTML = html;

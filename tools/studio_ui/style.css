@@ -1162,3 +1162,22 @@ pre.term#cvatLog { background: var(--surface-3); color: var(--text-2); border: 1
 .asg-guide .empty-ico .ico { width: 24px; height: 24px; }
 .ws-row-a .sys-list { display: flex; flex-direction: column; }
 .ws-row-a .sys-list > li { flex: 1; }
+
+/* ---- Bộ đề: tinh gọn (drive21) ---- */
+.section-hint { margin: -4px 0 10px; font-size: 12.5px; color: var(--muted); }
+.sc-name { display: grid; gap: 2px; cursor: pointer; }
+.sc-name b { font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; color: var(--text); }
+.sc-name span { font-size: 12px; color: var(--muted); }
+.sc-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.sc-tag { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; background: var(--surface-3); color: var(--text-2); }
+.sc-tag.night { background: #1E293B; color: #E2E8F0; }
+#sceneScanWrap tbody tr:has(.sc-chk:checked) { background: var(--accent-soft); }
+#sceneScanWrap .scene-desc { font-size: 13px; color: var(--text-2); line-height: 1.45; }
+.packs-split .scan-frame { max-height: 380px; }
+.pack-row { cursor: pointer; transition: background .15s; }
+.pack-row:hover { background: var(--surface-2); }
+.pack-row.is-active { background: var(--accent-soft); }
+.pack-row.is-active .pk-txt strong { color: var(--accent-text, var(--accent)); }
+#allPacksWrap table, #packTableWrap table { width: 100%; table-layout: auto; }
+.zip-name { display: flex; align-items: center; gap: 8px; }
+.zip-name b { font-weight: 600; }
