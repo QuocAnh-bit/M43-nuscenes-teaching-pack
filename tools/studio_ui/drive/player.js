@@ -144,7 +144,7 @@ function detail(it){
   case 'pos':return 'IoU 3D '+num(e.iou_3d)+(q?' · cần ≥ '+num(q.tp_iou_3d[e.label]??.5):'')
   case 'bottom':return 'Đáy '+(e.dz_cm>0?'cao':'thấp')+' hơn '+num(Math.abs(e.dz_cm))+' cm'+(q?' · tối đa '+num(q.bottom_ok_m*100)+' cm':'')
   case 'idsw':return e.detail
-  case 'miss':return 'Thiếu hộp trong bài'+(!F[it.i].cmp.length?' · khung trống':'')
+  case 'miss':return 'Thiếu hộp trong bài'+(!F[it.i].cmp.some(b=>b[8]!=='fill')?' · khung trống':'')
   case 'fp':return 'Không có hộp tương ứng trong đáp án'
   default:return e.detail||''
  }
@@ -209,7 +209,7 @@ function note(){
  $('again').hidden=!all.length
  $('again').textContent=a?'Phát lại':'Tới lỗi'
  $('compare').hidden=d.preview||!f.graded
- $('frameStats').textContent=f.id+' · '+(d.preview?f.ref.length+' hộp đáp án':!f.graded?'Ngoài phạm vi chấm':
+ $('frameStats').textContent=f.id+' · '+(d.preview?f.ref.filter(b=>b[8]!=='fill').length+' hộp đáp án':!f.graded?'Ngoài phạm vi chấm':
    here.filter(l=>!l.warning).length+' lỗi'+(stats?' · TP '+stats.tp+' · FN '+stats.fn+' · FP '+stats.fp:''))
  $('frameStats').title=stats?'Đáp án '+stats.gt+' · Bài làm '+stats.student+' · Ghép cặp '+stats.matched:''
  $('next').textContent='Tiếp'+(a&&filtered.includes(a)?' '+(filtered.indexOf(a)+1)+'/'+filtered.length:' · lỗi sau')

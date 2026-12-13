@@ -73,6 +73,29 @@ function releaseRoad({street,ribbon,env}){
  })
  for(const r of resources)r.dispose()
 }
+// Đáp án bỏ hộp ở khung có dưới 5 điểm LiDAR (bị che), nên một xe đang thấy rõ trên 6 camera có thể
+// mất 1-2 khung rồi hiện lại: trong 3D trông như nhấp nháy. Chỉ để hiển thị, nối liền mỗi track giữa
+// hai lần xuất hiện bằng hộp nội suy (đánh dấu 'fill', thêm vào cuối mảng nên chỉ số lỗi không đổi).
+// Với bài làm, không nối ở khung đáp án báo "bỏ sót" gần đó, để lỗi thiếu hộp vẫn nhìn thấy.
+function fillGaps(d){
+ const F=d.frames
+ for(const key of ['ref','cmp']){
+  const seen=new Map()
+  F.forEach((f,i)=>f[key].forEach(b=>{if(b[1]==null||b[1]===-1)return;const k=b[0]+'|'+b[1];if(!seen.has(k))seen.set(k,[]);seen.get(k).push([i,b])}))
+  for(const list of seen.values())for(let n=1;n<list.length;n++){
+   const [i0,a]=list[n-1],[i1,b]=list[n]
+   if(i1-i0<2||i1-i0>12)continue
+   for(let j=i0+1;j<i1;j++){
+    const u=(F[j].t-F[i0].t)/Math.max(.001,F[i1].t-F[i0].t),x=mix(a[2],b[2],u),z=mix(a[3],b[3],u)
+    if(key==='cmp'&&F[j].issues.some(e=>e.kinds.includes('miss')&&F[j].ref[e.ref_idx]&&Math.hypot(F[j].ref[e.ref_idx][2]-x,F[j].ref[e.ref_idx][3]-z)<2.5))continue
+    const box=a.slice()
+    box[2]=x;box[3]=z;box[4]=yawMix(a[4],b[4],u)
+    for(const q of [5,6,7,9])box[q]=mix(a[q],b[q],u)
+    box[8]='fill';F[j][key].push(box)
+   }
+  }
+ }
+}
 function buildRoad(d){
  if(road){scene.remove(road);scene.remove(roadTrack)}
  scene.environment=null
@@ -94,6 +117,7 @@ function buildRoad(d){
   const env=bake.fromCubemap(target.texture)
   target.dispose();bake.dispose()
   roadCache.set(d,{street,env,ribbon:guide(d)})
+  fillGaps(d)
   for(let [j,f] of d.frames.entries())for(let k of ['ref','cmp']){
    const last=d.frames[j-1]
    for(let b of f[k]){
@@ -246,7 +270,7 @@ function drawWorld(f,next,u,issue,show){
    const r=clamp(((X-pair.x)*dx+(Z-pair.z)*dz)/Math.max(.001,dx*dx+dz*dz),0,1)
    if(Math.hypot(X-pair.x-r*dx,Z-pair.z-r*dz)<.7+.5*Math.hypot(b[5],b[6]))continue
   }
-  if(!selected&&Math.hypot(X-(pair?.x??x),Z-(pair?.z??z))>60)continue
+  if(!selected&&Math.hypot(X-(pair?.x??x),Z-(pair?.z??z))>80)continue
   const variant=kind==='car'&&b[7]>1.75?(id===13?1:4):Math.abs(id)%6,code=kind+variant
   if(!models[code]){models[code]=trafficModel(kind,variant);models[code].traverse(o=>{if(o.isMesh&&!o.material.transparent)o.castShadow=o.receiveShadow=true});pool[code]=[];used[code]=0}
   const ix=used[code]++
