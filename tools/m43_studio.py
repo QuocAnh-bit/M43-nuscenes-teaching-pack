@@ -118,7 +118,10 @@ def _list_packs() -> list[dict[str, Any]]:
     if PACKS_ROOT.exists():
         for d in sorted(PACKS_ROOT.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
             if d.is_dir():
-                inspect_pack(d.name, f"Bộ đề: {d.name}", d)
+                # Tên hiển thị tuỳ chọn trong LABEL.txt (giữ nguyên mã thư mục để không lệch bài đã giao).
+                lab = d / "LABEL.txt"
+                name = lab.read_text(encoding="utf-8").strip()[:60] if lab.is_file() else ""
+                inspect_pack(d.name, f"Bộ đề: {name or d.name}", d)
     return packs
 
 
