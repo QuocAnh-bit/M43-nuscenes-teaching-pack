@@ -269,6 +269,7 @@ function paint(){
   else if(changed)cam=front(f)
   if(moved){
    $('frame').value=index
+   document.querySelectorAll('#pins .pin').forEach(p=>p.classList.toggle('on',+p.dataset.frame===index))
    if(onlyHere)renderCases()
   }
   syncCases();note();photo();prefetch(index)
@@ -371,7 +372,9 @@ function openScene(payload,fid,issue){
   const pin=document.createElement('button')
   pin.className='pin'
   pin.title=f.id+' · '+count
-  pin.setAttribute('aria-label',pin.title)
+  pin.dataset.tip='Khung '+i+' · '+count
+  pin.dataset.frame=i
+  pin.setAttribute('aria-label','Tới khung '+i+', '+count)
   pin.style.left=f.t/Math.max(.001,end)*100+'%'
   pin.style.setProperty('--count',Math.min(16,4+Math.ceil(Math.sqrt(rows.length)*3))+'px')
   pin.onclick=()=>{clearFilters();jump(rows[0])}

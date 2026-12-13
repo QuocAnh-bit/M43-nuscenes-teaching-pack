@@ -210,3 +210,10 @@ button:disabled{opacity:.5;cursor:default}
  #time{display:none}
  #world.inspecting #flag{max-width:96%;top:72px;left:50%;transform:translateX(-50%)}
 }
+/* Vạch lỗi trên thanh thời gian: vùng bấm rộng hơn, gợi ý khung khi rê chuột, tô vạch của khung đang xem */
+.pin{width:16px;height:30px;cursor:pointer}
+.pin:before{left:5px;transition:background .15s,transform .15s}
+.pin:hover:before,.pin:focus-visible:before{transform:scaleX(1.4)}
+.pin.on:before{background:#164cb7}
+.pin:after{content:attr(data-tip);position:absolute;bottom:calc(100% + 30px);left:50%;transform:translateX(-50%);white-space:nowrap;background:#101d2e;color:#fff;font-size:12px;font-weight:600;padding:4px 8px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .12s;z-index:5}
+.pin:hover:after,.pin:focus-visible:after{opacity:1}
