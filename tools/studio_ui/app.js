@@ -1404,7 +1404,7 @@ function renderRunHtml(run){
   // Lịch sử cũ lưu diff_id trên từng bài, còn bảng xếp hạng có thứ tự riêng.
   const ranked = new Set((run.batch?.rows || []).map(r => r.diff_id));
   const replay = rows.filter(r => r.ok && r.diff_id && !ranked.has(r.diff_id))
-    .map(r => driveButton(r.diff_id, 'CG · ' + r.student)).join('');
+    .map(r => driveButton(r.diff_id, 'Mô phỏng 3D · ' + r.student)).join('');
   const errs = rows.filter(r => !r.ok);
   const errHtml = errs.length ? noticeHtml('err', errs.map(r => `<div><strong>${esc(r.student)}</strong>: ${esc(r.error)}</div>`).join('')) : '';
   const detail = (run.batch && !run.batch.error && run.batch.rows) ? `<details class="disclose" open style="margin-top:4px;"><summary>Xếp hạng, chống chép bài &amp; xuất CSV</summary><div style="margin-top:10px;">${renderBatchHtml(run.batch)}</div></details>` : '';
@@ -1672,7 +1672,7 @@ function renderBatchHtml(d){
             <td class="num">${pct(r.f1)}</td>
             <td class="num">${r.mean_iou_3d ?? '—'}</td>
             <td class="num">${r.mean_yaw_deg ?? '—'}°</td>
-            <td class="act-col"><div class="row-actions">${driveButton(r.diff_id, 'Xem CG')}${r.errors_xlsx_url ? `<a class="btn sm" href="${esc(r.errors_xlsx_url)}" download title="File Excel riêng của học viên này: điểm từng tiêu chí và từng lỗi">${ico('download','ico-sm')}Lỗi <span class="count">${r.error_count ?? 0}</span></a>` : ''}<button class="btn sm ghost ext-only" onclick="printCertificate('${esc(String(r.student).replace(/['"\\<>]/g,''))}', ${r.score_100}, '${pct(r.f1)}', '${r.mean_iou_3d ?? '—'}', '${r.mean_yaw_deg ?? '—'}°', '${esc(r.cert)}')">${ico('printer','ico-sm')}Phiếu</button></div></td>
+            <td class="act-col"><div class="row-actions">${driveButton(r.diff_id, 'Mô phỏng')}${r.errors_xlsx_url ? `<a class="btn sm" href="${esc(r.errors_xlsx_url)}" download title="File Excel riêng của học viên này: điểm từng tiêu chí và từng lỗi">${ico('download','ico-sm')}Lỗi <span class="count">${r.error_count ?? 0}</span></a>` : ''}<button class="btn sm ghost ext-only" onclick="printCertificate('${esc(String(r.student).replace(/['"\\<>]/g,''))}', ${r.score_100}, '${pct(r.f1)}', '${r.mean_iou_3d ?? '—'}', '${r.mean_yaw_deg ?? '—'}°', '${esc(r.cert)}')">${ico('printer','ico-sm')}Phiếu</button></div></td>
           </tr>`).join('')}</tbody>
         </table></div>
       </div>
@@ -1755,7 +1755,7 @@ async function runDemoBatch(){
 
 /* Khung chờ khi chấm cả lớp: các bước + đồng hồ + bảng mờ, thay cho một dòng chữ đứng im. */
 function batchLoading(wrap, n){
-  const steps = ['Đọc bài nộp', `Chấm ${n} bài theo 6 tiêu chí`, 'Quét chống chép bài', 'Dựng CG & file Excel'];
+  const steps = ['Đọc bài nộp', `Chấm ${n} bài theo 6 tiêu chí`, 'Quét chống chép bài', 'Dựng mô phỏng 3D & file Excel'];
   wrap.innerHTML = `<div class="panel batch-wait" aria-busy="true">
     <div class="panel-head"><h3><span class="spinner"></span> Đang chấm cả lớp</h3><span class="muted" data-sec>0 giây</span></div>
     <div class="panel-body">
@@ -1838,9 +1838,9 @@ async function runConsensusQa(){
 
 
 /* Hành trình 3D. Dữ liệu chấm chỉ chuyển tới khung cùng nguồn của lần mở hiện tại. */
-function driveButton(id, label = 'Xem CG', fid, issue){
+function driveButton(id, label = 'Mô phỏng 3D', fid, issue){
   if(!id || CURRENT_ROLE !== 'teacher') return '';
-  const jump = fid ? `data-drive-frame="${esc(fid)}" data-drive-issue="${esc(JSON.stringify(issue || null))}" title="Mở CG tại ${esc(fid)}"` : '';
+  const jump = fid ? `data-drive-frame="${esc(fid)}" data-drive-issue="${esc(JSON.stringify(issue || null))}" title="Mở mô phỏng 3D tại ${esc(fid)}"` : '';
   return `<button type="button" class="btn sm soft drive-launch teacher-only" data-drive-id="${esc(id)}" ${jump} onclick="event.stopPropagation(); openDrive(this.dataset.driveId, this.dataset.driveFrame, JSON.parse(this.dataset.driveIssue || 'null'), this)">${ico('play','ico-sm')}${esc(label)}</button>`;
 }
 const drivePanel = document.getElementById('drivePanel');
@@ -1926,10 +1926,10 @@ async function openDrive(id, fid, issue, trigger){
     overlay.hidden = false;
     overlay.classList.remove('leaving');
     overlay.dataset.state = 'err';
-    status.textContent = message || 'Không thể mở CG. Hãy thử chấm lại bài.';
+    status.textContent = message || 'Không thể mở mô phỏng 3D. Hãy thử chấm lại bài.';
     document.getElementById('driveClose').focus();
   };
-  const timer = setTimeout(() => fail('CG tải quá lâu. Hãy quay lại và thử lại.'), 90000);
+  const timer = setTimeout(() => fail('Mô phỏng 3D tải quá lâu. Hãy quay lại và thử lại.'), 90000);
   signal.addEventListener('abort', () => clearTimeout(timer), {once:true});
   try {
     const res = await fetch('/api/drive', {
@@ -1971,9 +1971,9 @@ async function openDrive(id, fid, issue, trigger){
     document.getElementById('driveTools').scrollIntoView({block:'start'});
     const frame = document.createElement('iframe');
     frame.id = 'driveFrame';
-    frame.title = 'CG';
+    frame.title = 'Mô phỏng 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261213-drive24';
+    frame.src = '/ui/drive/index.html?v=20261213-drive25';
     driveStep(3, 'Đang dựng cảnh 3D…');
     frame.classList.add('warming');
     window.addEventListener('message', e => {
@@ -2008,7 +2008,7 @@ async function openDrive(id, fid, issue, trigger){
       } catch(_){ fail('Không chuyển được dữ liệu cho trình xem 3D.'); }
     }, {once:true, signal});
     drivePanel.appendChild(frame);
-  } catch(_){ fail('Không tải được CG. Kiểm tra kết nối tới BoxCoach3D và thử lại.'); }
+  } catch(_){ fail('Không tải được mô phỏng 3D. Kiểm tra kết nối tới BoxCoach3D và thử lại.'); }
 }
 
 // A local bookmark carries only the stored comparison ID and an optional focus.

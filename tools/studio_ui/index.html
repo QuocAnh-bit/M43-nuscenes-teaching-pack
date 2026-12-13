@@ -9,7 +9,7 @@
     /* Đặt theme trước khi vẽ trang để không bị nháy sai màu (cùng khóa m43_theme với app.js) */
     try { if(localStorage.getItem('m43_theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch(_) {}
   </script>
-  <link rel="stylesheet" href="/ui/style.css?v=20261213-drive24" />
+  <link rel="stylesheet" href="/ui/style.css?v=20261213-drive25" />
 </head>
 <body class="role-teacher mode-core">
   <!-- SIDEBAR -->
@@ -686,12 +686,12 @@
             <div id="driveTools" class="toolbar teacher-only">
               <div class="bev-seg" role="group" aria-label="Chế độ xem">
                 <button type="button" id="bevTab" class="active" aria-pressed="true" aria-controls="viewerClassic" onclick="closeDrive()">Camera &amp; BEV</button>
-                <button type="button" id="driveTab" aria-pressed="false" aria-controls="drivePanel" onclick="driveFromViewer()" disabled>CG</button>
+                <button type="button" id="driveTab" aria-pressed="false" aria-controls="drivePanel" onclick="driveFromViewer()" disabled>Mô phỏng 3D</button>
               </div>
               <button type="button" class="btn sm" id="driveGrade" onclick="backToGrade()">Về chấm bài</button>
               <button type="button" class="btn sm" id="driveMax" onclick="vwFullscreen('drivePanel')" hidden>Toàn màn hình</button>
             </div>
-            <section id="drivePanel" aria-label="CG" hidden>
+            <section id="drivePanel" aria-label="Mô phỏng 3D" hidden>
               <div id="driveOverlay" data-state="load">
                 <div class="dl-card">
                   <div class="dl-orb" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -809,6 +809,6 @@
       </div>
     </div>
   </dialog>
-  <script src="/ui/app.js?v=20261213-drive24"></script>
+  <script src="/ui/app.js?v=20261213-drive25"></script>
 </body>
 </html>
