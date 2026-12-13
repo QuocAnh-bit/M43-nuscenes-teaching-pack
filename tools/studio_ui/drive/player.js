@@ -91,19 +91,25 @@ function photo(){
  }
  ctx.setTransform(1.6,0,0,1.6,0,0);ctx.shadowBlur=0
  ctx.drawImage(imgs[cam],-x0*zoom,-y0*zoom,800*zoom,450*zoom)
- $('camName').textContent=names[cam]+(zoom>1.01?' · '+zoom.toFixed(1).replace('.',',')+'×':e&&!box?' · Không thấy hộp':'')
+ $('camName').textContent=names[cam]+(zoom>1.01?' · '+zoom.toFixed(1).replace('.',',')+'×':e&&!box?' · Hộp lỗi ở camera khác':'')
  $('magnify').hidden=!box||playing
  $('magnify').textContent=zoom>1.01?'Toàn cảnh':'Phóng to'
- if(!uv)return
- uv=uv.map((p,k)=>(p-2*(k%2?y0:x0))*zoom)
- const pt=i=>[uv[i*2]/2,uv[i*2+1]/2]
- ctx.lineWidth=2.6;ctx.strokeStyle=which?'#ffe15d':'#50ffde';ctx.shadowColor='#000';ctx.shadowBlur=3
- ctx.beginPath()
- for(let k=0;k<8;k++){
- ctx.moveTo(...pt(k));ctx.lineTo(...pt((k+1)%4+(k>=4?4:0)))
- if(k<4){ctx.moveTo(...pt(k));ctx.lineTo(...pt(k+4))}
+ const cube=(raw,width,color,alpha)=>{
+  const q=raw.map((p,k)=>(p-2*(k%2?y0:x0))*zoom),pt=i=>[q[i*2]/2,q[i*2+1]/2]
+  ctx.globalAlpha=alpha;ctx.lineWidth=width;ctx.strokeStyle=color;ctx.shadowColor='#000';ctx.shadowBlur=alpha<1?0:3
+  ctx.beginPath()
+  for(let k=0;k<8;k++){
+   ctx.moveTo(...pt(k));ctx.lineTo(...pt((k+1)%4+(k>=4?4:0)))
+   if(k<4){ctx.moveTo(...pt(k));ctx.lineTo(...pt(k+4))}
+  }
+  ctx.stroke();ctx.globalAlpha=1
+  return q
  }
- ctx.stroke()
+ // Mọi hộp 3D của khung (đáp án hoặc bài làm) chiếu mờ lên ảnh; hộp đang soi lỗi vẽ đậm phía trên.
+ const color=which?'#ffe15d':'#50ffde'
+ for(const [k,raw] of Object.entries(projections[cam][which]||{}))if(!e||+k!==e[key])cube(raw,1.6,color,.62)
+ if(!uv)return
+ uv=cube(uv,2.6,color,1)
  const xs=uv.filter((_,i)=>i%2===0).map(x=>x/2),ys=uv.filter((_,i)=>i%2).map(y=>y/2)
  let X=clamp(Math.min(...xs),3,648),Y=clamp(Math.min(...ys)-42,3,410)
  ctx.fillStyle=which?'#76450c':'#005e52';ctx.fillRect(X,Y,148,38);ctx.shadowBlur=0;ctx.fillStyle='#fff';ctx.font='600 23px Segoe UI'
