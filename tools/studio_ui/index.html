@@ -9,7 +9,7 @@
     /* Đặt theme trước khi vẽ trang để không bị nháy sai màu (cùng khóa m43_theme với app.js) */
     try { if(localStorage.getItem('m43_theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch(_) {}
   </script>
-  <link rel="stylesheet" href="/ui/style.css?v=20261213-drive21" />
+  <link rel="stylesheet" href="/ui/style.css?v=20261213-drive22" />
 </head>
 <body class="role-teacher mode-core">
   <!-- SIDEBAR -->
@@ -103,12 +103,13 @@
         <svg class="ico" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
       <div class="pack-picker">
-        <label class="pack-card" for="activePackSelect">
-          <svg class="ico" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg>
-          <span class="pack-label">Bộ đề đang chọn:</span>
-          <select id="activePackSelect" onchange="onPackChange()" aria-label="Bộ đề đang chọn"></select>
-        </label>
-        <span id="activePackMeta"></span>
+        <button type="button" class="pack-btn" id="packBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="packMenu" onclick="togglePackMenu()" title="Bộ đề dùng chung cho Giao bài, Chấm bài và Soi 3D">
+          <span class="pb-ico"><svg class="ico" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg></span>
+          <span class="pb-txt"><b id="packBtnName">—</b><small id="activePackMeta"></small></span>
+          <svg class="ico pb-caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <select id="activePackSelect" onchange="onPackChange()" aria-label="Bộ đề đang chọn" hidden></select>
+        <div class="pack-menu" id="packMenu" role="listbox" aria-label="Chọn bộ đề" hidden></div>
       </div>
       <div class="topbar-actions">
         <span class="pill amber ext-only" id="roleTopBadge">Giảng viên</span>
@@ -808,6 +809,6 @@
       </div>
     </div>
   </dialog>
-  <script src="/ui/app.js?v=20261213-drive21"></script>
+  <script src="/ui/app.js?v=20261213-drive22"></script>
 </body>
 </html>

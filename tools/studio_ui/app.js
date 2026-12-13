@@ -311,6 +311,42 @@ function populatePackSelectors(){
   renderWorkspace();
 }
 
+/* Nút chọn bộ đề trên thanh trên cùng: bảng chọn có ảnh, số scene, dung lượng */
+function renderPackMenu(){
+  const m = document.getElementById('packMenu');
+  if(!m) return;
+  m.innerHTML = `<div class="pm-head">Chọn bộ đề <span>Dùng chung cho Giao bài, Chấm bài và Soi 3D</span></div>
+    <div class="pm-list">${[...ALL_PACKS].sort((a, b) => (b.id === ACTIVE_PACK_ID) - (a.id === ACTIVE_PACK_ID)).map(p => {
+      const on = p.id === ACTIVE_PACK_ID;
+      return `<button type="button" role="option" aria-selected="${on}" class="pm-item${on ? ' on' : ''}" onclick="pickPack('${esc(p.id)}')">
+        ${thumbHtml(p)}<span class="pm-txt"><b>${esc(packName(p))}</b><small>${packScenes(p).length} scene · ${fmtSize(packSizeMb(p))} · ${esc(packScenes(p).slice(0, 2).join(', '))}</small></span>
+        ${on ? `<span class="pm-check">${ico('check','ico-sm')}</span>` : ''}</button>`; }).join('')}</div>
+    <button type="button" class="pm-foot" onclick="togglePackMenu(false); openTab('t-packs')">${ico('box','ico-sm')}Quản lý bộ đề…</button>`;
+}
+function togglePackMenu(open){
+  const m = document.getElementById('packMenu'), b = document.getElementById('packBtn');
+  if(!m) return;
+  open = open ?? m.hidden;
+  m.hidden = !open; b.setAttribute('aria-expanded', open);
+  if(open){ renderPackMenu(); m.querySelector('.pm-item.on, .pm-item')?.focus(); }
+}
+function pickPack(pid){
+  togglePackMenu(false);
+  if(pid === ACTIVE_PACK_ID) return;
+  selectPack(pid);
+  const p = getActivePack();
+  toast(`Đã chuyển sang bộ đề “${packName(p)}”. Giao bài, Chấm bài và Soi 3D dùng bộ đề này.`, 'ok');
+}
+document.addEventListener('click', e => { if(!e.target.closest('.pack-picker')) togglePackMenu(false); });
+document.addEventListener('keydown', e => {
+  const m = document.getElementById('packMenu');
+  if(!m || m.hidden) return;
+  if(e.key === 'Escape'){ togglePackMenu(false); document.getElementById('packBtn').focus(); }
+  if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+    const items = [...m.querySelectorAll('.pm-item')], i = items.indexOf(document.activeElement);
+    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus(); e.preventDefault();
+  }
+});
 function selectPack(pid){
   const replay = !drivePanel.hidden;
   if(pid !== ACTIVE_PACK_ID) resetViewer();
@@ -326,7 +362,10 @@ function renderActivePackDetails(){
   if(!p) return;
   try { localStorage.setItem('m43_pack', ACTIVE_PACK_ID); } catch(_) {}
   const sceneIds = packScenes(p);
-  document.getElementById('activePackMeta').textContent = `${sceneIds.length} scene · ${p.student_zips.length + p.teacher_zips.length} gói ZIP`;
+  const cams = sceneIds.length && p.manifest ? (heroCams(p, sceneIds[0])[0] === 'CAM_FRONT.jpg' ? ' · 6 camera' : ' · 1 camera') : '';
+  document.getElementById('activePackMeta').textContent = `Bộ đề đang dùng · ${sceneIds.length} scene${cams} · ${fmtSize(packSizeMb(p))}`;
+  document.getElementById('packBtnName').textContent = packName(p);
+  renderPackMenu();
   document.getElementById('activePackMeta').title = p.rel_root + '/';
   const zsub = document.getElementById('zipPanelSub');
   if(zsub) zsub.textContent = packName(p);
