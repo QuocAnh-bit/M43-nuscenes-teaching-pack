@@ -648,7 +648,7 @@ async function scanDataset(){
         <td class="nowrap"><code>${esc(s.name)}</code></td>
         <td class="num">${s.nbr_samples}</td>
         <td class="nowrap"><span class="tag">${esc(s.tags)}</span></td>
-        <td><div class="scene-desc">${esc(s.description)}</div></td>
+        <td><div class="scene-desc" title="${esc(s.description_en||'')}">${esc(s.description)}</div></td>
       </tr>`).join('')}</tbody></table>`;
     SCAN_CACHE[ACTIVE_ADAPTER] = html;
     wrap.innerHTML = html;

@@ -152,6 +152,43 @@ def _get_nusc(dataroot: Path, version: str = "v1.0-mini") -> Any:
     return nusc
 
 
+# Mô tả cảnh nuScenes gốc là tiếng Anh: bản dịch đầy đủ cho 10 scene mini, các scene khác dịch theo cụm từ.
+SCENE_DESC_VI = {
+    "scene-0061": "Xe tải đỗ, công trường, ngã tư, rẽ trái, đi sau một xe van",
+    "scene-0103": "Nhiều người đi bộ bên phải, chờ xe đang rẽ, dãy giá để xe đạp dài bên trái, người đi xe đạp",
+    "scene-0553": "Chờ ở ngã tư, xe đạp, xe tải lớn, người đi bộ qua vạch kẻ đường, người đẩy xe nôi",
+    "scene-0655": "Bãi đỗ xe, xe con đang đỗ, người băng qua đường ẩu, xe buýt nối toa, xe chăm sóc cây xanh",
+    "scene-0757": "Đến ngã tư đông xe, xe buýt, chờ ở ngã tư, xe đạp, người đi bộ",
+    "scene-0796": "Xe tay ga, người đi bộ trên vỉa hè, xe buýt, xe con, xe tải, hình nộm công nhân công trường, xe đạp, "
+                  "đi qua ngã tư, xe con vượt xe mình",
+    "scene-0916": "Bãi đỗ xe, giá để xe đạp, xe đạp đang đỗ, xe buýt, nhiều người đi bộ, xe tay ga đang đỗ, xe máy đang đỗ",
+    "scene-1077": "Ban đêm, đường lớn, trạm xe buýt, tốc độ cao, xe công trình",
+    "scene-1094": "Ban đêm, sau mưa, nhiều người đi bộ, phương tiện cá nhân (PMD), người xách túi, người băng qua đường ẩu, "
+                  "xe tải, xe tay ga",
+    "scene-1100": "Ban đêm, người đi bộ trên vỉa hè, người đi bộ qua vạch kẻ đường, xe tay ga, phương tiện cá nhân (PMD), "
+                  "ánh sáng khó quan sát",
+}
+_PHRASE_VI = [
+    ("construction vehicle", "xe công trình"), ("construction worker", "công nhân công trường"), ("construction", "công trường"),
+    ("intersection", "ngã tư"), ("crosswalk", "vạch kẻ đường"), ("jaywalker", "người băng qua đường ẩu"),
+    ("parking lot", "bãi đỗ xe"), ("parked", "đang đỗ"), ("pedestrians", "người đi bộ"), ("peds", "người đi bộ"),
+    ("ped", "người đi bộ"), ("sidewalk", "vỉa hè"), ("bicycles", "xe đạp"), ("bicycle", "xe đạp"), ("cyclist", "người đi xe đạp"),
+    ("motorcycle", "xe máy"), ("scooter", "xe tay ga"), ("truck", "xe tải"), ("bus stop", "trạm xe buýt"), ("bus", "xe buýt"),
+    ("cars", "xe con"), ("car", "xe con"), ("night", "ban đêm"), ("rain", "mưa"), ("turn left", "rẽ trái"),
+    ("turn right", "rẽ phải"), ("lane change", "chuyển làn"), ("high speed", "tốc độ cao"), ("traffic light", "đèn giao thông"),
+    ("cross", "băng qua"), ("wait at", "chờ ở"), ("many", "nhiều"), ("big street", "đường lớn"), ("difficult lighting", "ánh sáng khó quan sát"),
+]
+
+
+def _desc_vi(name: str, desc: str) -> str:
+    if name in SCENE_DESC_VI:
+        return SCENE_DESC_VI[name]
+    out = desc
+    for en, vi in _PHRASE_VI:
+        out = re.sub(rf"\b{re.escape(en)}\b", vi, out, flags=re.I)
+    return out
+
+
 def _scan_nuscenes(dataroot_str: str, version: str) -> dict[str, Any]:
     dataroot = Path(dataroot_str)
     if not dataroot.is_absolute():
@@ -176,7 +213,8 @@ def _scan_nuscenes(dataroot_str: str, version: str) -> dict[str, Any]:
             scenes.append({
                 "name": s["name"],
                 "nbr_samples": s["nbr_samples"],
-                "description": desc,
+                "description": _desc_vi(s["name"], desc),
+                "description_en": desc,
                 "tags": ", ".join(tags),
             })
         return {"ok": True, "adapter": "nuscenes", "dataroot": str(dataroot), "version": version, "scenes": scenes}
