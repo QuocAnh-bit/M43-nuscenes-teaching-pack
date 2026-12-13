@@ -1479,15 +1479,17 @@ def main() -> int:
     _ALLOWED_HOSTS.update(h.strip().lower() for h in args.allowed_host if h.strip())
     _ALLOW_ANY_HOST = bool(args.allow_any_host)
     if _ACCESS_KEY and not re.fullmatch(r"[A-Za-z0-9_-]{12,128}", _ACCESS_KEY):
-        print("[M43 Studio] LOI: M43_ACCESS_KEY phai dai 12-128 ky tu, chi gom chu, so, '-' va '_'.", flush=True)
+        print("[BoxCoach3D] LOI: M43_ACCESS_KEY phai dai 12-128 ky tu, chi gom chu, so, '-' va '_'.", flush=True)
         return 2
     if (_ALLOWED_HOSTS or _ALLOW_ANY_HOST) and not _ACCESS_KEY:
-        print("[M43 Studio] LOI: Studio dang duoc mo ra mang (--allowed-host / M43_ALLOWED_HOSTS / --allow-any-host) "
+        print("[BoxCoach3D] LOI: Studio dang duoc mo ra mang (--allowed-host / M43_ALLOWED_HOSTS / --allow-any-host) "
               "nhung chua dat M43_ACCESS_KEY. Khong co ma truy cap, ai co link cung xem duoc dap an 3D va tao/xoa task. "
               "Hay dat bien moi truong M43_ACCESS_KEY roi chay lai.", flush=True)
         return 2
-    if args.host not in ("127.0.0.1", "localhost", "::1"):
-        print("[M43 Studio] CANH BAO: dang nghe tren mang (%s). Studio KHONG co dang nhap: ai truy cap duoc cong nay deu xem duoc bai, bao cao va tao/xoa task. Chi dung o mang tin cay." % args.host, flush=True)
+    if args.host not in ("127.0.0.1", "localhost", "::1") and _ACCESS_KEY:
+        print("[BoxCoach3D] Dang nghe tren mang (%s), DA BAT ma truy cap: nguoi mo link phai nhap M43_ACCESS_KEY." % args.host, flush=True)
+    elif args.host not in ("127.0.0.1", "localhost", "::1"):
+        print("[BoxCoach3D] CANH BAO: dang nghe tren mang (%s). Studio KHONG co dang nhap: ai truy cap duoc cong nay deu xem duoc bai, bao cao va tao/xoa task. Chi dung o mang tin cay." % args.host, flush=True)
 
     server = ThreadingHTTPServer((args.host, args.port), M43Handler)
     url = f"http://{args.host}:{args.port}"
