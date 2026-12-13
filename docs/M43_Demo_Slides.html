@@ -366,7 +366,7 @@
 
     <div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:11px 16px;">
       <div class="small"><strong>Nhóm thực hiện:</strong> TV1 Dương Quốc Anh · TV2 Trương Duy Anh · TV3 Nguyễn Bình Anh · TV4 Hà Tiến Trịnh · TV5 Lê Hoàng Đức</div>
-      <div class="small muted">Đề tài M43 · <code>nuScenes-mini → 3D Annotation Teaching Pack &amp; M43 Studio</code></div>
+      <div class="small muted">Đề tài M43 · <code>nuScenes-mini → 3D Annotation Teaching Pack &amp; BoxCoach3D</code></div>
     </div>
   </section>
 
@@ -714,9 +714,9 @@
   </section>
 
   <!-- SLIDE 7: DEEP DIVE — WHY INTEGRATING EVERYTHING ON THE WEB SOLVES THE BROKEN WORKFLOW -->
-  <section class="slide" data-title="Đi sâu tích hợp trên Web: Tại sao cần M43 Studio?">
+  <section class="slide" data-title="Đi sâu tích hợp trên Web: Tại sao cần BoxCoach3D?">
     <div class="slide-head">
-      <span class="eyebrow blue">8 · Đi Sâu Bài Toán Tích Hợp Trên Web (<code>M43 Studio ↔ CVAT</code>)</span>
+      <span class="eyebrow blue">8 · Đi Sâu Bài Toán Tích Hợp Trên Web (<code>BoxCoach3D ↔ CVAT</code>)</span>
       <h2>Tại sao phải tích hợp lên Web thay vì chạy các công cụ rời rạc?</h2>
       <p class="lead">Nếu tách rời <em>script chuyển dữ liệu + CVAT + script chấm + ảnh xem lỗi</em>, giảng viên phải chuyển file qua lại 5–6 bước cho mỗi học viên. Tích hợp lên Web giải quyết dứt điểm <strong>4 bài toán kết nối thực tế</strong>:</p>
     </div>
@@ -933,7 +933,7 @@
         <div class="small muted">Bộ tệp kiểm thử chuẩn: <code>M43-Test-Kit-Mentor\3_Bai_Nop_Hoc_Vien_Test\</code></div>
       </div>
       <div style="display:flex; gap:10px; flex-wrap:wrap;">
-        <a class="action-btn" href="http://127.0.0.1:8765/" target="_blank">Mở M43 Studio (Core Mode) ↗</a>
+        <a class="action-btn" href="http://127.0.0.1:8765/" target="_blank">Mở BoxCoach3D (Core Mode) ↗</a>
         <a class="action-btn sec" href="http://127.0.0.1:8765/?mode=full" target="_blank">Mở Full Mode (?mode=full) ↗</a>
         <a class="action-btn sec" href="http://localhost:8080/" target="_blank">Mở CVAT Local (:8080) ↗</a>
       </div>
@@ -953,7 +953,7 @@
           <tr><th>Thành viên</th><th>Vai trò</th><th>Đóng góp nổi bật</th></tr>
         </thead>
         <tbody>
-          <tr><td><strong>TV1 · Dương Quốc Anh</strong></td><td>Lead &amp; Tích hợp</td><td>Pipeline 1 lệnh, gói <code>T19</code>, kiến trúc Web <code>M43 Studio</code>, Extension Game Tour, Docker, quản lý Git (0 conflict) &amp; Demo.</td></tr>
+          <tr><td><strong>TV1 · Dương Quốc Anh</strong></td><td>Lead &amp; Tích hợp</td><td>Pipeline 1 lệnh, gói <code>T19</code>, kiến trúc Web <code>BoxCoach3D</code>, Extension Game Tour, Docker, quản lý Git (0 conflict) &amp; Demo.</td></tr>
           <tr><td><strong>TV2 · Trương Duy Anh</strong></td><td>Dữ liệu &amp; Media</td><td>Chuyển đổi LiDAR <code>.pcd.bin→.pcd</code> (4ch), đồng bộ 1/6-cam, tối ưu JPEG &amp; kiểm chứng tái lập <code>T16, T25</code>.</td></tr>
           <tr><td><strong>TV3 · Nguyễn Bình Anh</strong></td><td>Lõi 3D &amp; Converter</td><td>Biến đổi tọa độ 3D, sửa gốc <code>BUG-05/06</code>, module chiếu 3D+BEV <code>preview_qa.py</code> (<code>T31</code>, fix <code>BUG-15</code>).</td></tr>
           <tr><td><strong>TV4 · Hà Tiến Trịnh</strong></td><td>QA &amp; Metrics</td><td><code>verify_gt.py</code>, chấm tự động <code>T32</code> + <code>BUG-18</code>, QA <code>T11/T18/T23</code>, round-trip 4 scene mới, PR #15–#21 (CVAT Org, Visual Diff, bảo mật).</td></tr>
