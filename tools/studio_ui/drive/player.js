@@ -314,7 +314,7 @@ function openScene(payload,fid,issue){
   boxes+=unique.size
   const n=rows.filter(l=>!l.warning).length
   errors+=n
-  const count=n+' lỗi'+(warnings.length?' · '+warnings.length+' lưu ý':'')
+  const count=unique.size+' hộp lỗi'+(warnings.length?' · '+warnings.length+' lưu ý':'')
   $('frame').add(new Option('Khung '+i+(!d.preview?f.graded?' · '+count:' · chưa chấm':''),i))
   if(!rows.length)return
   const pin=document.createElement('button')
@@ -331,8 +331,9 @@ function openScene(payload,fid,issue){
  'TP '+g.tp+' · FN '+g.fn+' · FP '+g.fp+(d.tracking?.graded?' · Đổi ID '+d.tracking.id_switches:'')+
  (g.unmatched_student_frames?.length?' · '+g.unmatched_student_frames.length+' khung ngoài đề.':''):
  'Kết quả cũ. Chấm lại để đối chiếu đầy đủ các tiêu chí.'
- $('browse').textContent=errors+' lỗi'+(all.length>errors?' +':'')
- $('kind').add(new Option('Tất cả ('+all.length+')',''))
+ $('browse').textContent=boxes+' hộp lỗi'+(all.length>errors?' +':'')
+ $('browse').title=errors+' lượt lỗi trên '+boxes+' hộp (một hộp có thể sai nhiều tiêu chí)'
+ $('kind').add(new Option('Tất cả ('+all.length+' lượt)',''))
  for(const [k,n] of counts)$('kind').add(new Option((descriptions[k]?.[0]||k)+' ('+n+')',k))
  $('errorNav').hidden=$('lesson').hidden=!all.length
  $('browse').hidden=$('cmp').parentElement.hidden=d.preview

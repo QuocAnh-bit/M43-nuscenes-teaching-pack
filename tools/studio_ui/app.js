@@ -1832,7 +1832,7 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Hành trình 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261213-drive3';
+    frame.src = '/ui/drive/index.html?v=20261213-drive4';
     status.textContent = 'Đang dựng cảnh 3D…';
     window.addEventListener('message', e => {
       if(!live() || e.origin !== location.origin || e.source !== frame.contentWindow) return;
