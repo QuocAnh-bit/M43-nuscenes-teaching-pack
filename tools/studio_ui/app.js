@@ -298,7 +298,7 @@ function populatePackSelectors(){
   const wrap = document.getElementById('allPacksWrap');
   wrap.innerHTML = ALL_PACKS.length ? `<table>
     <thead><tr><th>Bộ đề</th><th class="num">Dung lượng</th><th></th></tr></thead>
-    <tbody>${[...ALL_PACKS].sort((a, b) => (b.id === ACTIVE_PACK_ID) - (a.id === ACTIVE_PACK_ID)).map(p => {
+    <tbody>${sortedPacks().map(p => {
       const on = p.id === ACTIVE_PACK_ID;
       return `<tr class="pack-row ${on ? 'is-active' : ''}" onclick="selectPack('${esc(p.id)}')" title="${esc(p.rel_root)}/">
       <td><div class="pk">${thumbHtml(p)}<div class="pk-txt"><strong>${esc(packName(p))}</strong><div class="cell-sub">${packScenes(p).length} scene · ${p.student_zips.length + p.teacher_zips.length} file ZIP</div></div></div></td>
@@ -312,11 +312,16 @@ function populatePackSelectors(){
 }
 
 /* Nút chọn bộ đề trên thanh trên cùng: bảng chọn có ảnh, số scene, dung lượng */
+// Bộ đang dùng lên đầu, bộ chính thức kế tiếp, còn lại theo tên (Bài 1, Bài 2, ... đúng thứ tự số)
+function sortedPacks(){
+  const rank = p => p.id === ACTIVE_PACK_ID ? 0 : (p.id === 'default' ? 1 : 2);
+  return [...ALL_PACKS].sort((a, b) => rank(a) - rank(b) || packName(a).localeCompare(packName(b), 'vi', {numeric: true}));
+}
 function renderPackMenu(){
   const m = document.getElementById('packMenu');
   if(!m) return;
   m.innerHTML = `<div class="pm-head">Chọn bộ đề <span>Dùng chung cho Giao bài, Chấm bài và Soi 3D</span></div>
-    <div class="pm-list">${[...ALL_PACKS].sort((a, b) => (b.id === ACTIVE_PACK_ID) - (a.id === ACTIVE_PACK_ID)).map(p => {
+    <div class="pm-list">${sortedPacks().map(p => {
       const on = p.id === ACTIVE_PACK_ID;
       return `<button type="button" role="option" aria-selected="${on}" class="pm-item${on ? ' on' : ''}" onclick="pickPack('${esc(p.id)}')">
         ${thumbHtml(p)}<span class="pm-txt"><b>${esc(packName(p))}</b><small>${packScenes(p).length} scene · ${fmtSize(packSizeMb(p))} · ${esc(packScenes(p).slice(0, 2).join(', '))}</small></span>
