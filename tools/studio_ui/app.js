@@ -1005,7 +1005,11 @@ function m43Dialog(o){
 }
 
 /* --- CVAT: giao bài theo tổ chức, thu hồi / chốt, kéo về chấm cả lớp; trạng thái lưu ở server --- */
-let CVAT_MEMBERS = [], CVAT_ASSIGN = [], CVAT_EXTRA = [];
+let CVAT_MEMBERS = [], CVAT_ASSIGN = [];
+/* Tài khoản học viên thêm tay: nhớ trong trình duyệt để lần sau chỉ việc tích và giao */
+let CVAT_EXTRA = (() => { try { return JSON.parse(localStorage.getItem('m43_cvat_extra') || '[]'); } catch(_){ return []; } })();
+const saveExtra = () => { try { localStorage.setItem('m43_cvat_extra', JSON.stringify(CVAT_EXTRA)); } catch(_){} };
+const CVAT_PICKED = new Set();
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 function saveCvatForm(){
@@ -1059,20 +1063,42 @@ function renderMembers(){
   box.innerHTML = rows.map(m => {
     const done = m.user_id && have.has(m.user_id);
     return `<label>
-      <input type="checkbox" class="cvat-m-chk" data-user="${esc(m.username)}" data-uid="${m.user_id ?? ''}" ${done ? 'disabled' : ''} />
+      <input type="checkbox" class="cvat-m-chk" data-user="${esc(m.username)}" data-uid="${m.user_id ?? ''}" ${done ? 'disabled' : (CVAT_PICKED.has(m.username) ? 'checked' : '')} onchange="pickMember(this)" />
       <span style="min-width:0;flex:1;"><strong>${esc(m.username)}</strong> <span class="muted">${esc(m.name)}</span></span>
-      ${done ? '<span class="pill ok">Đã giao</span>' : `<span class="pill">${esc(m.role)}</span>`}</label>`;
+      ${done ? '<span class="pill ok">Đã giao</span>' : `<span class="pill">${m.user_id ? esc(m.role) : 'tự thêm'}</span>`}
+      ${m.user_id ? '' : `<button type="button" class="x-btn" title="Bỏ tài khoản này khỏi danh sách" onclick="event.preventDefault();removeManualStudent(${esc(JSON.stringify(m.username))})">×</button>`}</label>`;
   }).join('');
+  updateAssignBtn();
 }
 function addManualStudent(){
   const inp = document.getElementById('cvatExtraUser');
-  const u = inp.value.trim();
-  if(!u) return;
-  if(!CVAT_EXTRA.includes(u)) CVAT_EXTRA.push(u);
+  const names = inp.value.split(/[\s,;]+/).map(s => s.replace(/^@/, '').trim()).filter(Boolean);
+  if(!names.length){ inp.focus(); return; }
+  names.forEach(u => {
+    const hit = CVAT_MEMBERS.find(m => m.username.toLowerCase() === u.toLowerCase());
+    const name = hit ? hit.username : u;
+    if(!hit && !CVAT_EXTRA.some(x => x.toLowerCase() === u.toLowerCase())) CVAT_EXTRA.push(u);
+    CVAT_PICKED.add(name);
+  });
+  saveExtra();
   inp.value = '';
   renderMembers();
-  const chk = Array.from(document.querySelectorAll('.cvat-m-chk')).find(c => c.dataset.user === u);
-  if(chk) chk.checked = true;
+  toast(`Đã thêm và chọn ${names.length} tài khoản. Bấm "Giao bài" là xong.`, 'ok');
+}
+function removeManualStudent(u){
+  CVAT_EXTRA = CVAT_EXTRA.filter(x => x !== u); CVAT_PICKED.delete(u); saveExtra(); renderMembers();
+}
+function pickMember(c){ c.checked ? CVAT_PICKED.add(c.dataset.user) : CVAT_PICKED.delete(c.dataset.user); updateAssignBtn(); }
+function toggleAllMembers(){
+  const boxes = [...document.querySelectorAll('.cvat-m-chk:not(:disabled)')];
+  const on = boxes.some(c => !c.checked);
+  boxes.forEach(c => { c.checked = on; on ? CVAT_PICKED.add(c.dataset.user) : CVAT_PICKED.delete(c.dataset.user); });
+  updateAssignBtn();
+}
+function updateAssignBtn(){
+  const t = document.getElementById('assignBtnText'); if(!t) return;
+  const n = document.querySelectorAll('.cvat-m-chk:checked').length;
+  t.textContent = n ? `Giao bài cho ${n} học viên` : 'Giao bài cho học viên đã chọn';
 }
 
 function asgStatus(a){
@@ -1255,7 +1281,9 @@ async function cvatAssignBatch(){
       log.textContent = `${d.created ? '✓' : '!'} Đã giao ${d.created}/${students.length} bài (${sec}s)\n` + d.results.map(r =>
         r.ok ? `• ${r.username}: task #${r.task_id} ✓` : `• ${r.username}: ${r.skipped ? 'bỏ qua' : '✗'} ${r.error}${r.task_id && !r.skipped ? ' (task #' + r.task_id + ' đã tạo nhưng chưa hoàn tất — kiểm tra trên CVAT)' : ''}`).join('\n');
       CVAT_ASSIGN = d.assignments || [];
+      d.results.forEach(r => { if(r.ok) CVAT_PICKED.delete(r.username); });
       renderAssignments(); renderMembers();
+      toast(`Đã giao ${d.created}/${students.length} bài`, d.created === students.length ? 'ok' : 'err');
     } else { log.textContent = '✗ ' + d.error; }
   } catch(e){ log.textContent = '✗ ' + e; }
   finally { clearInterval(tm); setBtnLoading(btn, false); }
@@ -1973,7 +2001,7 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Mô phỏng 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261213-drive26';
+    frame.src = '/ui/drive/index.html?v=20261213-drive27';
     driveStep(3, 'Đang dựng cảnh 3D…');
     frame.classList.add('warming');
     window.addEventListener('message', e => {

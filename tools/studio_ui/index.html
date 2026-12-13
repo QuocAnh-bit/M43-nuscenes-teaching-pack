@@ -9,7 +9,7 @@
     /* Đặt theme trước khi vẽ trang để không bị nháy sai màu (cùng khóa m43_theme với app.js) */
     try { if(localStorage.getItem('m43_theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch(_) {}
   </script>
-  <link rel="stylesheet" href="/ui/style.css?v=20261213-drive26" />
+  <link rel="stylesheet" href="/ui/style.css?v=20261213-drive27" />
 </head>
 <body class="role-teacher mode-core">
   <!-- SIDEBAR -->
@@ -437,21 +437,22 @@
                   <div class="field">
                     <div class="row" style="margin:0; justify-content:space-between;">
                       <span class="field-label">Học viên</span>
-                      <label class="check" style="font-size:12.5px;"><input type="checkbox" id="cvatShowAll" onchange="renderMembers()" /> Hiện cả giảng viên / quản trị</label>
+                      <span style="display:flex;gap:12px;align-items:center;"><button type="button" class="link-btn" onclick="toggleAllMembers()">Chọn tất cả</button><label class="check" style="font-size:12.5px;"><input type="checkbox" id="cvatShowAll" onchange="renderMembers()" /> Hiện cả giảng viên</label></span>
                     </div>
                     <div id="cvatMembers" class="member-list"><span class="muted">Kết nối CVAT và nhập tổ chức để tải danh sách học viên.</span></div>
                   </div>
-                  <div class="row" style="margin:0;">
-                    <input type="text" id="cvatExtraUser" placeholder="Thêm username học viên" aria-label="Thêm username học viên" style="flex:1; min-width:160px;" />
-                    <button class="btn" onclick="addManualStudent()">Thêm</button>
+                  <div class="add-acc">
+                    <input type="text" id="cvatExtraUser" placeholder="Username CVAT, vd: hv_an" aria-label="Thêm tài khoản học viên" onkeydown="if(event.key==='Enter'){event.preventDefault();addManualStudent();}" />
+                    <button class="btn" onclick="addManualStudent()">+ Thêm</button>
                   </div>
+                  <small class="muted add-acc-hint">Thêm tài khoản là tự tích chọn, nhớ lại cho lần sau. Có thể dán nhiều username cách nhau bởi dấu phẩy.</small>
                 </div>
                 <div class="toolbar" style="margin-top:14px;">
-                  <button class="btn primary block" id="btnAssignBatch" onclick="cvatAssignBatch()"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg>Giao bài cho học viên đã chọn</button>
+                  <button class="btn primary block" id="btnAssignBatch" onclick="cvatAssignBatch()"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg><span id="assignBtnText">Giao bài cho học viên đã chọn</span></button>
                   <button class="btn" id="btnCreateTea" onclick="cvatCreateTeacher()" title="Tạo task chứa đáp án GT để giảng viên xem trên CVAT">Tạo task đáp án</button>
                 </div>
                 <details class="disclose" style="margin-top:14px;">
-                  <summary>Giao nhanh 1 task không gán tài khoản</summary>
+                  <summary>Giao 1 task không gắn tài khoản (ít dùng)</summary>
                   <div class="row" style="margin-top:8px;">
                     <input type="text" id="cvatStudentName" placeholder="Tên học viên, vd: NguyenVanA" aria-label="Tên học viên" style="flex:1; min-width:170px;" />
                     <button class="btn" id="btnAssignStu" onclick="cvatAssignStudent()">Giao nhanh</button>
@@ -809,6 +810,6 @@
       </div>
     </div>
   </dialog>
-  <script src="/ui/app.js?v=20261213-drive26"></script>
+  <script src="/ui/app.js?v=20261213-drive27"></script>
 </body>
 </html>

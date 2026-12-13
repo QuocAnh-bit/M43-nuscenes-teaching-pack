@@ -1215,3 +1215,11 @@ pre.term#cvatLog { background: var(--surface-3); color: var(--text-2); border: 1
 @media (max-width: 760px) { .pb-kicker { display: none; } .pack-btn { max-width: 60vw; } }
 .pb-txt { gap: 2px; }
 .pb-txt #activePackMeta { font-size: 12px; }
+/* Thêm tài khoản học viên: một dòng, Enter là thêm và tự tích */
+.add-acc { display: flex; gap: 8px; margin: 0; }
+.add-acc input { flex: 1; min-width: 160px; }
+.add-acc-hint { display: block; margin-top: -4px; font-size: 12px; }
+.link-btn { background: none; border: 0; padding: 0; color: var(--primary, #2563eb); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }
+.member-list .x-btn { background: none; border: 0; color: var(--muted, #8a94a6); font-size: 18px; line-height: 1; padding: 0 4px; cursor: pointer; border-radius: 4px; }
+.member-list .x-btn:hover { color: var(--danger, #dc2626); background: var(--surface-2); }
