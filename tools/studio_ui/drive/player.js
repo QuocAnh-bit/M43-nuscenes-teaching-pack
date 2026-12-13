@@ -24,7 +24,7 @@ function icon(id,key=id){$(id).innerHTML='<svg aria-hidden="true" viewBox="0 0 2
 for(let id of ['full','top','reset','wide','prev','step','trace'])icon(id)
 icon('expand','full')
 const cameraLabels={CAM_FRONT_LEFT:'Trước trái',CAM_FRONT:'Phía trước',CAM_FRONT_RIGHT:'Trước phải',CAM_BACK_LEFT:'Sau trái',CAM_BACK:'Phía sau',CAM_BACK_RIGHT:'Sau phải',image_0:'Phía trước'}
-let slow=0,d,F,t=0,index=0,mode='teacher',playing=false,auto=false,cam=0,prevTime=0,all=[],manual=null,active=null,end=0,cache=new Map(),seq=0,oldFrame=-1
+let held=null,acked=new Set(),slow=0,d,F,t=0,index=0,mode='teacher',playing=false,auto=false,cam=0,prevTime=0,all=[],manual=null,active=null,end=0,cache=new Map(),seq=0,oldFrame=-1
 let tiles=[],names=[],cameraKey=''
 function front(f){
  return Math.max(0,f.cams.findIndex(c=>/^(CAM_FRONT|image_0)\./i.test(c)))
@@ -261,8 +261,26 @@ function paint(){
  $('seek').value=t
  drawWorld(f,n,u,a?.issue,f.graded?mode:'teacher')
 }
+// Chế độ "Dừng ở lỗi": gặp lỗi thì dừng hẳn, chuyển sang Soi lỗi 3D (hộp đáp án và hộp bài làm
+// chồng lên nhau, ảnh camera phóng vào hộp lỗi). Bấm OK (hoặc Enter / Space) mới xem lỗi kế tiếp
+// trong cùng khung, hết lỗi của khung thì phát tiếp.
+function hold(l){
+ held=l;focusId=l.id;inspectTarget=true
+ $('ack').hidden=false
+ run(false)
+}
+function acknowledge(){
+ if(!held)return
+ for(const l of byFrame[held.i])if(l.issue===held.issue)acked.add(l.id)
+ const nextHere=byFrame[index].find(l=>!l.warning&&(!filter||l.kind===filter)&&!acked.has(l.id))
+ if(nextHere){hold(nextHere);return}
+ held=null;$('ack').hidden=true;focusId=null;inspectTarget=false
+ run(true)
+}
 function run(on){
- if(on&&t>=end&&end>0){t=0;focusId=null}
+ if(on&&held){acknowledge();return}
+ if(!on&&!held)$('ack').hidden=true
+ if(on&&t>=end&&end>0){t=0;focusId=null;acked.clear()}
  if(on){
   inspectTarget=false
   if(reviewing)browse(false)
@@ -281,15 +299,19 @@ function tick(now){
   if(t>=stop){
    if(manual){inspectTarget=true;focusId=manual.id;manual=null}
    run(false)
-  }else paint()
+  }else{
+   paint()
+   if(auto&&!manual&&active&&!active.warning&&!acked.has(active.id))hold(active)
+  }
  }
  requestAnimationFrame(tick)
 }
 function move(to){
- manual=null;focusId=null;inspectTarget=false;t=clamp(to,0,end);run(false)
+ held=null;manual=null;focusId=null;inspectTarget=false;t=clamp(to,0,end);run(false)
 }
 function jump(l,replay=false){
  if(!l)return
+ held=null
  manual=replay?l:null;focusId=l.id;inspectTarget=!replay
  t=replay?Math.max(0,l.start-1.45):l.start
  orbit=0;zoom=1
@@ -351,7 +373,7 @@ function openScene(payload,fid,issue){
  $('errorNav').hidden=$('lesson').hidden=!all.length
  $('browse').hidden=$('cmp').parentElement.hidden=d.preview
  for(const id of ['backIssue','next','lesson'])$(id).disabled=!all.length
- $('lesson').title='Phát chậm ở '+byFrame.filter(l=>l.length).length+' khung có lỗi'
+ $('lesson').title='Dừng ở '+byFrame.filter(l=>l.length).length+' khung có lỗi, bấm OK để đi tiếp'
  filtered=all
  buildRoad(d)
  const at=F.findIndex(f=>f.id===fid)
@@ -409,7 +431,8 @@ $('ref').onclick=()=>setMode('teacher');$('cmp').onclick=()=>setMode('student')
 $('top').onclick=()=>{topView=!topView;$('top').setAttribute('aria-pressed',topView);orbit=0;zoom=1;paint()}
 $('reset').onclick=()=>{inspectTarget=false;note();topView=false;orbit=0;zoom=1;$('top').setAttribute('aria-pressed',false);paint()}
 $('wide').onclick=()=>{if(document.body.classList.contains('present'))present(false);$('wide').setAttribute('aria-pressed',document.body.classList.toggle('wide'));resize()}
-$('lesson').onclick=()=>{auto=!auto;$('lesson').setAttribute('aria-pressed',auto);if(!auto)manual=null;note()}
+$('lesson').onclick=()=>{auto=!auto;$('lesson').setAttribute('aria-pressed',auto);acked.clear();if(!auto){manual=null;if(held){held=null;$('ack').hidden=true}}note()}
+$('ack').onclick=acknowledge
 $('speed').onchange=note
 $('full').onclick=async()=>{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
 document.addEventListener('keydown',e=>{
@@ -421,6 +444,7 @@ document.addEventListener('keydown',e=>{
  }
  if(e.code==='KeyP'&&innerWidth>1050&&!e.ctrlKey&&!e.altKey){$('present').click();return}
  if(e.code==='Space'&&e.target.matches('button')||e.target.matches('select,input')||e.altKey||e.ctrlKey)return
+ if(held&&(e.code==='Enter'||e.code==='NumpadEnter')){e.preventDefault();acknowledge();return}
  const key={Space:'play',ArrowLeft:'prev',ArrowRight:'step',KeyC:'compare',KeyN:'next'}[e.code]
  if(key){e.preventDefault();$(key).click()}
 })

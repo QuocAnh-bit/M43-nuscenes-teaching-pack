@@ -72,7 +72,7 @@ body.wide main{grid-template-columns:1fr}body.wide aside{display:none}body.wide 
 @media(max-width:1140px) and (min-width:751px){#flag{top:18px;left:44%;font-size:13px}}
 
 </style>
-<link rel="stylesheet" href="projector.css">
+<link rel="stylesheet" href="projector.css?v=20261213-drive9">
 <style>
 #submission{font-size:14px;min-width:0;max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#33475b;font-weight:600}
 #driveBack{color:#174da4}
@@ -83,13 +83,14 @@ body.wide main{grid-template-columns:1fr}body.wide aside{display:none}body.wide 
 <body><div id="loader" role="status">Mở Hành trình 3D trong M43 Studio.</div>
 <header><button id="driveBack">‹ BEV &amp; Cam</button><div class="space"></div>
 <span id="submission"></span>
-<button id="lesson" aria-pressed="false" title="Tự phát chậm ở mọi khung có lỗi"><i></i>Tự chậm khi lỗi</button>
+<button id="lesson" aria-pressed="false" title="Dừng ở từng lỗi, khoanh vùng lỗi, bấm OK để đi tiếp"><i></i>Dừng ở lỗi</button>
 <button id="present" aria-pressed="false" title="Trình chiếu trên màn hình lớn (P)"><svg viewBox="0 0 24 24"><path d="M3 4h18v12H3zM12 16v4m-4 1 4-2 4 2"/></svg><span id="presentName">Trình chiếu</span></button>
 <button class="ico" id="full" title="Toàn màn hình" aria-label="Toàn màn hình"></button></header>
 <main>
 <section id="world" aria-label="Cảnh 3D theo vị trí xe. Kéo để xoay, cuộn để thu phóng.">
 <div class="gauge"><div id="km">0</div><small>km/h</small></div>
 <div id="target" hidden></div><div id="flag" hidden></div>
+<button id="ack" hidden title="Đã xem lỗi này, phát tiếp (Enter)">OK · đi tiếp</button>
 <div class="tools">
 <button id="trace" class="ico" title="Ẩn hoặc hiện hành trình ghi nhận" aria-label="Ẩn hoặc hiện hành trình" aria-pressed="true"></button>
 <button id="top" class="ico" title="Nhìn từ trên cao" aria-label="Nhìn từ trên cao" aria-pressed="false"></button>
@@ -138,6 +139,6 @@ $('driveBack').onclick=()=>tellStudio('m43-close')
 <script src="vehicle.js"></script>
 <script src="traffic.js"></script>
 <script src="street.js"></script>
-<script src="drive.js?v=20261213-drive8"></script>
-<script src="player.js?v=20261213-drive8"></script>
+<script src="drive.js?v=20261213-drive9"></script>
+<script src="player.js?v=20261213-drive9"></script>
 </body></html>

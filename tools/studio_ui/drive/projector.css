@@ -37,6 +37,8 @@ body{--blue:#1657ce;--edge:#d7dfe9;--muted:#46576b}
 #present:hover,#present[aria-pressed=true]{color:white;background:#155bd7;border-color:#155bd7}
 #teacherBox{display:none}
 #maincam,#cams,#note{transition:box-shadow .18s ease}
+#ack{position:absolute;left:50%;bottom:132px;transform:translateX(-50%);z-index:6;background:#bd3512;color:#fff;border:2px solid #ffc6a7;border-radius:999px;padding:11px 22px;font-weight:700;font-size:clamp(15px,1.15vw,20px);box-shadow:0 6px 18px #0005;cursor:pointer}
+#ack:hover{background:#a12c0e}
 #frame{font-size:14px}
 #lesson{border:0}
 #time{min-width:120px}
