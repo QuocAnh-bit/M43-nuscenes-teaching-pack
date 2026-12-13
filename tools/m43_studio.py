@@ -1092,6 +1092,10 @@ class M43Handler(BaseHTTPRequestHandler):
             ctype = "text/css; charset=utf-8"
         elif target.suffix == ".html":
             ctype = "text/html; charset=utf-8"
+        elif target.suffix == ".svg":
+            ctype = "image/svg+xml"
+        elif target.suffix == ".ico":
+            ctype = "image/x-icon"
         elif target.suffix in (".md", ".csv", ".txt", ".json"):
             ctype = {".md": "text/plain", ".csv": "text/csv", ".txt": "text/plain", ".json": "application/json"}[target.suffix] + "; charset=utf-8"
         data = target.read_bytes()
@@ -1170,6 +1174,9 @@ class M43Handler(BaseHTTPRequestHandler):
             return
         if parsed.path in ("/", "/index.html"):
             self._send_file(UI_DIR / "index.html", "text/html; charset=utf-8")
+            return
+        if parsed.path == "/favicon.ico":
+            self._send_file(UI_DIR / "favicon.ico")
             return
         if parsed.path.startswith("/ui/"):
             rel = parsed.path[len("/ui/"):]
