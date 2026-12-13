@@ -105,7 +105,11 @@ class CVATClient:
                     return resp.status, raw.decode("utf-8", errors="replace")
         except urllib.error.HTTPError as exc:
             err_body = exc.read().decode("utf-8", errors="replace")
-            raise RuntimeError(f"CVAT HTTP {exc.code} on {method} {path}: {err_body[:400]}") from exc
+            hint = ""
+            if exc.code == 400 and path == "/api/auth/login":
+                hint = (" → CVAT không nhận username/mật khẩu. Tài khoản đăng nhập bằng Google/GitHub không có mật khẩu CVAT:"
+                        " hãy dùng API token (Settings → Security) và để trống ô mật khẩu.")
+            raise RuntimeError(f"CVAT HTTP {exc.code} on {method} {self.public_url}{path}: {err_body[:400]}{hint}") from exc
         except urllib.error.URLError as exc:
             raise RuntimeError(
                 f"Không kết nối được tới CVAT tại {self.public_url} ({exc.reason}). "
