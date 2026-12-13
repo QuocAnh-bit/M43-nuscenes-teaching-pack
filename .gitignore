@@ -38,3 +38,6 @@ Thumbs.db
 
 # Secrets cho test CVAT cục bộ (không commit)
 .cvat_secrets.json
+
+deploy/vps/.env
+demo_samples/

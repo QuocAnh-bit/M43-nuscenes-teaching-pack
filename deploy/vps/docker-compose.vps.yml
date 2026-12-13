@@ -1,0 +1,38 @@
+# BoxCoach3D tren VPS: Studio (khong mo cong ra ngoai) + Caddy (HTTPS tu dong, Let's Encrypt).
+# Chay tu thu muc goc repo:  docker compose -f deploy/vps/docker-compose.vps.yml --env-file deploy/vps/.env up -d --build
+services:
+  studio:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    container_name: boxcoach3d
+    environment:
+      - M43_ALLOWED_HOSTS=${DOMAIN:?Thieu DOMAIN trong deploy/vps/.env}
+      - M43_ACCESS_KEY=${M43_ACCESS_KEY:?Thieu M43_ACCESS_KEY trong deploy/vps/.env}
+      - M43_DEMO_DIR=/app/demo_samples
+    volumes:
+      - ../../data:/app/data
+      - ../../data_pack:/app/data_pack
+      - ../../demo_samples:/app/demo_samples:ro
+    expose:
+      - "8765"
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    container_name: boxcoach3d-caddy
+    depends_on: [studio]
+    environment:
+      - DOMAIN=${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:
