@@ -954,7 +954,13 @@ class M43Handler(BaseHTTPRequestHandler):
     def _guard(self) -> bool:
         """Chặn Host lạ (DNS rebinding) và request chéo trang. Trả False nếu đã từ chối."""
         host = self.headers.get("Host")
-        if not host_allowed(host, _ALLOWED_HOSTS, _ALLOW_ANY_HOST) or not origin_allowed(self.headers.get("Origin"), host):
+        origin = self.headers.get("Origin")
+        # Extension chiếu hộp 3D (MV3) đọc thông số camera từ service worker, trình duyệt gắn Origin
+        # chrome-extension://. Chỉ mở đúng một API chỉ-đọc, không chứa đáp án: GET /api/calibration.
+        if (origin or "").lower().startswith("chrome-extension://") and self.command == "GET" \
+                and urlparse(self.path).path == "/api/calibration":
+            origin = None
+        if not host_allowed(host, _ALLOWED_HOSTS, _ALLOW_ANY_HOST) or not origin_allowed(origin, host):
             self.send_error(HTTPStatus.FORBIDDEN, "Forbidden host or origin")
             return False
         if urlparse(self.path).path == "/login" or access_cookie_ok(self.headers.get("Cookie"), _ACCESS_KEY):

@@ -46,6 +46,24 @@ def main() -> int:
     from http.server import ThreadingHTTPServer
     from tools import m43_studio as ms
 
+    # Extension chiếu hộp 3D (Origin chrome-extension://) chỉ được đọc thông số camera, không gì khác.
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), ms.M43Handler)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    ext = {"Origin": "chrome-extension://abcdefghijklmnop"}
+    try:
+        st, _, _ = req(port, "GET", "/api/calibration?scene=scene-0061", headers=ext)
+        check("X1 Extension đọc được /api/calibration", st == 200, f"HTTP {st}")
+        st, _, _ = req(port, "GET", "/files/data_pack/teacher/scene_01_easy_teacher.zip", headers=ext)
+        check("X2 Extension không tải được file đáp án", st == 403, f"HTTP {st}")
+        st, _, _ = req(port, "POST", "/api/drive", b'{"pack_id":"default","scene_id":"scene_01_easy"}',
+                       {"Content-Type": "application/json", **ext})
+        check("X3 Extension không gọi được /api/drive", st == 403, f"HTTP {st}")
+        st, _, _ = req(port, "POST", "/api/calibration", b"{}", {"Content-Type": "application/json", **ext})
+        check("X4 Extension chỉ được GET, không được POST", st == 403, f"HTTP {st}")
+    finally:
+        srv.shutdown()
+
     ms._ACCESS_KEY = KEY
     srv = ThreadingHTTPServer(("127.0.0.1", 0), ms.M43Handler)
     port = srv.server_address[1]
