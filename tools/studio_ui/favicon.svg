@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- M43 Studio favicon: cùng gradient logo (teal #0EA5A4 → xanh dương #2563EB), hộp 3D cuboid trắng -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0EA5A4"/>
+      <stop offset="1" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#g)"/>
+  <g fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M14 26 L24 16 H50 V38 L40 48" fill="#fff" fill-opacity=".28"/>
+    <rect x="14" y="26" width="26" height="22" fill="#fff" fill-opacity=".16"/>
+    <path d="M40 26 L50 16"/>
+  </g>
+</svg>
