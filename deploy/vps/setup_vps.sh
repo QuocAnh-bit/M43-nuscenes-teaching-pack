@@ -2,7 +2,9 @@
 # Chay tren VPS Ubuntu 22.04/24.04 (quyen root), trong /opt/boxcoach3d (da co code + du lieu).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-if ! command -v docker >/dev/null; then
+# Ubuntu 22.04+: needrestart co the mo hop thoai an (treo o "Scanning linux images...")
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1
+if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
   curl -fsSL https://get.docker.com | sh
 fi
 [ -f deploy/vps/.env ] || { cp deploy/vps/.env.example deploy/vps/.env; echo "Sua deploy/vps/.env (DOMAIN, M43_ACCESS_KEY) roi chay lai."; exit 1; }
