@@ -208,6 +208,22 @@ function focusPair(f,issue,key){
  return {x,z,dz,label:visible||primary,ghost:!visible,anchor:V(x,roof+radius*.14,z)}
 }
 let orbit=0,topView=false,zoom=1,drag=null,lowQuality=false
+// Vòng khoảng cách 10/20/30/50 m quanh xe LiDAR (tâm là cảm biến), có nhãn mét, để ước lượng
+// vật thể ở xa hay gần. Chỉ dịch theo xe, không xoay, như vòng đo trên bản đồ.
+const ranges=new T.Group()
+for(const r of [10,20,30,50]){
+ const ring=new T.Mesh(new T.RingGeometry(r-.15,r+.15,160),new T.MeshBasicMaterial({color:0x2bb3c0,transparent:true,opacity:.85,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4,fog:false}))
+ ring.rotation.x=-pi/2;ring.position.y=.13;ring.renderOrder=8;ranges.add(ring)
+ const c=document.createElement('canvas');c.width=128;c.height=56
+ const g=c.getContext('2d');g.fillStyle='rgba(16,35,63,.82)';g.beginPath();g.roundRect(4,6,120,44,14);g.fill()
+ g.fillStyle='#fff';g.font='600 30px Segoe UI, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(r+' m',64,29)
+ for(const a of [pi*.25,pi*1.25]){
+  const label=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c),depthTest:false,transparent:true}))
+  label.scale.set(2.6,1.14,1);label.position.set(Math.cos(a)*r,.9,Math.sin(a)*r);label.renderOrder=9;ranges.add(label)
+ }
+}
+scene.add(ranges)
+let rangeOn=true
 let flying=false,flight=null,lastShot='',look=new T.Vector3(),tmpLook=new T.Vector3(),shown={pos:new T.Vector3(),look:new T.Vector3()}
 root.onpointerdown=e=>{if(e.target!==renderer.domElement)return;drag=[e.clientX,orbit];root.setPointerCapture(e.pointerId)}
 root.onpointermove=e=>{if(drag){orbit=drag[1]-(e.clientX-drag[0])*.009;paint()}}
@@ -249,6 +265,7 @@ function drawWorld(f,next,u,issue,show){
  $('km').textContent=d.localOnly||d.path.length<2?'—':Math.round(speed*3.6)
  ego.position.set(x-Math.sin(a)*1.24,.012,z-Math.cos(a)*1.24);ego.rotation.y=a
  ego.userData.animate(s,steer,prev.speed-after.speed>.32)
+ ranges.position.set(x,0,z);ranges.visible=rangeOn&&!pair&&!d.localOnly
  roadTrack.material.uniforms.pos.value=s;roadTrack.visible=!pair&&follow&&!d.localOnly&&d.path.length>1
  if(!pair){
    const dir=yawMix(egoAt(t-.64).a,a,.025)+orbit,dist=(topView?.06:8.68)*zoom

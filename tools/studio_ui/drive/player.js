@@ -12,6 +12,7 @@ const descriptions={
  idsw:['Đổi ID','Một vật thể bị tách thành hai danh tính. Đường theo dõi của nó bị đứt và có thể bị đếm hai lần.','Theo dõi cùng vật thể qua các khung, khôi phục ID cũ.']
 }
 const icons={
+ range:'M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M12 12m-6 0a6 6 0 1 0 12 0a6 6 0 1 0-12 0M12 12m-10 0a10 10 0 1 0 20 0a10 10 0 1 0-20 0',
  trace:'M6 20c-4-9 12-8 10-16M17 20c-4-5 5-8 4-16M12 20v-2m-1-3 2-2m3-3 1-2',
  shrink:'M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6',
  full:'M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5',
@@ -21,7 +22,7 @@ const icons={
  prev:'M5 5v14M19 5L8 12l11 7z',step:'M19 5v14M5 5l11 7-11 7z',pause:'M6 5h4v14H6z M14 5h4v14h-4z',play:'M6 4l13 8-13 8z'
 }
 function icon(id,key=id){$(id).innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[key]+'"/></svg>'}
-for(let id of ['full','top','reset','wide','prev','step','trace'])icon(id)
+for(let id of ['full','top','reset','wide','prev','step','trace','range'])icon(id)
 icon('expand','full')
 const cameraLabels={CAM_FRONT_LEFT:'Trước trái',CAM_FRONT:'Phía trước',CAM_FRONT_RIGHT:'Trước phải',CAM_BACK_LEFT:'Sau trái',CAM_BACK:'Phía sau',CAM_BACK_RIGHT:'Sau phải',image_0:'Phía trước'}
 let view={cam:-1,img:null,at:[1,0,0]},held=null,acked=new Set(),slow=0,d,F,t=0,index=0,mode='teacher',playing=false,auto=false,cam=0,prevTime=0,all=[],manual=null,active=null,end=0,cache=new Map(),seq=0,oldFrame=-1
@@ -427,6 +428,7 @@ $('expand').onclick=$('focus').onclick=()=>{
  const large=$('maincam').classList.toggle('large')
  icon('expand',large?'shrink':'full')
 }
+$('range').onclick=()=>{rangeOn=!rangeOn;$('range').setAttribute('aria-pressed',rangeOn);paint()}
 $('trace').onclick=()=>{follow=!follow;$('trace').setAttribute('aria-pressed',follow);$('caption').hidden=!follow;paint()}
 function present(value){
  document.body.classList.toggle('present',value)
