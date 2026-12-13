@@ -1569,6 +1569,7 @@ function renderBatchHtml(d){
         <span class="spacer"></span>
         ${d.xlsx_url ? `<a class="btn sm primary" href="${esc(d.xlsx_url)}" download title="5 sheet: tổng hợp, 6 tiêu chí, theo loại đối tượng, theo khung, từng lỗi">${ico('download','ico-sm')}Điểm chi tiết (.xlsx)</a>` : ''}
         <a class="btn sm" href="${esc(d.csv_url)}" download>${ico('download','ico-sm')}Bảng xếp hạng (.csv)</a>
+        ${d.per_student_zip_url ? `<a class="btn sm" href="${esc(d.per_student_zip_url)}" download title="Mỗi học viên một file Excel riêng, chỉ có bài của người đó">${ico('download','ico-sm')}Lỗi từng học viên (.zip)</a>` : ''}
       </div>
       <div class="panel-body" style="padding-bottom:0;">
         <div class="stat-strip">
@@ -1583,7 +1584,7 @@ function renderBatchHtml(d){
           <thead><tr><th class="num" style="width:56px;">Hạng</th><th>Học viên / file</th><th class="num">Điểm</th><th>Xếp loại</th><th class="num">F1</th><th class="num">3D IoU</th><th class="num">Yaw TB</th><th class="ext-only"></th></tr></thead>
           <tbody>${(d.rows || []).map((r, i) => `<tr>
             <td class="num"><span class="rank-no">${i+1}</span></td>
-            <td><strong>${esc(r.student)}</strong> ${driveButton(r.diff_id)}</td>
+            <td><strong>${esc(r.student)}</strong> ${driveButton(r.diff_id)} ${r.errors_xlsx_url ? `<a class="btn sm ghost" href="${esc(r.errors_xlsx_url)}" download title="File Excel riêng của học viên này: điểm từng tiêu chí và từng lỗi">${ico('download','ico-sm')}Lỗi (${r.error_count ?? 0})</a>` : ''}</td>
             <td class="num"><span class="score ${scoreTone(r.score_100)}">${r.score_100.toFixed(1)}</span></td>
             <td><span class="pill ${scoreTone(r.score_100)}">${esc(r.cert)}</span></td>
             <td class="num">${pct(r.f1)}</td>

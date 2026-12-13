@@ -19,6 +19,8 @@ import math
 import mimetypes
 import os
 import re
+import zipfile
+from collections import Counter
 import subprocess
 import sys
 import tempfile
@@ -651,8 +653,44 @@ def _write_detail_xlsx(out: dict[str, Any]) -> None:
                           "3D IoU", "Yaw lệch (°)", "Đáy lệch (cm)", "Mô tả"], errors, [34, 16, 26, 13, 13, 12, 10, 9, 12, 13, 60]),
     ]
     from converter.xlsx_lite import write_xlsx
-    xp = write_xlsx(Path(out["csv_path"]).with_name("diem_chi_tiet.xlsx"), sheets)
+    run_dir = Path(out["csv_path"]).parent
+    xp = write_xlsx(run_dir / "diem_chi_tiet.xlsx", sheets)
     out["xlsx_url"] = f"/files/{xp.relative_to(REPO_ROOT).as_posix()}"
+
+    # Mỗi học viên một file riêng chỉ chứa bài của mình (để gửi trả từng người, không lộ điểm bạn khác).
+    per_dir = run_dir / "loi_tung_hoc_vien"
+    per_dir.mkdir(exist_ok=True)
+    head = sheets[0][1]
+    used: set[str] = set()
+    per_files: list[Path] = []
+    for rank, r in enumerate(rows, 1):
+        name = r.get("student", "")
+        stem = re.sub(r"\.zip$", "", name, flags=re.I)
+        safe = re.sub(r"[^0-9A-Za-z_.-]+", "_", stem).strip("._")[:60] or "hoc_vien"
+        fn = f"{rank:02d}_{safe}"
+        while fn in used:
+            fn += "_"
+        used.add(fn)
+        mine = lambda tbl: [x for x in tbl if x[0] == name]
+        info = [[h, v] for h, v in zip(head, summary[rank - 1]) if h != "Hạng"]
+        errs = mine(errors)
+        kinds = Counter(k.strip() for e in errs for k in str(e[2]).split(",") if k.strip())
+        info.append(["Tổng số lỗi", len(errs)])
+        info += [[f"  · {k}", n] for k, n in kinds.most_common()]
+        sh = [("Tong quan", ["Mục", "Giá trị"], info, [40, 40]),
+              ("Tieu chi", sheets[1][1][1:], [x[1:] for x in mine(crit)], sheets[1][3][1:]),
+              ("Theo loai doi tuong", sheets[2][1][1:], [x[1:] for x in mine(per_cls)], sheets[2][3][1:]),
+              ("Theo khung", sheets[3][1][1:], [x[1:] for x in mine(per_frame)], sheets[3][3][1:]),
+              ("Loi chi tiet", sheets[4][1][1:], [x[1:] for x in errs], sheets[4][3][1:])]
+        fp = write_xlsx(per_dir / f"{fn}.xlsx", sh)
+        per_files.append(fp)
+        r["errors_xlsx_url"] = f"/files/{fp.relative_to(REPO_ROOT).as_posix()}"
+        r["error_count"] = len(errs)
+    zp = run_dir / "loi_tung_hoc_vien.zip"
+    with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
+        for fp in per_files:
+            z.write(fp, fp.name)
+    out["per_student_zip_url"] = f"/files/{zp.relative_to(REPO_ROOT).as_posix()}"
 
 
 def _finish_detail(out: dict[str, Any]) -> None:
