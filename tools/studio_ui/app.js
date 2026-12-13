@@ -83,11 +83,20 @@ function setBtnLoading(btn, loading, text){
   if(!btn) return;
   if(loading){
     if(!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+    btn.style.minWidth = btn.offsetWidth + 'px';   // giữ nguyên bề rộng: chữ đổi không làm nút nhảy
     btn.disabled = true;
-    btn.innerHTML = `<span class="spinner"></span>${text}`;
+    btn.classList.add('is-loading');
+    btn.setAttribute('aria-busy', 'true');
+    btn.innerHTML = `<span class="spinner"></span><span class="btn-label">${text}</span>`;
   } else {
     btn.disabled = false;
+    btn.classList.remove('is-loading');
+    btn.removeAttribute('aria-busy');
     if(btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+    delete btn.dataset.origHtml;
+    btn.style.minWidth = '';
+    btn.classList.add('is-done');
+    setTimeout(() => btn.classList.remove('is-done'), 450);
   }
 }
 
@@ -1581,16 +1590,16 @@ function renderBatchHtml(d){
       </div>
       <div class="panel-body">
         <div class="tbl-frame"><table>
-          <thead><tr><th class="num" style="width:56px;">Hạng</th><th>Học viên / file</th><th class="num">Điểm</th><th>Xếp loại</th><th class="num">F1</th><th class="num">3D IoU</th><th class="num">Yaw TB</th><th class="ext-only"></th></tr></thead>
+          <thead><tr><th class="num" style="width:56px;">Hạng</th><th>Học viên / file</th><th class="num">Điểm</th><th>Xếp loại</th><th class="num">F1</th><th class="num">3D IoU</th><th class="num">Yaw TB</th><th class="act-col">Xem &amp; tải</th></tr></thead>
           <tbody>${(d.rows || []).map((r, i) => `<tr>
             <td class="num"><span class="rank-no">${i+1}</span></td>
-            <td><strong>${esc(r.student)}</strong> ${driveButton(r.diff_id)} ${r.errors_xlsx_url ? `<a class="btn sm ghost" href="${esc(r.errors_xlsx_url)}" download title="File Excel riêng của học viên này: điểm từng tiêu chí và từng lỗi">${ico('download','ico-sm')}Lỗi (${r.error_count ?? 0})</a>` : ''}</td>
+            <td class="student-cell"><strong title="${esc(r.student)}">${esc(String(r.student).replace(/\.zip$/i,''))}</strong>${r.drive_error ? `<div class="muted" style="font-size:12px;">Không dựng được 3D: ${esc(r.drive_error)}</div>` : ''}</td>
             <td class="num"><span class="score ${scoreTone(r.score_100)}">${r.score_100.toFixed(1)}</span></td>
             <td><span class="pill ${scoreTone(r.score_100)}">${esc(r.cert)}</span></td>
             <td class="num">${pct(r.f1)}</td>
             <td class="num">${r.mean_iou_3d ?? '—'}</td>
             <td class="num">${r.mean_yaw_deg ?? '—'}°</td>
-            <td class="ext-only num"><button class="btn sm ghost" onclick="printCertificate('${esc(String(r.student).replace(/['"\\<>]/g,''))}', ${r.score_100}, '${pct(r.f1)}', '${r.mean_iou_3d ?? '—'}', '${r.mean_yaw_deg ?? '—'}°', '${esc(r.cert)}')">${ico('printer','ico-sm')}Phiếu</button></td>
+            <td class="act-col"><div class="row-actions">${driveButton(r.diff_id, 'Xem 3D')}${r.errors_xlsx_url ? `<a class="btn sm" href="${esc(r.errors_xlsx_url)}" download title="File Excel riêng của học viên này: điểm từng tiêu chí và từng lỗi">${ico('download','ico-sm')}Lỗi <span class="count">${r.error_count ?? 0}</span></a>` : ''}<button class="btn sm ghost ext-only" onclick="printCertificate('${esc(String(r.student).replace(/['"\\<>]/g,''))}', ${r.score_100}, '${pct(r.f1)}', '${r.mean_iou_3d ?? '—'}', '${r.mean_yaw_deg ?? '—'}°', '${esc(r.cert)}')">${ico('printer','ico-sm')}Phiếu</button></div></td>
           </tr>`).join('')}</tbody>
         </table></div>
       </div>
@@ -1642,7 +1651,7 @@ async function runBatchGrade(){
   if(!files.length){ wrap.innerHTML = noticeHtml('warn', 'Hãy chọn ít nhất 1 file bài làm (.zip / .json) để chấm cả lớp.'); return; }
   const btn = document.getElementById('btnBatchGrade');
   setBtnLoading(btn, true, `Đang chấm ${files.length} bài…`);
-  wrap.innerHTML = noticeHtml('info', `<span class="spinner"></span> Đang chấm ${files.length} bài và chạy kiểm tra chống chép bài…`);
+  batchLoading(wrap, files.length);
   try {
     const fd = new FormData();
     for(const f of files) fd.append('student_files', f);
@@ -1650,7 +1659,7 @@ async function runBatchGrade(){
     fd.append('teacher_zip', document.getElementById('batchTeacherSelect').value);
     const res = await fetch('/api/batch_grade', { method:'POST', body: fd });
     const d = await res.json();
-    wrap.innerHTML = d.ok ? renderBatchHtml(d) : noticeHtml('err', esc(d.error));
+    showBatchResult(wrap, d.ok ? renderBatchHtml(d) : noticeHtml('err', esc(d.error)));
   } catch(e){ wrap.innerHTML = noticeHtml('err', 'Lỗi: ' + esc(e)); }
   finally { setBtnLoading(btn, false); }
 }
@@ -1660,14 +1669,43 @@ async function runDemoBatch(){
   const wrap = document.getElementById('batchResultWrap');
   const btn = document.getElementById('btnDemoBatch');
   setBtnLoading(btn, true, 'Đang chấm bài mẫu…');
-  wrap.innerHTML = noticeHtml('info', '<span class="spinner"></span> Đang chấm các bài mẫu và chạy kiểm tra chống chép bài…');
+  batchLoading(wrap, 5);
   try {
     const res = await fetch('/api/demo_batch', { method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ pack_id: ACTIVE_PACK_ID, teacher_zip: document.getElementById('batchTeacherSelect').value }) });
     const d = await res.json();
-    wrap.innerHTML = d.ok ? renderBatchHtml(d) : noticeHtml('err', esc(d.error));
+    showBatchResult(wrap, d.ok ? renderBatchHtml(d) : noticeHtml('err', esc(d.error)));
   } catch(e){ wrap.innerHTML = noticeHtml('err', 'Lỗi: ' + esc(e)); }
   finally { setBtnLoading(btn, false); }
+}
+
+
+/* Khung chờ khi chấm cả lớp: các bước + đồng hồ + bảng mờ, thay cho một dòng chữ đứng im. */
+function batchLoading(wrap, n){
+  const steps = ['Đọc bài nộp', `Chấm ${n} bài theo 6 tiêu chí`, 'Quét chống chép bài', 'Dựng Hành trình 3D & file Excel'];
+  wrap.innerHTML = `<div class="panel batch-wait" aria-busy="true">
+    <div class="panel-head"><h3><span class="spinner"></span> Đang chấm cả lớp</h3><span class="muted" data-sec>0 giây</span></div>
+    <div class="panel-body">
+      <ol class="wait-steps">${steps.map((t, i) => `<li data-i="${i}">${t}</li>`).join('')}</ol>
+      <div class="wait-bar"><i></i></div>
+      <div class="skel-rows">${'<span class="skel"></span>'.repeat(5)}</div>
+    </div></div>`;
+  const box = wrap.querySelector('.batch-wait'), t0 = Date.now();
+  const lis = [...box.querySelectorAll('li')], bar = box.querySelector('.wait-bar i');
+  const tick = () => {
+    if(!box.isConnected) return clearInterval(iv);
+    const sec = (Date.now() - t0) / 1000;
+    box.querySelector('[data-sec]').textContent = Math.floor(sec) + ' giây';
+    const est = Math.max(6, n * 3);                       // ước lượng, không chặn: chỉ để thanh chạy đều
+    const k = Math.min(lis.length - 1, Math.floor(sec / est * lis.length));
+    lis.forEach((li, i) => li.className = i < k ? 'done' : (i === k ? 'now' : ''));
+    bar.style.width = Math.min(92, 100 * (1 - Math.exp(-sec / est))) + '%';
+  };
+  const iv = setInterval(tick, 250); tick();
+}
+function showBatchResult(wrap, html){
+  wrap.innerHTML = html;
+  wrap.firstElementChild?.classList.add('fade-in');
 }
 
 /* --- QA CHÉO & CONSENSUS GT (Full Mode) --- */
@@ -1783,6 +1821,14 @@ function driveFromViewer(){
 }
 window.addEventListener('pagehide', () => closeDrive(false));
 
+function driveStep(n, text){
+  const overlay = document.getElementById('driveOverlay');
+  overlay.dataset.state = 'load';
+  overlay.classList.remove('leaving');
+  overlay.style.setProperty('--dl-p', Math.min(100, n * 25) + '%');
+  overlay.querySelectorAll('.dl-steps li').forEach((li, i) => li.className = i + 1 < n ? 'done' : (i + 1 === n ? 'now' : ''));
+  document.getElementById('driveStatus').textContent = text;
+}
 async function openDrive(id, fid, issue, trigger){
   if(CURRENT_ROLE !== 'teacher') return;
   const body = id ? {id} : {pack_id:ACTIVE_PACK_ID, scene_id:document.getElementById('vScene').value};
@@ -1799,12 +1845,14 @@ async function openDrive(id, fid, issue, trigger){
   const live = () => !signal.aborted && !drivePanel.hidden && CURRENT_ROLE === 'teacher';
   const overlay = document.getElementById('driveOverlay'), status = document.getElementById('driveStatus');
   overlay.hidden = false;
-  status.textContent = 'Đang đồng bộ hành trình, camera và kết quả chấm…';
+  driveStep(1, 'Đang tải kết quả chấm và hành trình xe…');
   const fail = message => {
     if(!live()) return;
     driveRequest.abort();
     drivePanel.querySelector('iframe')?.remove();
     overlay.hidden = false;
+    overlay.classList.remove('leaving');
+    overlay.dataset.state = 'err';
     status.textContent = message || 'Không thể mở hành trình 3D. Hãy thử chấm lại bài.';
     document.getElementById('driveClose').focus();
   };
@@ -1829,6 +1877,7 @@ async function openDrive(id, fid, issue, trigger){
       const diff = await (await fetch('/api/diff?id=' + encodeURIComponent(id), {signal})).json();
       if(!live()) return;
       if(!diff.ok || diff.ref_label !== 'Teacher GT' || !selectDiff(diff)){ fail(diff.error || 'Không tìm thấy cảnh của bài chấm.'); return; }
+      driveStep(2, 'Đang nạp camera và khung hình LiDAR…');
       await loadScene(fid, {driveSignal:signal});
       if(!live()) return;
     }
@@ -1851,8 +1900,9 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Hành trình 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261213-drive15';
-    status.textContent = 'Đang dựng cảnh 3D…';
+    frame.src = '/ui/drive/index.html?v=20261213-drive19';
+    driveStep(3, 'Đang dựng cảnh 3D…');
+    frame.classList.add('warming');
     window.addEventListener('message', e => {
       if(!live() || e.origin !== location.origin || e.source !== frame.contentWindow) return;
       if(e.data?.type === 'm43-close') closeDrive();
@@ -1870,7 +1920,10 @@ async function openDrive(id, fid, issue, trigger){
       else if(e.data?.type === 'm43-error') fail(e.data.error);
       else if(e.data?.type === 'm43-ready'){
         clearTimeout(timer);
-        overlay.hidden = true;
+        driveStep(4, 'Sẵn sàng');
+        frame.classList.remove('warming');
+        overlay.classList.add('leaving');               // mờ dần thay vì biến mất đột ngột
+        setTimeout(() => { if(overlay.classList.contains('leaving')){ overlay.hidden = true; overlay.classList.remove('leaving'); } }, 320);
         frame.focus();
       }
     }, {signal});

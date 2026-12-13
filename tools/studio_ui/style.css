@@ -1059,3 +1059,58 @@ canvas#bev { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); display: b
   .cam-tools button { width: 34px; height: 32px; }
 }
 @media (hover: none) { .cam-tools { opacity: 1; } }
+
+/* ---- Loading mượt (drive19) ---- */
+.btn { transition: background-color .12s ease-out, border-color .12s ease-out, color .12s ease-out, box-shadow .2s ease-out, opacity .15s; }
+.btn.is-loading { opacity: 1; cursor: progress; }
+.btn.is-loading .spinner, .btn.is-loading .btn-label { animation: m43FadeIn .18s ease-out both; }
+.btn.is-loading .btn-label { overflow: hidden; text-overflow: ellipsis; }
+.btn.is-done { animation: m43Pulse .45s ease-out; }
+@keyframes m43FadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes m43Pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 100% { box-shadow: 0 0 0 8px transparent; } }
+.fade-in { animation: m43Rise .28s ease-out both; }
+@keyframes m43Rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .fade-in, .btn.is-done, .btn.is-loading .spinner, .btn.is-loading .btn-label { animation: none; } }
+
+.batch-wait { animation: m43FadeIn .2s ease-out both; }
+.batch-wait .panel-head h3 { display: flex; align-items: center; gap: 8px; color: var(--accent); }
+.wait-steps { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.wait-steps li { font-size: 12.5px; color: var(--muted); padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; transition: all .25s ease-out; }
+.wait-steps li.now { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.wait-steps li.done { color: var(--text-2); }
+.wait-steps li.done::before { content: "✓ "; color: var(--ok, #16a34a); font-weight: 700; }
+.wait-bar, .dl-bar { height: 6px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.wait-bar i, .dl-bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--accent), #38bdf8); transition: width .4s ease-out; }
+.batch-wait .skel-rows { padding: 14px 0 0; }
+.batch-wait .skel:nth-child(odd) { width: 92%; } .batch-wait .skel:nth-child(even) { width: 78%; }
+
+/* Bảng xếp hạng: thao tác gom vào 1 cột, thẳng hàng */
+.student-cell strong { display: inline-block; max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.act-col { width: 1%; white-space: nowrap; text-align: right; }
+.row-actions { display: inline-grid; grid-auto-flow: column; grid-auto-columns: max-content; gap: 6px; justify-content: end; align-items: center; }
+.row-actions .btn.sm { height: 30px; padding: 0 10px; }
+.row-actions .drive-launch { min-width: 92px; }
+.row-actions .count { display: inline-block; min-width: 2.6em; padding: 0 6px; border-radius: 99px; background: var(--surface-3); font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; }
+
+/* Màn chờ Hành trình 3D: các bước + thanh tiến độ, mờ dần khi xong */
+#driveOverlay:not([hidden]) { transition: opacity .3s ease-out; }
+#driveOverlay.leaving { opacity: 0; pointer-events: none; }
+#driveOverlay .dl-card { display: grid; justify-items: center; gap: 14px; width: min(440px, 100%); }
+#driveOverlay .dl-bar { width: 100%; }
+#driveOverlay .dl-bar i { width: var(--dl-p, 8%); }
+#driveOverlay #driveStatus { margin: 0; font-weight: 600; color: var(--text); }
+.dl-steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 18px; font-size: 12.5px; color: var(--muted); }
+.dl-steps li { transition: color .25s; }
+.dl-steps li.now { color: var(--accent); font-weight: 600; }
+.dl-steps li.done { color: var(--text-2); }
+.dl-steps li.done::before { content: "✓ "; color: var(--ok, #16a34a); }
+.dl-orb { position: relative; width: 56px; height: 56px; }
+.dl-orb span { position: absolute; inset: 0; border-radius: 50%; border: 3px solid transparent; border-top-color: var(--accent); animation: m43spin 1.1s cubic-bezier(.5,.1,.5,.9) infinite; }
+.dl-orb span:nth-child(2) { inset: 8px; border-top-color: #38bdf8; animation-duration: 1.5s; animation-direction: reverse; }
+.dl-orb span:nth-child(3) { inset: 17px; border: none; background: var(--accent-soft); animation: m43Breath 1.4s ease-in-out infinite; }
+@keyframes m43Breath { 50% { transform: scale(.7); opacity: .6; } }
+#driveOverlay[data-state="err"] .dl-orb, #driveOverlay[data-state="err"] .dl-bar, #driveOverlay[data-state="err"] .dl-steps { display: none; }
+#driveOverlay[data-state="err"] #driveStatus { color: var(--err, #dc2626); }
+#driveOverlay[data-state="load"] #driveClose { opacity: .75; }
+#driveFrame { transition: opacity .35s ease-out; }
+#driveFrame.warming { opacity: 0; }
