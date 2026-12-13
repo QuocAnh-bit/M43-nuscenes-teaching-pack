@@ -24,7 +24,7 @@ function icon(id,key=id){$(id).innerHTML='<svg aria-hidden="true" viewBox="0 0 2
 for(let id of ['full','top','reset','wide','prev','step','trace'])icon(id)
 icon('expand','full')
 const cameraLabels={CAM_FRONT_LEFT:'Trước trái',CAM_FRONT:'Phía trước',CAM_FRONT_RIGHT:'Trước phải',CAM_BACK_LEFT:'Sau trái',CAM_BACK:'Phía sau',CAM_BACK_RIGHT:'Sau phải',image_0:'Phía trước'}
-let held=null,acked=new Set(),slow=0,d,F,t=0,index=0,mode='teacher',playing=false,auto=false,cam=0,prevTime=0,all=[],manual=null,active=null,end=0,cache=new Map(),seq=0,oldFrame=-1
+let view={cam:-1,img:null,at:[1,0,0]},held=null,acked=new Set(),slow=0,d,F,t=0,index=0,mode='teacher',playing=false,auto=false,cam=0,prevTime=0,all=[],manual=null,active=null,end=0,cache=new Map(),seq=0,oldFrame=-1
 let tiles=[],names=[],cameraKey=''
 function front(f){
  return Math.max(0,f.cams.findIndex(c=>/^(CAM_FRONT|image_0)\./i.test(c)))
@@ -89,6 +89,9 @@ function photo(){
    x0=clamp((Math.max(...X)+Math.min(...X))/4-400/zoom,0,800-800/zoom)
    y0=clamp((Math.max(...Y)+Math.min(...Y))/4-225/zoom,0,450-450/zoom)
  }
+ // Ảnh camera phóng dần vào hộp lỗi (và lùi dần ra) thay vì nhảy ngay sang ảnh đã phóng.
+ const paintAt=(zoom,x0,y0)=>{
+ view.at=[zoom,x0,y0]
  ctx.setTransform(1.6,0,0,1.6,0,0);ctx.shadowBlur=0
  ctx.drawImage(imgs[cam],-x0*zoom,-y0*zoom,800*zoom,450*zoom)
  $('camName').textContent=names[cam]+(zoom>1.01?' · '+zoom.toFixed(1).replace('.',',')+'×':e&&!box?' · Hộp lỗi ở camera khác':'')
@@ -114,6 +117,18 @@ function photo(){
  let X=clamp(Math.min(...xs),3,648),Y=clamp(Math.min(...ys)-42,3,410)
  ctx.fillStyle=which?'#76450c':'#005e52';ctx.fillRect(X,Y,148,38);ctx.shadowBlur=0;ctx.fillStyle='#fff';ctx.font='600 23px Segoe UI'
  ctx.fillText((which?'Bài #':'GT #')+f[which?'cmp':'ref'][e[key]][1],X+8,Y+27)
+ }
+ const goal=[zoom,x0,y0],from=view.cam===cam&&view.img===imgs[cam]?view.at:[1,0,0]
+ view={cam,img:imgs[cam],at:from}
+ if(from.every((v,k)=>Math.abs(v-goal[k])<.01)){paintAt(...goal);return}
+ const start=performance.now(),dur=650
+ const step=now=>{
+  if(ticket!==seq)return
+  const u=Math.min(1,(now-start)/dur),k=u*u*(3-2*u)
+  paintAt(...goal.map((g,n)=>from[n]+(g-from[n])*k))
+  if(u<1)requestAnimationFrame(step)
+ }
+ step(start)
  }
  if(imgs.every(im=>im.complete&&im.naturalWidth))render()
  else Promise.allSettled(imgs.map(im=>im.decode())).then(render)
@@ -303,7 +318,7 @@ function tick(now){
    paint()
    if(auto&&!manual&&active&&!active.warning&&!acked.has(active.id))hold(active)
   }
- }
+ }else if(flying)paint()
  requestAnimationFrame(tick)
 }
 function move(to){

@@ -204,10 +204,11 @@ function focusPair(f,issue,key){
  const a=primary[4]+orbit+(topView?0:.73),pitch=topView?pi/2-.001:.48
  const y=floor+halfHeight
  eye.position.set(x+Math.sin(a)*dist*Math.cos(pitch),y+Math.sin(pitch)*dist,z+Math.cos(a)*dist*Math.cos(pitch))
- eye.lookAt(x,y,z)
+ look.set(x,y,z);eye.lookAt(look)
  return {x,z,dz,label:visible||primary,ghost:!visible,anchor:V(x,roof+radius*.14,z)}
 }
 let orbit=0,topView=false,zoom=1,drag=null,lowQuality=false
+let flying=false,flight=null,lastShot='',look=new T.Vector3(),tmpLook=new T.Vector3(),shown={pos:new T.Vector3(),look:new T.Vector3()}
 root.onpointerdown=e=>{if(e.target!==renderer.domElement)return;drag=[e.clientX,orbit];root.setPointerCapture(e.pointerId)}
 root.onpointermove=e=>{if(drag){orbit=drag[1]-(e.clientX-drag[0])*.009;paint()}}
 root.onpointerup=root.onpointercancel=()=>drag=null
@@ -253,8 +254,24 @@ function drawWorld(f,next,u,issue,show){
    const dir=yawMix(egoAt(t-.64).a,a,.025)+orbit,dist=(topView?.06:8.68)*zoom
    const tx=topView?x-10*Math.sin(a):x,tz=topView?z-10*Math.cos(a):z
    eye.position.set(tx+Math.sin(dir)*dist,(topView?56:4.04)*zoom,tz+Math.cos(dir)*dist)
-   eye.lookAt(tx-Math.sin(a)*(topView?0:10.5),0,tz-Math.cos(a)*(topView?0:10.5))
+   look.set(tx-Math.sin(a)*(topView?0:10.5),0,tz-Math.cos(a)*(topView?0:10.5));eye.lookAt(look)
  }
+ // Đổi giữa bám xe và soi lỗi: bay mượt trong ~1 giây thay vì nhảy góc ngay.
+ const shot=pair?'p'+f.id+'|'+issue.ref_idx+'|'+issue.cmp_idx:topView?'top':'follow'
+ if(shot!==lastShot){
+  if(lastShot)flight={pos:shown.pos.clone(),look:shown.look.clone(),start:performance.now()}
+  lastShot=shot
+ }
+ flying=false
+ if(flight){
+  const u=Math.min(1,(performance.now()-flight.start)/1000),k=u*u*(3-2*u)
+  if(u<1){
+   flying=true
+   eye.position.lerpVectors(flight.pos,eye.position,k)
+   eye.lookAt(tmpLook.lerpVectors(flight.look,look,k))
+  }else flight=null
+ }
+ shown.pos.copy(eye.position);shown.look.copy(flying?tmpLook:look)
  scene.fog.density=topView?.005:.0108
  sky.position.copy(eye.position);eye.updateMatrixWorld()
  for(let o of actors.children)o.visible=false
