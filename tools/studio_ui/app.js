@@ -1567,7 +1567,8 @@ function renderBatchHtml(d){
       <div class="panel-head">
         <h3>${ico('trophy','head-ico')}Bảng xếp hạng</h3><span class="sub">${d.count} học viên</span>
         <span class="spacer"></span>
-        <a class="btn sm" href="${esc(d.csv_url)}" download>${ico('download','ico-sm')}Xuất CSV (Excel)</a>
+        ${d.xlsx_url ? `<a class="btn sm primary" href="${esc(d.xlsx_url)}" download title="5 sheet: tổng hợp, 6 tiêu chí, theo loại đối tượng, theo khung, từng lỗi">${ico('download','ico-sm')}Điểm chi tiết (.xlsx)</a>` : ''}
+        <a class="btn sm" href="${esc(d.csv_url)}" download>${ico('download','ico-sm')}Bảng xếp hạng (.csv)</a>
       </div>
       <div class="panel-body" style="padding-bottom:0;">
         <div class="stat-strip">

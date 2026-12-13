@@ -519,6 +519,7 @@ def _grade_batch(files: list[tuple[str, bytes]], pack_id: str, teacher_zip: Path
         items.append((fname, p))
     out = run_batch_grading(items, teacher_zip, run_dir, only_annotated=only_annotated)
     _attach_drive_ids(out, items, teacher_zip, pack_id, teacher_zip.name.removesuffix("_teacher.zip"))
+    _finish_detail(out)
     out["csv_url"] = f"/files/{Path(out['csv_path']).relative_to(REPO_ROOT).as_posix()}"
     return out
 
@@ -557,6 +558,79 @@ def _drive_scope(client: CVATClient | None) -> dict[str, str]:
             "base": _norm_base(client.public_url)}
 
 
+_KIND_VI = {"miss": "Thiếu hộp", "fp": "Vẽ thừa", "class": "Sai nhãn", "pos": "Sai vị trí / kích thước",
+            "yaw": "Sai hướng (yaw)", "bottom": "Lệch đáy", "idsw": "Đổi track ID"}
+
+
+def _write_detail_xlsx(out: dict[str, Any]) -> None:
+    """File Excel điểm chi tiết cả lớp: tổng hợp, 6 tiêu chí, theo loại đối tượng, theo khung, từng lỗi."""
+    rows = out.get("rows") or []
+    if not rows or not out.get("csv_path"):
+        return
+    plag: dict[str, list[str]] = {}
+    for a in out.get("plagiarism_alerts") or []:
+        plag.setdefault(a["student_a"], []).append(f'{a["student_b"]} ({a["similarity_pct"]}%)')
+        plag.setdefault(a["student_b"], []).append(f'{a["student_a"]} ({a["similarity_pct"]}%)')
+    crit_names: list[str] = []
+    for r in rows:
+        for rub in (r.get("_report") or r.get("_drive_report") or {}).get("rubric", []):
+            if rub["criterion"] not in crit_names:
+                crit_names.append(rub["criterion"])
+    pct = lambda v: round(v * 100, 1) if isinstance(v, (int, float)) else ""
+    summary, crit, per_cls, per_frame, errors = [], [], [], [], []
+    for rank, r in enumerate(rows, 1):
+        rep = r.get("_report") or r.get("_drive_report") or {}
+        name = r.get("student", "")
+        rub = {x["criterion"]: x for x in rep.get("rubric", [])}
+        yaw = rep.get("yaw_err_deg") or {}
+        summary.append([rank, name, r.get("score_100"), r.get("cert")]
+                       + [rub[c]["points"] if c in rub else "" for c in crit_names]
+                       + [pct(r.get("f1")), pct(r.get("precision")), pct(r.get("recall")), r.get("mean_iou_3d"), r.get("mean_yaw_deg"),
+                          yaw.get("flipped_180", ""), yaw.get("off_90", ""), rep.get("lw_swapped", ""),
+                          r.get("student_boxes"), r.get("gt_boxes"), r.get("tp"), r.get("fp"), r.get("fn"), r.get("idsw"),
+                          rep.get("score_raw", ""), rep.get("coverage_factor", ""), "; ".join(plag.get(name, [])) or "Không"])
+        for x in rep.get("rubric", []):
+            crit.append([name, x["criterion"], x["weight"], pct(x["ratio"]), x["points"]])
+        for c, pc in (rep.get("per_class") or {}).items():
+            per_cls.append([name, c, pc.get("gt"), pc.get("pred"), pc.get("tp"), pc.get("fn"),
+                            pct(pc.get("precision")), pct(pc.get("recall")), pct(pc.get("f1"))])
+        for f in rep.get("per_frame") or []:
+            per_frame.append([name, f.get("frame"), f.get("gt"), f.get("student"), f.get("tp"), f.get("fn"), f.get("fp")])
+        for it in r.get("_issues") or []:
+            kinds = it.get("kinds") or []
+            errors.append([name, it.get("frame"), ", ".join(_KIND_VI.get(k, k) for k in kinds), it.get("label"), it.get("st_label"),
+                           it.get("track"), it.get("st_track"), it.get("iou_3d"), it.get("yaw_err_deg"), it.get("dz_cm"), it.get("detail")])
+    sheets = [
+        ("Tong hop", ["Hạng", "Học viên / File", "Điểm (/100)", "Xếp loại"] + crit_names
+         + ["F1 (%)", "Precision (%)", "Recall (%)", "3D IoU TB", "Yaw lệch TB (°)", "Ngược 180°", "Lệch 90°", "Đổi dài/rộng",
+            "Hộp HV vẽ", "Hộp đáp án", "TP", "FP (thừa)", "FN (thiếu)", "Đổi track ID", "Điểm thô", "Hệ số phủ", "Nghi chép bài với"],
+         summary, [6, 34, 11, 16] + [22] * len(crit_names) + [9, 12, 10, 10, 13, 10, 9, 12, 10, 11, 7, 9, 10, 12, 10, 10, 34]),
+        ("Tieu chi", ["Học viên / File", "Tiêu chí", "Trọng số", "Tỉ lệ đạt (%)", "Điểm"], crit, [34, 55, 10, 13, 9]),
+        ("Theo loai doi tuong", ["Học viên / File", "Loại", "Đáp án", "HV vẽ", "TP", "Thiếu (FN)", "Precision (%)", "Recall (%)", "F1 (%)"],
+         per_cls, [34, 14, 9, 9, 7, 11, 13, 11, 9]),
+        ("Theo khung", ["Học viên / File", "Khung", "Đáp án", "HV vẽ", "TP", "Thiếu (FN)", "Thừa (FP)"], per_frame, [34, 16, 9, 9, 7, 11, 10]),
+        ("Loi chi tiet", ["Học viên / File", "Khung", "Loại lỗi", "Nhãn đáp án", "Nhãn HV", "Track đáp án", "Track HV",
+                          "3D IoU", "Yaw lệch (°)", "Đáy lệch (cm)", "Mô tả"], errors, [34, 16, 26, 13, 13, 12, 10, 9, 12, 13, 60]),
+    ]
+    from converter.xlsx_lite import write_xlsx
+    xp = write_xlsx(Path(out["csv_path"]).with_name("diem_chi_tiet.xlsx"), sheets)
+    out["xlsx_url"] = f"/files/{xp.relative_to(REPO_ROOT).as_posix()}"
+
+
+def _finish_detail(out: dict[str, Any]) -> None:
+    try:
+        _write_detail_xlsx(out)
+    except Exception as exc:  # file Excel lỗi thì vẫn giữ bảng điểm và CSV
+        out["xlsx_error"] = str(exc)[:200]
+    _strip_detail(out)
+
+
+def _strip_detail(out: dict[str, Any]) -> None:
+    for r in out.get("rows") or []:
+        for k in ("_report", "_issues", "_drive_report"):
+            r.pop(k, None)
+
+
 def _attach_drive_ids(out: dict[str, Any], items: list[tuple[str, Path]], teacher: Path,
                       pack_id: str, scene_id: str, client: CVATClient | None = None) -> None:
     # Ranking is sorted. Match to the actual upload path even for duplicate student names.
@@ -566,7 +640,9 @@ def _attach_drive_ids(out: dict[str, Any], items: list[tuple[str, Path]], teache
         label = row["student"]
         try:
             report = row.pop("_drive_report")
+            row["_report"] = report
             diff = build_student_vs_teacher_diff(path, teacher, report=report)
+            row["_issues"] = [it for fr in diff.values() if isinstance(fr, dict) for it in fr.get("issues", [])]
             row["diff_id"] = _store_visual_diff(pack_id, scene_id, f"Visual Diff · {label} vs Teacher",
                                                 "Teacher GT", label, diff, report=report, client=client)
         except (ValueError, KeyError, OSError, IndexError) as exc:
@@ -889,8 +965,7 @@ def _cvat_grade_assignments(client: CVATClient, body: dict[str, Any], pack_id: s
     if stu_items:
         try:
             batch = run_batch_grading(stu_items, tea_zip, run_dir)
-            for result in batch["rows"]:
-                result.pop("_drive_report", None)
+            _finish_detail(batch)
             batch["csv_url"] = f"/files/{Path(batch['csv_path']).relative_to(REPO_ROOT).as_posix()}"
         except Exception as exc:  # bảng xếp hạng lỗi thì vẫn giữ điểm từng bài
             batch = {"error": str(exc)[:300]}
@@ -1342,6 +1417,7 @@ class M43Handler(BaseHTTPRequestHandler):
                     stu_items.append((f"CVAT Task #{tid}", z))
                 out = run_batch_grading(stu_items, tea_zip, run_dir)
                 _attach_drive_ids(out, stu_items, tea_zip, pack_id, scene_id, client)
+                _finish_detail(out)
                 out["csv_url"] = f"/files/{Path(out['csv_path']).relative_to(REPO_ROOT).as_posix()}"
                 self._send_json(out)
                 return
