@@ -71,7 +71,11 @@ class CVATClient:
             self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         else:
             self._opener = urllib.request.build_opener()
-        self.token: str | None = api_token.strip() or None
+        tok = (api_token or "").strip().strip('"\'').strip()
+        for pre in ("Bearer ", "Token ", "bearer ", "token "):   # lỡ dán cả tiền tố
+            if tok.startswith(pre):
+                tok = tok[len(pre):].strip()
+        self.token: str | None = tok or None
         # Khóa đăng nhập kiểu cũ dùng "Token <key>"; API token tạo trong Settings của CVAT Online dùng "Bearer <token>".
         self.auth_scheme = "Token"
 
@@ -127,8 +131,14 @@ class CVATClient:
                 self.auth_scheme = "Bearer"   # thử lại với API token kiểu Bearer
                 try:
                     _, me = self._req("GET", "/api/users/self")
-                except RuntimeError:
-                    raise RuntimeError("Token bị CVAT từ chối (401). Kiểm tra lại token và địa chỉ CVAT.") from exc
+                except RuntimeError as exc2:
+                    detail = str(exc2)
+                    if "HTTP 401" in detail:
+                        raise RuntimeError(
+                            f"Token bị {self.public_url} từ chối (401: token không hợp lệ). Thường do: dán thiếu ký tự hoặc"
+                            " dính dấu cách/ngoặc; token đã bị thu hồi hoặc hết hạn; token tạo ở máy chủ CVAT khác với địa chỉ"
+                            " đang nhập. Tạo token mới ở Settings → Security, bấm nút copy rồi dán lại.") from exc2
+                    raise RuntimeError(f"Token được nhận nhưng CVAT báo lỗi khác: {detail}") from exc2
             if isinstance(me, dict) and me.get("username"):
                 self.username = me["username"]
             return {"key": self.token, "user": self.username}
