@@ -331,6 +331,35 @@ class _Tracks:
         return True
 
 
+def _mark_shared_flags(subs: list[Submission], peers: list[Submission], dup_of: dict[str, str]) -> None:
+    """Cờ "chung": đa số người khác vẽ cùng vật đó cũng bị cùng luật đó.
+
+    Khi gần như cả lớp cùng "phạm" một luật trên một vật (ví dụ xe buýt của bộ mô phỏng rộng hơn xe thật,
+    hay khung hình không liên tục nên người đi bộ "quay đầu"), đó là đặc điểm của dữ liệu chứ không phải lỗi
+    riêng của người vẽ: vẫn báo giảng viên nhưng không trừ điểm hợp lý vật lý của từng người.
+    """
+    by_box = {s.name: {(f["frame"], f["box_idx"], f["rule"]) for f in s.flags} for s in subs}
+    for s in subs:
+        others = [p for p in peers if p is not s and dup_of.get(s.name) != p.name and dup_of.get(p.name) != s.name]
+        if len(others) < 2:
+            continue
+        pairs: dict[str, dict[str, dict[int, int]]] = {}
+        for f in s.flags:
+            fid = f["frame"]
+            hit = drew = 0
+            for p in others:
+                m = pairs.setdefault(p.name, {})
+                if fid not in m:
+                    m[fid] = {j: i for i, j, _, _ in match_frame(p.frames.get(fid, []), s.frames.get(fid, []), DEFAULTS)}
+                i = m[fid].get(f["box_idx"])
+                if i is None:
+                    continue
+                drew += 1
+                hit += (fid, p.frames[fid][i].idx, f["rule"]) in by_box[p.name]
+            if drew >= 2 and hit * 2 > drew:
+                f["shared"] = True
+
+
 def run_consensus_gt(
     items: list[tuple[str, Path]],
     out_dir: Path,
@@ -381,7 +410,10 @@ def run_consensus_gt(
     rows: list[dict[str, Any]] = []
     for s in subs:
         s.flags = audit_boxes(s.frames, ctx)
-        bad = {(f["frame"], f["box_idx"]) for f in s.flags}
+    _mark_shared_flags(subs, peers, dup_of)
+    for s in subs:
+        own = [f for f in s.flags if not f.get("shared")]
+        bad = {(f["frame"], f["box_idx"]) for f in own}
         physics = 100.0 * (1 - len(bad) / s.n_boxes) if s.n_boxes else 0.0
         agree = [_agreement(p.frames, s.frames) for p in peers if p is not s and dup_of.get(s.name) != p.name]
         peer = 100.0 * float(np.mean(agree)) if agree else 0.0
@@ -389,7 +421,8 @@ def run_consensus_gt(
             "name": s.name, "boxes": s.n_boxes,
             "physics": round(physics, 1), "peer": round(peer, 1),
             "score": round(0.5 * physics + 0.5 * peer, 1),
-            "flag_boxes": len(bad), "flags": dict(Counter(f["rule"] for f in s.flags)),
+            "flag_boxes": len(bad), "flags": dict(Counter(f["rule"] for f in own)),
+            "shared_flags": dict(Counter(f["rule"] for f in s.flags if f.get("shared"))),
             "duplicate_of": dup_of.get(s.name),
         })
 

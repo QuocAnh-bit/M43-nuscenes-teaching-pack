@@ -1913,7 +1913,7 @@ function renderConsensusGt(d, scene){
       <td class="num"><span class="score ${scoreTone(r.physics)}">${r.physics}</span></td>
       <td class="num"><span class="score ${scoreTone(r.peer)}">${r.peer}</span></td>
       <td class="num"><span class="score ${scoreTone(r.score)}" style="font-size:16px;">${r.score}</span></td>
-      <td><div class="cg-flags">${flagChips(r.flags)}</div></td>
+      <td><div class="cg-flags">${flagChips(r.flags)}</div>${Object.keys(r.shared_flags || {}).length ? `<div class="cell-sub" title="Đa số người khác vẽ vật đó cũng bị cùng cờ: đặc điểm của dữ liệu, không trừ điểm người vẽ">+ ${Object.values(r.shared_flags).reduce((a, b) => a + b, 0)} cờ chung cả nhóm (không trừ điểm)</div>` : ''}</td>
       <td>${r.status === 'selected' ? `<span class="pill ok">Được chọn</span>` : `<span class="pill ${r.duplicate_of ? 'red' : 'amber'}">${esc(r.reason)}</span>`}</td>
       ${v ? `<td class="num"><span class="score ${scoreTone(r.true_score)}">${r.true_score ?? '—'}</span></td>` : ''}
       <td class="act-col"><div class="row-actions">${driveButton(r.diff_id, 'So với đồng thuận')}${driveButton(r.flags_id, 'Lỗi vật lý')}</div></td>
@@ -2104,7 +2104,7 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Mô phỏng 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261214-cg1';
+    frame.src = '/ui/drive/index.html?v=20261214-cg3';
     driveStep(3, 'Đang dựng cảnh 3D…');
     frame.classList.add('warming');
     window.addEventListener('message', e => {
