@@ -312,7 +312,8 @@ def build_drive(diff, scene, nusc, tokens, euler_matrix):
         proj = [[dict((row.get(key) or {}).get(cam, []))
                  for key in ("ref_proj", "cmp_proj")] for cam in cams]
         frame = dict(id=fid, t=t, ego=ego, cams=cams, urls=urls, graded=row.get("graded", True),
-                     stats=row.get("stats"), proj=proj, issues=issues[fid], warnings=row.get("warnings", []))
+                     stats=row.get("stats"), proj=proj, issues=issues[fid], warnings=row.get("warnings", []),
+                     conf=row.get("conf"))
         for key in ("ref", "cmp"):
             boxes = []
             for b in row.get(key) or []:
@@ -321,7 +322,11 @@ def build_drive(diff, scene, nusc, tokens, euler_matrix):
                 boxes.append([b[0], b[1], *pos, heading, *b[5:8], b[11], b[4]])
             frame[key] = boxes
         frames.append(frame)
+    consensus = diff.get("kind") == "consensus"
     return dict(id=scene["scene_id"], name=name, label=diff.get("cmp_label", ""),
+                kind=diff.get("kind", "grade"), title=diff.get("title", "") if consensus else "",
+                refName=diff.get("ref_label") if consensus else "Đáp án",
+                cmpName=diff.get("cmp_label") if consensus else "Bài học viên",
                 preview=bool(diff.get("preview")), grade=diff.get("grade"), tracking=diff.get("tracking"),
                 score=diff.get("score_100"), localOnly=not motion,
                 frames=frames, roads=roads, path=path)

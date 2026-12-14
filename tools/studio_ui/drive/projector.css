@@ -217,3 +217,11 @@ button:disabled{opacity:.5;cursor:default}
 .pin.on:before{background:#164cb7}
 .pin:after{content:attr(data-tip);position:absolute;bottom:calc(100% + 30px);left:50%;transform:translateX(-50%);white-space:nowrap;background:#101d2e;color:#fff;font-size:12px;font-weight:600;padding:4px 8px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .12s;z-index:5}
 .pin:hover:after,.pin:focus-visible:after{opacity:1}
+
+#olegend{position:absolute;right:20px;top:78px;z-index:2;display:flex;flex-direction:column;gap:5px;padding:9px 11px;background:#0e1b2ce6;border:1px solid #ffffff30;border-radius:12px;color:#fff;font-size:12.5px;line-height:1.2;pointer-events:none;max-width:230px}
+#olegend[hidden]{display:none}
+#olegend b{font-size:11.5px;color:#c9d6ea;font-weight:600;letter-spacing:.2px;margin-bottom:1px}
+#olegend span{display:flex;align-items:center;gap:7px}
+#olegend i{flex:none;width:14px;height:10px;border:2.5px solid var(--c);border-radius:2px}
+body.present #olegend{font-size:clamp(13px,.95vw,18px);max-width:none}
+@media(max-width:900px){#olegend{top:64px;right:12px;font-size:11px}}

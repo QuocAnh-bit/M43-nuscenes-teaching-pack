@@ -9,7 +9,7 @@
     /* Đặt theme trước khi vẽ trang để không bị nháy sai màu (cùng khóa m43_theme với app.js) */
     try { if(localStorage.getItem('m43_theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch(_) {}
   </script>
-  <link rel="stylesheet" href="/ui/style.css?v=20261213-drive28" />
+  <link rel="stylesheet" href="/ui/style.css?v=20261214-cg1" />
 </head>
 <body class="role-teacher mode-core">
   <!-- SIDEBAR -->
@@ -78,13 +78,11 @@
         <svg class="ico" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M12 7.5 16.5 10v5L12 17.5 7.5 15v-5z"/><path d="M7.5 10 12 12.5 16.5 10M12 12.5v5"/></svg>
         <span class="nav-label">Soi 3D &amp; Visual Diff</span>
       </button>
-
-      <div class="nav-group ext-only">Công cụ nâng cao</div>
-      <div class="nav-sep ext-only"></div>
-      <button class="nav-btn ext-only" data-tab="t-consensus" title="QA &amp; Consensus">
+      <button class="nav-btn" data-tab="t-consensus" title="Tạo đáp án đồng thuận">
         <svg class="ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-        <span class="nav-label">QA &amp; Consensus</span>
+        <span class="nav-label">Đáp án đồng thuận</span>
       </button>
+
     </nav>
 
     <div class="sidebar-foot">
@@ -603,17 +601,50 @@
         </div>
       </section>
 
-      <!-- ============ QA & CONSENSUS (Full Mode) ============ -->
+      <!-- ============ TẠO ĐÁP ÁN ĐỒNG THUẬN (dữ liệu chưa có đáp án) ============ -->
       <section id="t-consensus" class="pane">
         <div class="page-head page-hero">
           <span class="ph-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
           <div class="ph-text">
-            <div class="ph-kicker">Công cụ nâng cao</div>
-            <h2>QA &amp; Consensus</h2>
-            <p>Dùng cho dữ liệu mới chưa có nhãn: so 2 bài vẽ độc lập (Người A, Người B), đo độ đồng thuận, tự hợp nhất hộp đồng thuận cao thành <code>consensus_gt.zip</code> và tách riêng hộp mâu thuẫn để duyệt.</p>
+            <div class="ph-kicker">Dữ liệu mới, chưa có đáp án</div>
+            <h2>Tạo đáp án đồng thuận</h2>
+            <p>Cho nhiều người vẽ cùng một cảnh. Studio soi lỗi từng bài bằng quy luật vật lý, chọn những bài tốt nhất rồi gộp lại thành đáp án. Giảng viên chỉ cần duyệt những chỗ có độ tin cậy thấp.</p>
           </div>
         </div>
 
+        <ol class="cg-steps" aria-label="Ba bước tạo đáp án">
+          <li><span class="cg-no">1</span><div><b>Soi lỗi không đáp án</b><small>Kích thước, đổi kích thước, lật hướng, tốc độ, chạy lùi, hộp rỗng LiDAR. Loại bài chép nhau.</small></div></li>
+          <li><span class="cg-no">2</span><div><b>Chọn bài tốt nhất</b><small>Điểm = 50% hợp lý vật lý + 50% đồng ý với các bài khác.</small></div></li>
+          <li><span class="cg-no">3</span><div><b>Gộp thành đáp án</b><small>Vật được đa số vẽ thì vào đáp án, vị trí lấy trung vị, mỗi vật một kích thước. Chỗ còn lại giảng viên duyệt.</small></div></li>
+        </ol>
+
+        <div class="panel">
+          <div class="panel-head"><h3><svg class="ico head-ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>Bài vẽ của cùng một cảnh</h3><span class="sub">nên có từ 3 bài</span></div>
+          <div class="panel-body">
+            <div class="row" style="align-items:flex-end; gap:14px; flex-wrap:wrap;">
+              <label class="field" style="min-width:220px;"><span>Cảnh</span><select id="cgScene"></select></label>
+              <label class="field grow" style="min-width:260px;"><span>Các bài vẽ <span class="hint">(.zip xuất từ CVAT hoặc .json, chọn nhiều file)</span></span><input type="file" id="cgFiles" accept=".zip,.json" multiple /></label>
+              <label class="field"><span>Điểm tối thiểu</span><input type="number" id="cgMin" value="60" min="0" max="95" step="5" style="width:92px;" /></label>
+              <label class="field"><span>Số bài gộp tối đa</span><input type="number" id="cgMax" value="5" min="2" max="9" style="width:92px;" /></label>
+            </div>
+            <div class="row" style="margin-top:14px; gap:10px; flex-wrap:wrap;">
+              <button class="btn primary" id="btnCg" onclick="runConsensusGt('upload')">Tạo đáp án đồng thuận</button>
+              <button class="btn" id="btnCgSim" onclick="runConsensusGt('sim')" title="Sinh 5 bài vẽ mô phỏng nhiều mức tay nghề từ đáp án của bộ đề, chỉ để demo">Thử với 5 bài mô phỏng</button>
+              <button class="btn ghost" id="btnCgDemo" onclick="runConsensusGt('demo')" title="Dùng các bài mẫu của bộ kiểm thử (cảnh 1)">Thử với bài mẫu</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="cgResult">
+          <div class="panel"><div class="empty">
+            <div class="empty-ico"><svg class="ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+            <div class="empty-title">Chưa tạo đáp án</div>
+            <div class="empty-desc">Bảng điểm không cần đáp án, các bài được chọn, đáp án đồng thuận và những chỗ cần duyệt sẽ hiện ở đây.</div>
+          </div></div>
+        </div>
+
+        <details class="cg-legacy ext-only">
+          <summary>So nhanh 2 người (công cụ cũ)</summary>
         <div class="panel">
           <div class="panel-head"><h3><svg class="ico head-ico" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7M11 18H8a2 2 0 0 1-2-2V9"/></svg>Đầu vào</h3></div>
           <div class="panel-body">
@@ -637,6 +668,7 @@
             <div class="empty-desc">Độ đồng thuận (Agreement F1), số hộp tự chốt vào consensus_gt.zip và danh sách hộp mâu thuẫn sẽ hiện ở đây.</div>
           </div></div>
         </div>
+        </details>
       </section>
 
       <!-- ============ MỤC 4: SOI 3D & VISUAL DIFF (vùng tối) ============ -->
@@ -674,7 +706,7 @@
             <span class="ms-badge"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>Đáp án chuẩn</span>
             <span class="grow">Đang xem đáp án của giảng viên. Chấm một bài để bật Visual Diff (hộp học viên chồng lên đáp án).</span>
             <button class="btn sm ghost-d" onclick="openTab('t-grade')">Sang Chấm bài</button>
-            <button class="btn sm ghost-d teacher-only ext-only" onclick="openTab('t-consensus')">Sang QA chéo</button>
+            <button class="btn sm ghost-d teacher-only" onclick="openTab('t-consensus')">Đáp án đồng thuận</button>
           </div>
 
           <div id="diffBanner" class="mode-strip diff" style="display:none;">
@@ -810,6 +842,6 @@
       </div>
     </div>
   </dialog>
-  <script src="/ui/app.js?v=20261213-drive28"></script>
+  <script src="/ui/app.js?v=20261214-cg1"></script>
 </body>
 </html>

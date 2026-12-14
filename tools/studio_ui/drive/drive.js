@@ -207,6 +207,58 @@ function focusPair(f,issue,key){
  look.set(x,y,z);eye.lookAt(look)
  return {x,z,dz,label:visible||primary,ghost:!visible,anchor:V(x,roof+radius*.14,z)}
 }
+// Lớp so chồng: hộp của lớp còn lại (và hộp bị bỏ sót) vẽ khung màu theo trạng thái ngay khi đang chạy,
+// không cần bật/tắt giữa hai lớp. Một InstancedMesh cho mọi cạnh, màu theo từng cạnh.
+const WIRE_MAX=12*260
+const wires=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.97,depthWrite:false,fog:false,toneMapped:false}),WIRE_MAX)
+wires.instanceColor=new T.InstancedBufferAttribute(new Float32Array(WIRE_MAX*3),3)
+wires.frustumCulled=false;wires.renderOrder=12;wires.count=0;scene.add(wires)
+const WIRE={ok:0x16d96b,err:0xff6a1f,fp:0xe23cf5,miss:0xff2338,ref:0x1fd8ff,hi:0x16d96b,md:0xffb000,lo:0xff2338,minor:0xa45cff}
+const wm=new T.Matrix4(),wq=new T.Quaternion(),wv=new T.Vector3(),ws=new T.Vector3(),wcol=new T.Color(),UP=new T.Vector3(0,1,0)
+let overlayOn=true
+function wireBox(n,X,Z,yaw,b,color,th){
+ const dims=[b[6],b[7],b[5]]
+ wq.setFromAxisAngle(UP,yaw);wcol.setHex(color)
+ for(let a=0;a<3;a++)for(const u of [-1,1])for(const v of [-1,1]){
+  if(n>=WIRE_MAX)return n
+  const j=(a+1)%3,k=(a+2)%3,p=[0,0,0],s=[th,th,th]
+  p[j]=u*dims[j]/2;p[k]=v*dims[k]/2;s[a]=dims[a]+th
+  wv.set(p[0],p[1],p[2]).applyQuaternion(wq);wv.x+=X;wv.y+=dims[1]/2;wv.z+=Z
+  wm.compose(wv,wq,ws.set(s[0],s[1],s[2]));wires.setMatrixAt(n,wm);wires.setColorAt(n,wcol);n++
+ }
+ return n
+}
+// Màu khung của một hộp; null = không vẽ khung (xe 3D của lớp đang xem đã thể hiện hộp này).
+function wireColor(set,b,i,f,key){
+ const st=b[8]
+ if(st==='fill')return null
+ if(set==='ref'){
+  const c=f.conf?.[i]
+  if(c)return WIRE[{high:'hi',medium:'md',low:'lo'}[c[2]]]??WIRE.ref
+  if(st==='miss'||st==='only_a')return WIRE.miss
+  if(st==='err')return WIRE.err
+  return key==='cmp'?WIRE.ref:null
+ }
+ if(st==='only_b')return WIRE.minor
+ if(st==='fp')return WIRE.fp
+ if(st==='err'||st==='conflict')return WIRE.err
+ return key==='ref'?WIRE.ok:null
+}
+function drawWires(f,next,u,key,pair,cx,cz){
+ let n=0
+ if(overlayOn&&!pair){
+  const th=topView?.16:.07
+  for(const set of ['ref','cmp'])for(const [i,b] of f[set].entries()){
+   const color=wireColor(set,b,i,f,key)
+   if(color==null)continue
+   const id=b[1],to=id==null||id===-1?b:next[set].find(q=>q[1]===id&&q[0]===b[0])??b
+   const X=mix(b[2],to[2],u),Z=mix(b[3],to[3],u)
+   if(Math.hypot(X-cx,Z-cz)>80)continue
+   n=wireBox(n,X,Z,yawMix(b[4],to[4],u),b,color,th)
+  }
+ }
+ wires.count=n;wires.instanceMatrix.needsUpdate=true;wires.instanceColor.needsUpdate=true
+}
 let orbit=0,topView=false,zoom=1,drag=null,lowQuality=false
 // Vòng khoảng cách 10/20/30/50 m quanh xe LiDAR (tâm là cảm biến), có nhãn mét, để ước lượng
 // vật thể ở xa hay gần. Chỉ dịch theo xe, không xoay, như vòng đo trên bản đồ.
@@ -322,6 +374,7 @@ function drawWorld(f,next,u,issue,show){
     heading.position.set(X,.22,Z);heading.rotation.y=obj.rotation.y;heading.scale.setScalar(Math.max(1.25,b[5]*.74))
   }
  }
+ drawWires(f,next,u,key,pair,pair?.x??x,pair?.z??z)
  rings.visible=outline.visible=!!anchor
  heading.visible=!!anchor&&issue.kinds.includes('yaw')
  let badge=$('target');badge.hidden=true

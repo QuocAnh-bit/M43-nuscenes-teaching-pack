@@ -54,7 +54,17 @@ from converter.consensus_qa import (  # noqa: E402
     run_batch_grading,
     run_consensus_qa,
 )
-from converter.grade_student import frame_key, load_datumaro  # noqa: E402
+from converter.consensus_gt import (  # noqa: E402
+    SceneContext,
+    consensus_overview_diff,
+    points_from_student_zip,
+    poses_from_nusc,
+    public_summary,
+    run_consensus_gt,
+    submission_flags_diff,
+)
+from converter.consensus_sim import simulate_annotators  # noqa: E402
+from converter.grade_student import frame_key, grade, load_datumaro  # noqa: E402
 from tools.cvat_client import CVATClient  # noqa: E402
 from tools.md_render import render_report_page  # noqa: E402
 from tools.studio_security import (  # noqa: E402
@@ -388,7 +398,7 @@ def _store_visual_diff(
     ref_label: str,
     cmp_label: str,
     diff_frames: dict[str, dict[str, Any]],
-    *, report: dict[str, Any] | None = None, client: CVATClient | None = None,
+    *, report: dict[str, Any] | None = None, client: CVATClient | None = None, kind: str = "grade",
 ) -> str:
     """Attach 6-cam 2D projections to a Visual Diff payload and store it in memory for Tab 5."""
     root = _pack_root(pack_id)
@@ -418,7 +428,7 @@ def _store_visual_diff(
         enriched[fid] = {"ref": pair["ref"], "cmp": pair["cmp"], "ref_proj": ref_proj, "cmp_proj": cmp_proj,
                          "matched": pair.get("matched"), "graded": pair.get("graded", True),
                          "warnings": pair.get("warnings", []),
-                         "stats": pair.get("stats")}
+                         "stats": pair.get("stats"), "conf": pair.get("conf")}
         for iss in pair.get("issues", []):
             all_issues.append(iss)
 
@@ -430,6 +440,7 @@ def _store_visual_diff(
         "pack_id": pack_id,
         "scene_id": scene_id,
         "title": title,
+        "kind": kind,
         "ref_label": ref_label,
         "cmp_label": cmp_label,
         "frames": enriched,
@@ -730,7 +741,7 @@ def _drive_payload(did: str, client: CVATClient | None = None) -> dict[str, Any]
     if not isinstance(did, str) or not re.fullmatch(r"[a-f0-9]{10}|[a-f0-9]{32}", did):
         return {"ok": False, "error": "Mã kết quả không hợp lệ."}
     diff = _DIFF_STORE.get(did) or STATE.load_diff(did)
-    if not diff or diff.get("id") != did or diff.get("ref_label") != "Teacher GT":
+    if not diff or diff.get("id") != did or (diff.get("ref_label") != "Teacher GT" and diff.get("kind") != "consensus"):
         return {"ok": False, "error": "Không có kết quả đối chiếu đáp án. Hãy chấm lại bài."}
     scope = diff.get("_drive_scope")
     if not scope:
@@ -1247,6 +1258,9 @@ class M43Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/consensus_qa":
             self._handle_consensus_upload()
             return
+        if parsed.path == "/api/consensus_gt":
+            self._handle_consensus_gt()
+            return
 
         length = int(self.headers.get("Content-Length", "0"))
         body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
@@ -1589,6 +1603,41 @@ class M43Handler(BaseHTTPRequestHandler):
             return
         self._send_json(_grade_batch([(p.name, p.read_bytes()) for p in samples], pack_id, teacher_zip, False))
 
+    def _handle_consensus_gt(self) -> None:
+        ctype = self.headers.get("Content-Type", "")
+        length = int(self.headers.get("Content-Length", "0") or 0)
+        if length > 200 * 1024 * 1024:
+            self._send_json({"ok": False, "error": "Tổng dung lượng bài nộp quá lớn."}, 413)
+            return
+        fields, files = _parse_multipart(ctype, self.rfile.read(length))
+        pack_id = fields.get("pack_id", "default") or "default"
+        scene_id = fields.get("scene_id", "")
+        source = fields.get("source", "upload")
+        if source == "sim":
+            teacher = _pack_root(pack_id) / "teacher" / f"{Path(scene_id).name}_teacher.zip"
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", scene_id) or not teacher.exists():
+                self._send_json({"ok": False, "error": "Cảnh này chưa có đáp án để sinh bài mô phỏng."}, 400)
+                return
+            items = [(name, json.dumps(data).encode("utf-8")) for name, data in simulate_annotators(load_datumaro(teacher))]
+        elif source == "demo":
+            samples = _demo_samples(scene_id)
+            if len(samples) < 2:
+                self._send_json({"ok": False, "error": f"Không có đủ bài mẫu cho cảnh này trong {DEMO_DIR}."}, 404)
+                return
+            items = [(p.stem, p.read_bytes()) for p in samples]
+        else:
+            items = [(Path(fname).stem, data) for key, fname, data in files if key == "files"]
+            if len(items) < 2:
+                self._send_json({"ok": False, "error": "Hãy chọn ít nhất 2 bài vẽ (.zip / .json) của cùng một cảnh, nên từ 3 bài."}, 400)
+                return
+            if len(items) > 30:
+                self._send_json({"ok": False, "error": "Tối đa 30 bài mỗi lần."}, 400)
+                return
+        try:
+            self._send_json(_consensus_run(pack_id, scene_id, items, fields, source))
+        except (ValueError, KeyError, OSError, IndexError, zipfile.BadZipFile) as exc:
+            self._send_json({"ok": False, "error": f"Không gộp được đáp án: {str(exc)[:200]}"})
+
     def _handle_consensus_upload(self) -> None:
         ctype = self.headers.get("Content-Type", "")
         raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
@@ -1616,6 +1665,76 @@ class M43Handler(BaseHTTPRequestHandler):
         scene_id = fields.get("scene_id", "scene_01_easy")
         res["diff_id"] = _store_visual_diff(pack_id, scene_id, f"QA Chéo · {fa[0][1]} vs {fb[0][1]}", f"Người A ({fa[0][1]})", f"Người B ({fb[0][1]})", res.pop("diff_frames"))
         self._send_json(res)
+
+
+def _consensus_context(pack_id: str, scene_id: str) -> SceneContext:
+    """Điểm LiDAR (gói đề học viên) và tư thế xe của cảnh. Không đọc đáp án."""
+    root = _pack_root(pack_id)
+    stu = root / "student" / f"{scene_id}_student.zip"
+    if not stu.exists():
+        return SceneContext()
+    get, order = points_from_student_zip(stu)
+    cfg_p = root / "config_used.yaml"
+    cfg = yaml.safe_load((cfg_p if cfg_p.exists() else BASE_CONFIG_PATH).read_text(encoding="utf-8"))
+    try:
+        nusc, tokens = _resolve_nusc_scene(cfg, scene_id)
+        poses = poses_from_nusc(nusc, tokens, order)
+    except (KeyError, LookupError, ValueError, TypeError, AttributeError, OSError):
+        poses = None
+    return SceneContext(points=get, poses=poses, frames=order or None)
+
+
+def _consensus_run(pack_id: str, scene_id: str, items: list[tuple[str, bytes]], params: dict[str, str],
+                   source: str) -> dict[str, Any]:
+    if not all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]+", v) for v in (pack_id, scene_id)):
+        return {"ok": False, "error": "Bộ đề hoặc cảnh không hợp lệ."}
+    root = _pack_root(pack_id)
+    if not (root / "student" / f"{scene_id}_student.zip").exists():
+        return {"ok": False, "error": "Bộ đề chưa có gói đề học viên của cảnh này."}
+    try:
+        min_score = min(95.0, max(0.0, float(params.get("min_score") or 60)))
+        max_sel = min(9, max(2, int(params.get("max_selected") or 5)))
+    except ValueError:
+        return {"ok": False, "error": "Tham số không hợp lệ."}
+    GRADING_OUT.mkdir(parents=True, exist_ok=True)
+    run_dir = Path(tempfile.mkdtemp(prefix="consensus_gt_", dir=str(GRADING_OUT)))
+    paths: list[tuple[str, Path]] = []
+    for i, (name, data) in enumerate(items, 1):
+        suffix = ".zip" if data[:2] == b"PK" else ".json"
+        p = run_dir / f"bai_{i:02d}{suffix}"
+        p.write_bytes(data)
+        paths.append((name, p))
+    teacher = root / "teacher" / f"{scene_id}_teacher.zip"
+    res = run_consensus_gt(paths, run_dir / "ket_qua", _consensus_context(pack_id, scene_id),
+                           min_score=min_score, max_selected=max_sel,
+                           teacher_path=teacher if teacher.exists() else None)
+    out = public_summary(res)
+    out["source"] = source
+    if not res.get("ok"):
+        return out
+    rel = lambda p: f"/files/{Path(p).relative_to(REPO_ROOT).as_posix()}"  # noqa: E731
+    out["consensus_zip_url"] = rel(res["consensus_zip"])
+    out["report_url"] = rel(run_dir / "ket_qua" / "consensus_report.json")
+    out.pop("consensus_zip", None)
+    out.pop("consensus_json", None)
+    out["overview_id"] = _store_visual_diff(pack_id, scene_id, "Đáp án đồng thuận · duyệt", "Đáp án đồng thuận",
+                                            "Vật chỉ vài người vẽ", consensus_overview_diff(res), kind="consensus")
+    cons = Path(res["consensus_json"])
+    cdata = load_datumaro(cons)
+    for row in out["ranking"]:
+        sub = res["_subs"][row["name"]]
+        try:
+            report = grade(cdata, res["_norm"][row["name"]], tracking="off")
+            row["vs_consensus"] = round(float(report["score_100"]), 1)
+            diff = build_student_vs_teacher_diff(sub.path, cons, report=report)
+            row["diff_id"] = _store_visual_diff(pack_id, scene_id, f"{row['name']} vs đáp án đồng thuận",
+                                                "Đáp án đồng thuận", row["name"], diff, report=report, kind="consensus")
+            row["flags_id"] = _store_visual_diff(pack_id, scene_id, f"Soi lỗi không đáp án · {row['name']}",
+                                                 row["name"], row["name"], submission_flags_diff(res, row["name"]),
+                                                 kind="consensus")
+        except (ValueError, KeyError, OSError, IndexError) as exc:
+            row["drive_error"] = str(exc)[:200]
+    return out
 
 
 def main() -> int:

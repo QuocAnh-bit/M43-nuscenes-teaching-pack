@@ -72,7 +72,7 @@ body.wide main{grid-template-columns:1fr}body.wide aside{display:none}body.wide 
 @media(max-width:1140px) and (min-width:751px){#flag{top:18px;left:44%;font-size:13px}}
 
 </style>
-<link rel="stylesheet" href="projector.css?v=20261213-drive26">
+<link rel="stylesheet" href="projector.css?v=20261214-cg1">
 <style>
 #submission{font-size:14px;min-width:0;max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#33475b;font-weight:600}
 #driveBack{color:#174da4}
@@ -97,9 +97,11 @@ body.wide main{grid-template-columns:1fr}body.wide aside{display:none}body.wide 
 <button id="top" class="ico" title="Nhìn từ trên cao" aria-label="Nhìn từ trên cao" aria-pressed="false"></button>
 <button id="reset" class="ico" title="Bám phía sau xe" aria-label="Bám phía sau xe"></button>
 <button id="wide" class="ico" title="Ẩn hoặc hiện camera" aria-label="Ẩn hoặc hiện camera" aria-pressed="false"></button>
+<button id="overlay" class="ico" title="So chồng 2 lớp: khung màu cho hộp của lớp còn lại (O)" aria-label="So chồng 2 lớp" aria-pressed="true"></button>
 </div>
+<div id="olegend" aria-label="Chú thích màu khung"></div>
 <div id="caption"></div>
-<div id="legend" hidden><span>Đáp án</span><span>Bài học viên</span></div>
+<div id="legend" hidden><span id="legRef">Đáp án</span><span id="legCmp">Bài học viên</span></div>
 <div id="teacherBox" hidden><strong id="bigReason"></strong><p id="bigImpact"></p><button id="bigReplay">Phát lại đoạn này</button></div>
 <div class="segment"><button id="ref" aria-pressed="true">Đáp án 3D</button><button id="cmp" aria-pressed="false">Bài học viên</button></div>
 </section>
@@ -140,6 +142,6 @@ $('driveBack').onclick=()=>tellStudio('m43-close')
 <script src="vehicle.js"></script>
 <script src="traffic.js"></script>
 <script src="street.js"></script>
-<script src="drive.js?v=20261213-drive26"></script>
-<script src="player.js?v=20261213-drive26"></script>
+<script src="drive.js?v=20261214-cg1"></script>
+<script src="player.js?v=20261214-cg1"></script>
 </body></html>

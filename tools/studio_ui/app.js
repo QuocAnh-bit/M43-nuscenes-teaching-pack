@@ -384,6 +384,9 @@ function renderActivePackDetails(){
   if(vData?.pack_id === ACTIVE_PACK_ID && sceneIds.includes(before)) sceneSelect.value = before;
   setViewerNotice(sceneIds.length ? '' : `Bộ đề “${packName(p)}” chưa có scene nào để soi. Chọn bộ đề khác ở thanh trên hoặc đóng gói bộ đề mới.`);
   document.getElementById('consScene').innerHTML = `<option value="">Không chọn (chỉ QA hộp 3D)</option>` + optHtml;
+  const cg = document.getElementById('cgScene'), cgBefore = cg.value;
+  cg.innerHTML = optHtml;
+  if(sceneIds.includes(cgBefore)) cg.value = cgBefore;
 
   const teaHtml = p.teacher_zips.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join('');
   document.getElementById('teacherSelect').innerHTML = teaHtml;
@@ -1871,6 +1874,98 @@ async function runConsensusQa(){
 }
 
 
+/* --- TẠO ĐÁP ÁN ĐỒNG THUẬN: nhiều bài vẽ, không cần đáp án --- */
+const CG_RULES = {size:'Kích thước vô lý', resize:'Đổi kích thước', flip:'Lật hướng', turn:'Xoay quá nhanh',
+  jump:'Dịch chuyển vô lý', backward:'Ngược chiều chạy', hollow:'Hộp rỗng'};
+async function runConsensusGt(source){
+  const wrap = document.getElementById('cgResult');
+  const scene = document.getElementById('cgScene').value;
+  const files = [...document.getElementById('cgFiles').files];
+  if(!scene){ wrap.innerHTML = noticeHtml('warn', 'Bộ đề đang chọn chưa có cảnh nào.'); return; }
+  if(source === 'upload' && files.length < 2){
+    wrap.innerHTML = noticeHtml('warn', 'Hãy chọn ít nhất 2 bài vẽ của cùng một cảnh (nên từ 3 bài). Muốn xem thử, bấm <b>Thử với 5 bài mô phỏng</b>.');
+    return;
+  }
+  const btn = document.getElementById({upload:'btnCg', sim:'btnCgSim', demo:'btnCgDemo'}[source]);
+  setBtnLoading(btn, true, 'Đang gộp…');
+  wrap.innerHTML = noticeHtml('info', '<span class="spinner"></span> Đang soi lỗi từng bài, chọn bài tốt nhất và gộp đáp án… (khoảng 10 giây)');
+  try {
+    const fd = new FormData();
+    fd.append('pack_id', ACTIVE_PACK_ID);
+    fd.append('scene_id', scene);
+    fd.append('source', source);
+    fd.append('min_score', document.getElementById('cgMin').value);
+    fd.append('max_selected', document.getElementById('cgMax').value);
+    if(source === 'upload') files.forEach(f => fd.append('files', f));
+    const d = await (await fetch('/api/consensus_gt', {method:'POST', body:fd})).json();
+    renderConsensusGt(d, scene);
+  } catch(e){ wrap.innerHTML = noticeHtml('err', 'Lỗi: ' + esc(e)); }
+  finally { setBtnLoading(btn, false); }
+}
+function renderConsensusGt(d, scene){
+  const wrap = document.getElementById('cgResult');
+  if(!d.ok && !d.ranking){ wrap.innerHTML = noticeHtml('err', esc(d.error || 'Không gộp được đáp án.')); return; }
+  const flagChips = f => Object.entries(f || {}).map(([k, n]) => `<span class="pill sq cg-flag" title="${esc(CG_RULES[k] || k)}">${esc(CG_RULES[k] || k)} <b>${n}</b></span>`).join('') || '<span class="muted">Không có</span>';
+  const v = d.validation;
+  const rows = (d.ranking || []).map(r => `<tr class="${r.status === 'selected' ? 'cg-sel' : 'cg-out'}">
+      <td class="num">${r.rank}</td>
+      <td><b>${esc(r.name)}</b><div class="cell-sub">${r.boxes} hộp${r.flag_boxes ? ` · ${r.flag_boxes} hộp bị gắn cờ` : ''}</div></td>
+      <td class="num"><span class="score ${scoreTone(r.physics)}">${r.physics}</span></td>
+      <td class="num"><span class="score ${scoreTone(r.peer)}">${r.peer}</span></td>
+      <td class="num"><span class="score ${scoreTone(r.score)}" style="font-size:16px;">${r.score}</span></td>
+      <td><div class="cg-flags">${flagChips(r.flags)}</div></td>
+      <td>${r.status === 'selected' ? `<span class="pill ok">Được chọn</span>` : `<span class="pill ${r.duplicate_of ? 'red' : 'amber'}">${esc(r.reason)}</span>`}</td>
+      ${v ? `<td class="num"><span class="score ${scoreTone(r.true_score)}">${r.true_score ?? '—'}</span></td>` : ''}
+      <td class="act-col"><div class="row-actions">${driveButton(r.diff_id, 'So với đồng thuận')}${driveButton(r.flags_id, 'Lỗi vật lý')}</div></td>
+    </tr>`).join('');
+  const copies = (d.copies || []).map(c => `<b>${esc(c.a)}</b> và <b>${esc(c.b)}</b> giống nhau ${c.similarity_pct}%`).join('<br>');
+  const c = d.consensus || {};
+  const review = (c.low || 0) + (c.review_minority || 0);
+  const simNote = d.source === 'sim' ? noticeHtml('warn', '<b>Bài mô phỏng:</b> 5 bài này được sinh từ đáp án của bộ đề với sai số giống người thật (giỏi, khá, trung bình, ẩu, một bài chép). Chỉ dùng để demo và kiểm chứng phương pháp.') : '';
+  const head = d.ok ? `
+    <div class="panel">
+      <div class="panel-head">
+        <h3>${ico('check','head-ico')}Đáp án đồng thuận</h3><span class="sub">${esc(scene)} · gộp từ ${d.selected.length} bài, mỗi vật cần ≥ ${d.need_votes} phiếu</span>
+        <span class="spacer"></span>
+        ${driveButton(d.overview_id, 'Mô phỏng 3D để duyệt')}
+        <button class="btn sm" onclick="openVisualDiff('${esc(d.overview_id)}')">${ico('eye','ico-sm')}Soi 3D</button>
+        <a class="btn sm primary" href="${esc(d.consensus_zip_url)}" download>${ico('download','ico-sm')}Đáp án (.zip)</a>
+        <a class="btn sm" href="${esc(d.report_url)}" download>${ico('download','ico-sm')}Báo cáo (.json)</a>
+      </div>
+      <div class="panel-body">
+        ${simNote}
+        <div class="stat-strip" style="--n:4;">
+          <div class="stat"><div class="k">Đáp án</div><div class="v">${c.boxes} hộp</div><div class="s">${c.tracks} vật thể theo dõi</div></div>
+          <div class="stat"><div class="k">Độ tin cậy</div><div class="v"><span class="cg-dot hi"></span>${c.high} <span class="cg-dot md"></span>${c.medium} <span class="cg-dot lo"></span>${c.low}</div><div class="s">cao · vừa · thấp</div></div>
+          <div class="stat"><div class="k">Cần giảng viên duyệt</div><div class="v" style="${review ? 'color:var(--warn);' : ''}">${review} chỗ</div><div class="s">${c.low} hộp tin cậy thấp · ${c.review_minority} vật ít người vẽ</div></div>
+          <div class="stat"><div class="k">Soi lỗi lần cuối</div><div class="v">${c.final_flags} cờ</div><div class="s">trên đáp án đã gộp</div></div>
+        </div>
+        ${v ? `<div class="cg-proof">
+          <div class="cg-proof-h">${ico('shield','ico-sm')}Kiểm chứng phương pháp <span class="hint">bộ đề này có sẵn đáp án thật nên Studio so thử; đáp án thật không dùng khi gộp</span></div>
+          <div class="cg-proof-row">
+            <div><b class="score ${scoreTone(v.score_100)}">${v.score_100}/100</b><small>đáp án đồng thuận so với đáp án thật</small></div>
+            <div><b>${pct(v.precision)} · ${pct(v.recall)}</b><small>độ chính xác · độ phủ</small></div>
+            <div><b>${v.best_single}/100</b><small>bài tốt nhất đơn lẻ</small></div>
+            <div><b>${v.rank_corr ?? '—'}</b><small>thứ hạng không cần đáp án khớp thứ hạng thật (1 = khớp hoàn toàn)</small></div>
+          </div>
+        </div>` : ''}
+      </div>
+    </div>` : `<div class="panel"><div class="panel-body">${noticeHtml('warn', esc(d.error))}</div></div>`;
+  wrap.innerHTML = head + `
+    <div class="panel">
+      <div class="panel-head"><h3>${ico('trophy','head-ico')}Bảng điểm không cần đáp án</h3><span class="sub">Tổng = 50% hợp lý vật lý + 50% đồng ý với các bài khác</span></div>
+      <div class="panel-body">
+        ${copies ? noticeHtml('warn', 'Phát hiện bài chép nhau, chỉ giữ một bài khi gộp:<br>' + copies) : ''}
+        <div class="tbl-frame"><table class="cg-table"><thead><tr>
+          <th class="num">Hạng</th><th>Người vẽ</th><th class="num" title="Phần trăm hộp không vi phạm quy luật vật lý">Hợp lý vật lý</th>
+          <th class="num" title="Phần trăm vật thể mà bài này và các bài khác cùng vẽ">Đồng ý với người khác</th><th class="num">Tổng</th>
+          <th>Lỗi vật lý</th><th>Trạng thái</th>${v ? '<th class="num" title="Chỉ để kiểm chứng: điểm khi chấm với đáp án thật">Điểm thật</th>' : ''}<th class="act-col">Xem</th>
+        </tr></thead><tbody>${rows}</tbody></table></div>
+      </div>
+    </div>`;
+  wrap.firstElementChild?.classList.add('fade-in');
+}
+
 /* Hành trình 3D. Dữ liệu chấm chỉ chuyển tới khung cùng nguồn của lần mở hiện tại. */
 function driveButton(id, label = 'Mô phỏng 3D', fid, issue){
   if(!id || CURRENT_ROLE !== 'teacher') return '';
@@ -1941,6 +2036,8 @@ async function openDrive(id, fid, issue, trigger){
   const body = id ? {id} : {pack_id:ACTIVE_PACK_ID, scene_id:document.getElementById('vScene').value};
   if(!id && !body.scene_id) return;
   if(trigger && !trigger.closest('#t-viewer')) returnButton = trigger;
+  const back = document.getElementById('driveGrade');
+  if(back) back.textContent = returnButton?.closest('#t-consensus') ? 'Về đáp án đồng thuận' : 'Về chấm bài';
   if(id && (ACTIVE_DIFF?.id !== id || !vData?.frames?.length)) resetViewer();
   else closeDrive(false);
   if(vPlaying) toggleVPlay();
@@ -1983,7 +2080,7 @@ async function openDrive(id, fid, issue, trigger){
     if(id && ACTIVE_DIFF?.id !== id){
       const diff = await (await fetch('/api/diff?id=' + encodeURIComponent(id), {signal})).json();
       if(!live()) return;
-      if(!diff.ok || diff.ref_label !== 'Teacher GT' || !selectDiff(diff)){ fail(diff.error || 'Không tìm thấy cảnh của bài chấm.'); return; }
+      if(!diff.ok || (diff.ref_label !== 'Teacher GT' && diff.kind !== 'consensus') || !selectDiff(diff)){ fail(diff.error || 'Không tìm thấy cảnh của bài chấm.'); return; }
       driveStep(2, 'Đang nạp camera và khung hình LiDAR…');
       await loadScene(fid, {driveSignal:signal});
       if(!live()) return;
@@ -2007,7 +2104,7 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Mô phỏng 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261213-drive28';
+    frame.src = '/ui/drive/index.html?v=20261214-cg1';
     driveStep(3, 'Đang dựng cảnh 3D…');
     frame.classList.add('warming');
     window.addEventListener('message', e => {

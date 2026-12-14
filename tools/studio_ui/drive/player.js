@@ -9,7 +9,25 @@ const descriptions={
  pos:['Hộp lệch','Mô hình có thể học sai vị trí hoặc kích thước vật thể.','Căn lại tâm và kích thước hộp theo cụm điểm LiDAR.'],
  bottom:['Lệch đáy','Đáy hộp không khớp mặt tiếp xúc. Chiều cao và vị trí theo trục Z có thể bị học sai.','Kiểm tra góc bên và điều chỉnh đáy hộp.'],
  empty:['Khung trống','Toàn bộ vật thể của khung này bị thiếu trong bài nộp.','Kiểm tra lại khung và dữ liệu xuất từ CVAT.'],
- idsw:['Đổi ID','Một vật thể bị tách thành hai danh tính. Đường theo dõi của nó bị đứt và có thể bị đếm hai lần.','Theo dõi cùng vật thể qua các khung, khôi phục ID cũ.']
+ idsw:['Đổi ID','Một vật thể bị tách thành hai danh tính. Đường theo dõi của nó bị đứt và có thể bị đếm hai lần.','Theo dõi cùng vật thể qua các khung, khôi phục ID cũ.'],
+ review:['Cần duyệt','Các bài vẽ chưa thống nhất về hộp này nên độ tin cậy thấp.','Xem camera và LiDAR rồi sửa hộp trong đáp án trước khi dùng làm đề.'],
+ minority:['Ít người vẽ','Chỉ một số bài vẽ vật này nên chưa đưa vào đáp án.','Nếu vật có thật, thêm hộp vào đáp án; nếu không, bỏ qua.'],
+ size:['Kích thước vô lý','Dài, rộng hoặc cao nằm ngoài khoảng thường gặp của loại vật thể này.','Đo lại theo cụm điểm LiDAR và kiểm tra loại vật thể.'],
+ resize:['Đổi kích thước','Cùng một vật nhưng kích thước thay đổi giữa các khung. Vật thật không co giãn.','Dùng một kích thước cho cả track.'],
+ flip:['Lật hướng','Hướng xoay gần 180° chỉ sau một khung.','Đối chiếu đầu và đuôi xe ở các khung liền kề.'],
+ turn:['Xoay quá nhanh','Xe xoay hướng nhiều hơn mức có thể trong 0,5 giây.','Kiểm tra hướng ở khung trước và sau.'],
+ jump:['Dịch chuyển vô lý','Vật di chuyển nhanh hơn tốc độ tối đa của loại này giữa hai khung.','Kiểm tra vị trí hoặc track_id có bị gán nhầm sang vật khác.'],
+ backward:['Ngược chiều chạy','Xe đang chạy nhưng hộp quay đầu ngược hướng di chuyển.','Xoay hộp 180° cho đúng đầu xe.'],
+ hollow:['Hộp rỗng','Gần như không có điểm LiDAR trong hộp: hộp đặt vào chỗ không có vật.','Di chuyển hộp tới cụm điểm của vật hoặc xóa hộp.']
+}
+// Nhãn hai lớp: bài chấm thường là Đáp án / Bài học viên; khi tạo đáp án đồng thuận thì theo tên từng bài.
+let RN='Đáp án',CN='Bài học viên'
+const lower=t=>t.charAt(0).toLowerCase()+t.slice(1)
+function legendHtml(){
+ const row=(c,t)=>'<span><i style="--c:'+c+'"></i>'+t+'</span>'
+ if(d.frames.some(f=>f.conf))return '<b>Độ tin cậy của đáp án</b>'+row('#16d96b','Cao · đa số đồng ý')+row('#ffb000','Vừa')+row('#ff2338','Thấp · cần duyệt')+row('#a45cff','Chỉ vài người vẽ')
+ if(!d.frames.some(f=>f.cmp.length))return '<b>Soi lỗi không đáp án</b>'+row('#ff6a1f','Hộp vi phạm quy luật vật lý')
+ return '<b>So '+lower(CN)+' với '+lower(RN)+'</b>'+row('#16d96b','Khớp')+row('#ff6a1f','Sai vị trí, hướng hoặc loại')+row('#e23cf5','Vẽ thừa')+row('#ff2338','Bỏ sót')+row('#1fd8ff',RN+' (khi xem '+lower(CN)+')')
 }
 const icons={
  range:'M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M12 12m-6 0a6 6 0 1 0 12 0a6 6 0 1 0-12 0M12 12m-10 0a10 10 0 1 0 20 0a10 10 0 1 0-20 0',
@@ -19,10 +37,11 @@ const icons={
  top:'M2 8l10-5 10 5-10 5z M2 12l10 5 10-5 M2 16l10 5 10-5',
  reset:'M3 11l2-6h14l2 6v7H3z M3 11h18 M7 14h1m8 0h1 M5 18v2m14-2v2',
  wide:'M3 4h18v16H3z M15 4v16',
+ overlay:'M4 8h10v10H4z M10 4h10v10h-4 M10 4v4',
  prev:'M5 5v14M19 5L8 12l11 7z',step:'M19 5v14M5 5l11 7-11 7z',pause:'M6 5h4v14H6z M14 5h4v14h-4z',play:'M6 4l13 8-13 8z'
 }
 function icon(id,key=id){$(id).innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[key]+'"/></svg>'}
-for(let id of ['full','top','reset','wide','prev','step','trace','range'])icon(id)
+for(let id of ['full','top','reset','wide','prev','step','trace','range','overlay'])icon(id)
 icon('expand','full')
 const cameraLabels={CAM_FRONT_LEFT:'Trước trái',CAM_FRONT:'Phía trước',CAM_FRONT_RIGHT:'Trước phải',CAM_BACK_LEFT:'Sau trái',CAM_BACK:'Phía sau',CAM_BACK_RIGHT:'Sau phải',image_0:'Phía trước'}
 let view={cam:-1,img:null,at:[1,0,0]},held=null,acked=new Set(),slow=0,d,F,t=0,index=0,mode='teacher',playing=false,auto=false,cam=0,prevTime=0,all=[],manual=null,active=null,end=0,cache=new Map(),seq=0,oldFrame=-1
@@ -155,13 +174,13 @@ function title(it){return (it.warning?'Lưu ý · ':'')+desc(it)[0]+' · '+objec
 function detail(it){
  const e=it.issue,q=d.grade?.thresholds
  switch(it.kind){
-  case 'class':return (labels[e.st_label]||e.st_label)+' trong bài → '+(labels[e.label]||e.label)+' theo đáp án'
+  case 'class':return (labels[e.st_label]||e.st_label)+' trong bài → '+(labels[e.label]||e.label)+' theo '+lower(RN)
   case 'yaw':return 'Lệch '+num(e.yaw_err_deg)+'°'+(q?' · tối đa '+num(q.yaw_ok_deg)+'°':'')
   case 'pos':return 'IoU 3D '+num(e.iou_3d)+(q?' · cần ≥ '+num(q.tp_iou_3d[e.label]??.5):'')
   case 'bottom':return 'Đáy '+(e.dz_cm>0?'cao':'thấp')+' hơn '+num(Math.abs(e.dz_cm))+' cm'+(q?' · tối đa '+num(q.bottom_ok_m*100)+' cm':'')
   case 'idsw':return e.detail
   case 'miss':return 'Thiếu hộp trong bài'+(!F[it.i].cmp.some(b=>b[8]!=='fill')?' · khung trống':'')
-  case 'fp':return 'Không có hộp tương ứng trong đáp án'
+  case 'fp':return 'Không có hộp tương ứng trong '+lower(RN)
   default:return e.detail||''
  }
 }
@@ -215,7 +234,7 @@ function note(){
  const a=active,f=F[index],stats=f.stats,here=byFrame[index]
  $('note').classList.toggle('hot',!!a)
  $('teacherBox').hidden=$('flag').hidden=!a
- $('compare').textContent=mode==='teacher'?'Xem bài':'Xem đáp án'
+ $('compare').textContent=mode==='teacher'?(d.kind==='consensus'?'Xem lớp kia':'Xem bài'):(d.kind==='consensus'?'Xem '+lower(RN):'Xem đáp án')
  $('locate').hidden=!a
  $('locate').textContent=inspectTarget?'Bám xe':'Soi lỗi 3D'
  $('locate').setAttribute('aria-pressed',inspectTarget)
@@ -226,6 +245,7 @@ function note(){
  $('again').textContent=a?'Phát lại':'Tới lỗi'
  $('compare').hidden=d.preview||!f.graded
  $('frameStats').textContent=f.id+' · '+(d.preview?f.ref.filter(b=>b[8]!=='fill').length+' hộp đáp án':!f.graded?'Ngoài phạm vi chấm':
+   f.conf?f.ref.filter(b=>b[8]!=='fill').length+' hộp đáp án · '+here.length+' chỗ cần xem':
    here.filter(l=>!l.warning).length+' lỗi'+(stats?' · TP '+stats.tp+' · FN '+stats.fn+' · FP '+stats.fp:''))
  $('frameStats').title=stats?'Đáp án '+stats.gt+' · Bài làm '+stats.student+' · Ghép cặp '+stats.matched:''
  $('next').textContent='Tiếp'+(a&&filtered.includes(a)?' '+(filtered.indexOf(a)+1)+'/'+filtered.length:' · lỗi sau')
@@ -332,7 +352,7 @@ function jump(l,replay=false){
  manual=replay?l:null;focusId=l.id;inspectTarget=!replay
  t=replay?Math.max(0,l.start-1.45):l.start
  orbit=0;zoom=1
- setMode(l.kind==='fp'?'student':'teacher')
+ setMode(l.kind==='fp'||l.issue.ref_idx==null&&l.issue.cmp_idx!=null?'student':'teacher')
  cam=chooseCam(F[l.i],l.issue)
  if(replay&&t===l.start){manual=null;inspectTarget=true}
  run(!!manual)
@@ -345,7 +365,12 @@ function openScene(payload,fid,issue){
  d=payload;F=d.frames;cam=front(F[0])
  end=F.at(-1).t;$('seek').max=end
  for(const id of ['seek','prev','play','step'])$(id).disabled=end===0
- $('submission').textContent=(d.score!=null?d.score.toFixed(2).replace('.',',')+'/100 · ':'')+d.label+' · '+d.id
+ RN=d.refName||'Đáp án';CN=d.cmpName||'Bài học viên'
+ $('ref').textContent=d.kind==='consensus'?RN:'Đáp án 3D';$('cmp').textContent=CN
+ $('legRef').textContent=RN;$('legCmp').textContent=CN
+ $('olegend').innerHTML=legendHtml();$('olegend').hidden=!overlayOn
+ $('submission').textContent=d.kind==='consensus'?(d.score!=null?d.score.toFixed(1).replace('.',',')+'/100 · ':'')+d.title+' · '+d.id:
+   (d.score!=null?d.score.toFixed(2).replace('.',',')+'/100 · ':'')+d.label+' · '+d.id
  $('submission').title=$('submission').textContent
  const staticEgo=d.localOnly||d.path.length<2
  document.querySelector('.gauge').hidden=$('trace').hidden=staticEgo
@@ -380,17 +405,19 @@ function openScene(payload,fid,issue){
   pin.onclick=()=>{clearFilters();jump(rows[0])}
   $('pins').append(pin)
  })
- const g=d.grade
+ const g=d.grade?.tp!=null?d.grade:null
  $('totals').textContent=g?errors+' lượt lỗi trên '+boxes+' hộp'+(errors<all.length?' · '+(all.length-errors)+' lưu ý':'')+' · '+g.frames_graded+'/'+F.length+' khung đã chấm. '+
  'TP '+g.tp+' · FN '+g.fn+' · FP '+g.fp+(d.tracking?.graded?' · Đổi ID '+d.tracking.id_switches:'')+
  (g.unmatched_student_frames?.length?' · '+g.unmatched_student_frames.length+' khung ngoài đề.':''):
+ d.kind==='consensus'?boxes+' hộp cần xem · '+all.length+' mục trên '+F.length+' khung.':
  'Kết quả cũ. Chấm lại để đối chiếu đầy đủ các tiêu chí.'
  $('browse').textContent=boxes+' hộp lỗi'+(all.length>errors?' +':'')
  $('browse').title=errors+' lượt lỗi trên '+boxes+' hộp (một hộp có thể sai nhiều tiêu chí)'
  $('kind').add(new Option('Tất cả ('+all.length+' lượt)',''))
  for(const [k,n] of counts)$('kind').add(new Option((descriptions[k]?.[0]||k)+' ('+n+')',k))
  $('errorNav').hidden=$('lesson').hidden=!all.length
- $('browse').hidden=$('cmp').parentElement.hidden=d.preview
+ $('browse').hidden=d.preview
+ $('cmp').parentElement.hidden=d.preview||!F.some(f=>f.cmp.length)
  for(const id of ['backIssue','next','lesson'])$(id).disabled=!all.length
  $('lesson').title='Dừng ở '+byFrame.filter(l=>l.length).length+' khung có lỗi, bấm OK để đi tiếp'
  filtered=all
@@ -432,6 +459,7 @@ $('expand').onclick=$('focus').onclick=()=>{
  icon('expand',large?'shrink':'full')
 }
 $('range').onclick=()=>{rangeOn=!rangeOn;$('range').setAttribute('aria-pressed',rangeOn);paint()}
+$('overlay').onclick=()=>{overlayOn=!overlayOn;$('overlay').setAttribute('aria-pressed',overlayOn);$('olegend').hidden=!overlayOn;paint()}
 $('trace').onclick=()=>{follow=!follow;$('trace').setAttribute('aria-pressed',follow);$('caption').hidden=!follow;paint()}
 function present(value){
  document.body.classList.toggle('present',value)
@@ -465,7 +493,7 @@ document.addEventListener('keydown',e=>{
  if(e.code==='KeyP'&&innerWidth>1050&&!e.ctrlKey&&!e.altKey){$('present').click();return}
  if(e.code==='Space'&&e.target.matches('button')||e.target.matches('select,input')||e.altKey||e.ctrlKey)return
  if(held&&(e.code==='Enter'||e.code==='NumpadEnter')){e.preventDefault();acknowledge();return}
- const key={Space:'play',ArrowLeft:'prev',ArrowRight:'step',KeyC:'compare',KeyN:'next'}[e.code]
+ const key={Space:'play',ArrowLeft:'prev',ArrowRight:'step',KeyC:'compare',KeyN:'next',KeyO:'overlay'}[e.code]
  if(key){e.preventDefault();$(key).click()}
 })
 new ResizeObserver(resize).observe(root)
