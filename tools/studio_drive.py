@@ -263,7 +263,27 @@ def _switches(diff, frames):
     return events
 
 
-def build_drive(diff, scene, nusc, tokens, euler_matrix):
+def _own_motion(own, items):
+    """Hành trình và mặt đường tính từ LiDAR (calib/<scene>_geometry.json) cho bộ không có nuScenes."""
+    if not own or not own.get("continuous") or own.get("frames") != [item["id"] for item in items]:
+        return None
+    flip = np.diag([1., -1., 1.])  # hệ LiDAR khung 0 -> hệ trình phát (X phải, Z = -y)
+    times = own.get("timestamps_s") or [i * 1.0 for i in range(len(items))]
+    poses, track, dist, last = [], [], 0., None
+    for t, T in zip(times, own["poses"]):
+        T = np.asarray(T, dtype=float)
+        origin, matrix = flip @ T[:3, 3], flip @ T[:3, :3]
+        fwd = matrix @ np.array([0., 1., 0.])
+        yaw = round(math.atan2(-fwd[0], -fwd[1]), 6)
+        if last is not None:
+            dist += math.hypot(origin[0] - last[0], origin[1] - last[1])
+        last = origin
+        poses.append((float(t), [round(float(origin[0]), 4), round(float(origin[1]), 4), yaw], origin, matrix))
+        track.append([float(t), round(float(origin[0]), 4), round(float(origin[1]), 4), yaw, round(dist, 4)])
+    return "", poses, track, own.get("roads") or []
+
+
+def build_drive(diff, scene, nusc, tokens, euler_matrix, own=None):
     """Build a JSON-serializable replay, preserving the active diff's indices."""
     items = scene.get("frames") or []
     if (not items or not scene.get("scene_id") or not scene.get("pack_id")
@@ -293,6 +313,11 @@ def build_drive(diff, scene, nusc, tokens, euler_matrix):
         motion = _motion(nusc, tokens, items)
     except (KeyError, LookupError, ValueError, TypeError, AttributeError, OSError, ZeroDivisionError):
         motion = None
+    road_source = "map" if motion else None
+    if not motion:
+        motion = _own_motion(own, items)
+        road_source = "lidar" if motion else None
+    frame_roads = (own or {}).get("frame_roads") if not motion and (own or {}).get("frames") == [i["id"] for i in items] else None
     if motion:
         name, poses, path, roads = motion
     else:
@@ -314,6 +339,8 @@ def build_drive(diff, scene, nusc, tokens, euler_matrix):
         frame = dict(id=fid, t=t, ego=ego, cams=cams, urls=urls, graded=row.get("graded", True),
                      stats=row.get("stats"), proj=proj, issues=issues[fid], warnings=row.get("warnings", []),
                      conf=row.get("conf"))
+        if frame_roads:
+            frame["road"] = frame_roads[len(frames)]
         for key in ("ref", "cmp"):
             boxes = []
             for b in row.get(key) or []:
@@ -328,5 +355,5 @@ def build_drive(diff, scene, nusc, tokens, euler_matrix):
                 refName=diff.get("ref_label") if consensus else "Đáp án",
                 cmpName=diff.get("cmp_label") if consensus else "Bài học viên",
                 preview=bool(diff.get("preview")), grade=diff.get("grade"), tracking=diff.get("tracking"),
-                score=diff.get("score_100"), localOnly=not motion,
+                score=diff.get("score_100"), localOnly=not motion, roadSource=road_source or ("lidar" if frame_roads else None),
                 frames=frames, roads=roads, path=path)

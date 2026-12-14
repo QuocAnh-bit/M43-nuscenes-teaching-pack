@@ -24,6 +24,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+import cv2
 import numpy as np
 
 M43_CLASSES = ["car", "truck", "bus", "pedestrian", "motorcycle", "bicycle"]
@@ -76,6 +77,19 @@ def _assign_slots(calib: dict[str, Any], fwd: np.ndarray, rot: np.ndarray) -> di
     return out
 
 
+def _undistort_map(cal: dict[str, Any], size: tuple[int, int], cache: dict[str, Any], cam: str):
+    """Bảng khử méo (k1 k2 p1 p2 k3) và ma trận nội mới của ảnh đã khử méo (cắt bỏ viền đen)."""
+    k = np.asarray(cal["cam_intrinsic"], dtype=np.float64)
+    d = np.asarray(cal.get("distortion") or [], dtype=np.float64)
+    if not d.size or not np.any(np.abs(d) > 1e-6):
+        cache[cam] = (k, None)
+        return cache[cam]
+    new_k, _ = cv2.getOptimalNewCameraMatrix(k, d, size, 0, size)
+    maps = cv2.initUndistortRectifyMap(k, d, None, new_k, size, cv2.CV_32FC1)
+    cache[cam] = (new_k, maps)
+    return cache[cam]
+
+
 def scan_multicam(seq: Path) -> dict[str, Any]:
     seq = Path(seq)
     if not (seq / "lidar").is_dir() or not (seq / "calib.json").is_file() or not (seq / "cameras").is_dir():
@@ -107,6 +121,7 @@ def build_multicam_pack(seq: Path, pack_dir: Path, scene_id: str, max_frames: in
         stamps = sorted(p.stem for p in (seq / "lidar").glob("*.bin"))[::max(1, step)][:max_frames]
         picks = [(seq, ts) for ts in stamps]
     stamps = [f"{Path(d).name}/{ts}" for d, ts in picks]
+    und: dict[str, Any] = {}
     stu = pack_dir / "student"
     work = stu / scene_id
     if work.exists():
@@ -128,6 +143,10 @@ def build_multicam_pack(seq: Path, pack_dir: Path, scene_id: str, max_frames: in
                 if not src.is_file():
                     continue
                 im = Image.open(src).convert("RGB")
+                # Khử méo ống kính trước (ảnh gốc méo thùng mạnh ở mép), rồi mới thu nhỏ.
+                k_src, dist = und.get(cam) or _undistort_map(calib[cam], im.size, und, cam)
+                if dist is not None:
+                    im = Image.fromarray(cv2.remap(np.asarray(im), *dist, interpolation=cv2.INTER_LINEAR))
                 k = img_w / im.width
                 im = im.resize((img_w, round(im.height * k)), Image.LANCZOS)
                 buf = io.BytesIO()
@@ -139,7 +158,7 @@ def build_multicam_pack(seq: Path, pack_dir: Path, scene_id: str, max_frames: in
                 if slot not in cams_out:
                     c2v = np.asarray(calib[cam]["cam_to_velo"], dtype=np.float64)
                     v2c = np.linalg.inv(c2v)
-                    kk = np.asarray(calib[cam]["cam_intrinsic"], dtype=np.float64).copy()
+                    kk = np.asarray(und[cam][0], dtype=np.float64).copy()
                     kk[:2] *= k
                     cams_out[slot] = {"source_camera": cam, "R": (v2c[:3, :3] @ rot.T).round(8).tolist(),
                                       "t": v2c[:3, 3].round(6).tolist(), "K": kk.round(4).tolist(),

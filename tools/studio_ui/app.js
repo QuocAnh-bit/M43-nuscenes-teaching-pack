@@ -2108,7 +2108,7 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Mô phỏng 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261214-cg6';
+    frame.src = '/ui/drive/index.html?v=20261214-cg7';
     driveStep(3, 'Đang dựng cảnh 3D…');
     frame.classList.add('warming');
     window.addEventListener('message', e => {
@@ -2722,7 +2722,7 @@ function drawViewer(){
 
   const banner = document.getElementById('diffBanner');
   const hint = document.getElementById('diffHintBanner');
-  driveTab.disabled = CURRENT_ROLE !== 'teacher' || !getActivePack()?.teacher_zips.includes(vData.scene_id + '_teacher.zip') ||
+  driveTab.disabled = CURRENT_ROLE !== 'teacher' || !(getActivePack()?.teacher_zips.includes(vData.scene_id + '_teacher.zip') || getActivePack()?.source === 'own') ||
     vData.pack_id !== ACTIVE_PACK_ID || vData.scene_id !== document.getElementById('vScene').value ||
     !!(ACTIVE_DIFF && (ACTIVE_DIFF.ref_label !== 'Teacher GT' || ACTIVE_DIFF.pack_id !== ACTIVE_PACK_ID || ACTIVE_DIFF.scene_id !== vData.scene_id));
   if(ACTIVE_DIFF){

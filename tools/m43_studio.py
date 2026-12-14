@@ -313,6 +313,17 @@ def _pack_calib(root: Path, scene_id: str) -> dict[str, tuple[np.ndarray, np.nda
         return {}
 
 
+def _pack_geometry(root: Path, scene_id: str) -> dict[str, Any] | None:
+    """Hành trình xe + mặt đường tính từ LiDAR của bộ đề riêng (calib/<scene>_geometry.json)."""
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", scene_id or ""):
+        return None
+    p = root / "calib" / f"{scene_id}_geometry.json"
+    try:
+        return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+    except (ValueError, OSError):
+        return None
+
+
 def _resolve_nusc_scene(cfg: dict[str, Any], scene_id: str) -> tuple[Any, list[str]]:
     nusc_name = None
     for sc in cfg.get("scenes", []):
@@ -790,14 +801,16 @@ def _drive_payload(did: str, client: CVATClient | None = None) -> dict[str, Any]
 def _render_drive(pack: str, sid: str, diff: dict[str, Any] | None = None) -> dict[str, Any]:
     if not all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]+", v) for v in (pack, sid)):
         return {"ok": False, "error": "Bộ đề hoặc cảnh không hợp lệ."}
-    if diff is None and not any(p["id"] == pack and sid + "_teacher.zip" in p["teacher_zips"]
-                                for p in _list_packs()):
+    # Bộ của hệ thống chưa có đáp án vẫn xem được hành trình + mặt đường (không có hộp).
+    data_only = diff is None and _pack_geometry(_pack_root(pack), sid) is not None
+    if diff is None and not data_only and not any(p["id"] == pack and sid + "_teacher.zip" in p["teacher_zips"]
+                                                  for p in _list_packs()):
         return {"ok": False, "error": "Chưa có đáp án cho cảnh đã chọn."}
     scene = _load_scene_gt(pack, sid)
     if "error" in scene:
         return {"ok": False, "error": scene["error"]}
     if diff is None:
-        if "/teacher/" not in scene["img_base_url"]:
+        if "/teacher/" not in scene["img_base_url"] and not data_only:
             return {"ok": False, "error": "Cần dữ liệu đáp án đã giải nén trong bộ đề."}
         diff = {"pack_id": pack, "scene_id": sid, "preview": True, "cmp_label": "Đáp án",
                 "frames": {f["id"]: {"ref": [[*b, "hit"] for b in f["boxes"]],
@@ -805,7 +818,8 @@ def _render_drive(pack: str, sid: str, diff: dict[str, Any] | None = None) -> di
     cfg_path = _pack_root(pack) / "config_used.yaml"
     cfg = yaml.safe_load((cfg_path if cfg_path.exists() else BASE_CONFIG_PATH).read_text(encoding="utf-8"))
     nusc, tokens = _resolve_nusc_scene(cfg, sid)
-    return {"ok": True, "drive": build_drive(diff, scene, nusc, tokens, _euler_xyz_matrix)}
+    own = _pack_geometry(_pack_root(pack), sid) if not tokens else None
+    return {"ok": True, "drive": build_drive(diff, scene, nusc, tokens, _euler_xyz_matrix, own)}
 
 
 def _assignments_for(client: CVATClient) -> list[dict[str, Any]]:
@@ -1715,6 +1729,11 @@ def _consensus_context(pack_id: str, scene_id: str) -> SceneContext:
         poses = poses_from_nusc(nusc, tokens, order)
     except (KeyError, LookupError, ValueError, TypeError, AttributeError, OSError):
         poses = None
+    geo = _pack_geometry(root, scene_id) if not poses else None
+    if geo and geo.get("continuous") and geo.get("frames") == order:
+        times = geo.get("timestamps_s") or [float(i) for i in range(len(order))]
+        poses = {fid: (np.asarray(T, float)[:3, :3], np.asarray(T, float)[:3, 3], float(ts))
+                 for fid, T, ts in zip(order, geo["poses"], times)}
     return SceneContext(points=get, poses=poses, frames=order or None)
 
 

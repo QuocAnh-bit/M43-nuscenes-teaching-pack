@@ -303,7 +303,26 @@ function egoAt(t){
  return {x:mix(p[1],q[1],r),z:mix(p[2],q[2],r),a:yawMix(p[3],q[3],r),s:mix(p[4],q[4],r),
  speed:(l[4]-k[4])/(l[0]-k[0]),steer:Math.atan2((yawMix(k[3],l[3],1)-k[3])*2.83,l[4]-k[4])}
 }
+// Khung rời (không có hành trình): mặt đường riêng của từng khung, tính từ điểm LiDAR mặt đất.
+const frameRoadMat=new T.MeshLambertMaterial({color:0x5b6168,side:T.DoubleSide})
+let frameRoadOn=null
+function frameRoad(f){
+ if(frameRoadOn&&frameRoadOn!==f._road)frameRoadOn.visible=false
+ if(!f.road?.length){frameRoadOn=null;return}
+ if(!f._road){
+  const g=new T.Group()
+  for(const [p,...holes] of f.road){
+   if(!Array.isArray(p)||p.length<3)continue
+   const shape=new T.Shape(p.map(([x,z])=>new T.Vector2(x,z)))
+   for(const h of holes)if(Array.isArray(h)&&h.length>=3)shape.holes.push(new T.Path(h.map(([x,z])=>new T.Vector2(x,z))))
+   const m=new T.Mesh(new T.ShapeGeometry(shape),frameRoadMat);m.rotation.x=pi/2;m.position.y=-.004;m.receiveShadow=true;g.add(m)
+  }
+  f._road=g;scene.add(g)
+ }
+ f._road.visible=true;frameRoadOn=f._road
+}
 function drawWorld(f,next,u,issue,show){
+ frameRoad(f)
  const key=show==='student'?'cmp':'ref',focus=key==='cmp'?issue?.cmp_idx:issue?.ref_idx
  const pair=focusPair(f,issue,key)
  inspection.visible=!!pair

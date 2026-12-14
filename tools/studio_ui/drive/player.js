@@ -374,7 +374,7 @@ function openScene(payload,fid,issue){
  $('submission').title=$('submission').textContent
  const staticEgo=d.localOnly||d.path.length<2
  document.querySelector('.gauge').hidden=$('trace').hidden=staticEgo
- $('caption').textContent=d.localOnly?'Hệ LiDAR · Không có hành trình':!d.roads.length?'Lưới mét · Thiếu bản đồ':d.name+' · Phố minh họa'
+ $('caption').textContent=d.roadSource==='lidar'?(d.localOnly?'Khung rời · Mặt đường tính từ LiDAR':'Hành trình và mặt đường tính từ LiDAR'):d.localOnly?'Hệ LiDAR · Không có hành trình':!d.roads.length?'Lưới mét · Thiếu bản đồ':d.name+' · Phố minh họa'
  let boxes=0,errors=0
  F.forEach((f,i)=>{
   const rows=byFrame[i]=[],unique=new Set()
