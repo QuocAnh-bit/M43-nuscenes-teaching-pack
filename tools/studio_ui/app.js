@@ -879,7 +879,7 @@ async function cvatConnect(){
       if(CVAT_USER && !d.org) CVAT_PICKED.add(CVAT_USER);   // tài khoản cá nhân: chọn sẵn chính mình
       CVAT_ONLINE = true; CVAT_ONLINE_URL = d.base_url;
       if(d.last_run){ LAST_RUN = d.last_run; document.getElementById('cvatGradeOut').innerHTML = renderRunHtml(d.last_run); }
-      renderMembers(); renderAssignments(); renderWorkspace();
+      renderMembers(); renderAssignments(); renderWorkspace(); renderLabelMembers();
       toast(`Đã kết nối CVAT${d.username ? ' · ' + d.username : ''}`, 'ok');
     } else {
       setCvatOnline(false);
@@ -1904,6 +1904,7 @@ function zipUrl(p,role,zip){
 }
 
 function renderWorkCatalog(st){
+  LABEL_WORK_PACKS = st.work_packs || [];
   const box = document.getElementById('workCatalog');
   box.replaceChildren();
   for(const p of (st.work_packs || []).filter(p => p.source === 'own')){
@@ -1936,33 +1937,100 @@ function renderWorkCatalog(st){
   }
   if(!box.childElementCount) box.textContent = 'Chưa có bộ dữ liệu riêng.';
 }
+/* Phân công gán nhãn (tạo đáp án đồng thuận): chọn nhiều thành viên của tổ chức CVAT, mỗi người một task riêng.
+   Học viên = vai trò "worker" trong tổ chức; giảng viên (owner/maintainer/supervisor) ẩn mặc định. */
+let LABEL_PICKED = new Set(), LABEL_SCOPE = '', LABEL_WORK_PACKS = [], LABEL_DONE = {};
+const LABEL_ROLE = {worker: 'Học viên', supervisor: 'Giám sát', maintainer: 'Quản lý', owner: 'Chủ tổ chức'};
+const labelMembers = () => CVAT_ONLINE ? CVAT_MEMBERS.filter(m => m.user_id && m.username && m.is_active !== false) : [];
+function labelVisible(){
+  const q = (document.getElementById('labelSearch').value || '').trim().toLowerCase();
+  const all = document.getElementById('labelShowAll').checked;
+  return labelMembers().filter(m => (all || m.role === 'worker') &&
+    (!q || m.username.toLowerCase().includes(q) || (m.name || '').toLowerCase().includes(q)));
+}
 function reviewWorkChanged(pack,scene){
-  const select = document.getElementById('labelMember');
-  document.getElementById('labelTarget').textContent = 'Người gán nhãn · '+scene;
-  const options = CVAT_ONLINE ? CVAT_MEMBERS.filter(m => m.user_id && m.username) : [];
-  select.replaceChildren(new Option(options.length ? 'Chọn thành viên' : 'Cần kết nối tổ chức CVAT',''),
-    ...options.map(m => new Option(m.username,m.user_id)));
-  select.disabled = !options.length;
-  const button = document.getElementById('labelAssign');
-  button.disabled = true;
-  select.onchange = () => { button.disabled = !select.value || !scene || !pack; };
+  const scope = pack + '/' + scene;
+  if(scope !== LABEL_SCOPE){ LABEL_PICKED = new Set(); LABEL_DONE = {}; LABEL_SCOPE = scope; }
+  document.getElementById('labelTarget').textContent = 'Người gán nhãn · ' + (scene || '—');
   document.getElementById('labelStatus').textContent = '';
+  renderLabelMembers();
+}
+function renderLabelMembers(){
+  const box = document.getElementById('labelMembers'), search = document.getElementById('labelSearch');
+  if(!box) return;
+  const members = labelMembers();
+  search.disabled = !members.length;
+  const ids = new Set(members.map(m => m.user_id));
+  LABEL_PICKED = new Set([...LABEL_PICKED].filter(id => ids.has(id)));
+  const rows = labelVisible();
+  if(!members.length){
+    box.innerHTML = `<span class="muted">${CVAT_ONLINE ? 'Tổ chức CVAT chưa có thành viên, hoặc đang dùng tài khoản cá nhân. Hãy kết nối bằng tổ chức.' : 'Kết nối CVAT bằng tài khoản tổ chức để tải danh sách thành viên.'}</span>`;
+  } else if(!rows.length){
+    box.innerHTML = `<span class="muted">${search.value.trim() ? 'Không có ai khớp từ khoá tìm kiếm.' : 'Tổ chức chưa có học viên (vai trò worker). Bật "Hiện cả giảng viên" để xem mọi thành viên.'}</span>`;
+  } else box.innerHTML = rows.map(m => {
+    const done = LABEL_DONE[m.user_id];
+    return `<label><input type="checkbox" class="label-m-chk" data-uid="${m.user_id}"${LABEL_PICKED.has(m.user_id) ? ' checked' : ''} onchange="pickLabelMember(this)" />
+      <span class="label-who"><strong>${esc(m.username)}</strong> <span class="muted">${esc(m.name || '')}</span></span>
+      ${done ? `<span class="pill ${done.status === 'error' ? 'warn' : 'ok'}" title="${esc(done.text)}">${esc(done.short)}</span>` : ''}
+      <span class="pill">${esc(LABEL_ROLE[m.role] || m.role || 'Thành viên')}</span></label>`;
+  }).join('');
+  updateLabelAssign();
+}
+function pickLabelMember(c){ c.checked ? LABEL_PICKED.add(+c.dataset.uid) : LABEL_PICKED.delete(+c.dataset.uid); updateLabelAssign(); }
+function toggleAllLabelMembers(on){
+  // chỉ học viên đang hiện (sau khi lọc tìm kiếm); không bao giờ tự chọn giảng viên
+  labelVisible().filter(m => m.role === 'worker').forEach(m => on ? LABEL_PICKED.add(m.user_id) : LABEL_PICKED.delete(m.user_id));
+  renderLabelMembers();
+}
+function updateLabelAssign(){
+  const n = LABEL_PICKED.size, btn = document.getElementById('labelAssign');
+  const scene = document.getElementById('cgScene').value;
+  const busy = btn.classList.contains('is-loading');
+  if(!busy) btn.disabled = !n || !scene || CURRENT_ROLE !== 'teacher' || !CVAT_ONLINE;
+  if(!busy) btn.textContent = n ? `Giao nhiệm vụ cho ${n} người` : 'Giao nhiệm vụ';
+  const workers = labelVisible().filter(m => m.role === 'worker');
+  const all = document.getElementById('labelAll');
+  all.disabled = !workers.length;
+  all.checked = workers.length > 0 && workers.every(m => LABEL_PICKED.has(m.user_id));
+  all.indeterminate = !all.checked && workers.some(m => LABEL_PICKED.has(m.user_id));
 }
 async function assignLabelWork(){
   const pack_id = workPackId(), scene_id = document.getElementById('cgScene').value;
-  const member = document.getElementById('labelMember');
-  const user_id = Number(member.value), name = member.selectedOptions[0]?.text;
-  if(!user_id || !scene_id || CURRENT_ROLE !== 'teacher' || !CVAT_ONLINE) return;
-  if(!await m43Confirm({title:'Giao nhiệm vụ gán nhãn?',message:pack_id+' · '+scene_id+' · '+name,
-    note:'Studio sẽ tạo một task CVAT và tải gói dữ liệu học viên lên tổ chức đang kết nối.',confirmText:'Giao nhiệm vụ'})) return;
+  if(!LABEL_PICKED.size || !scene_id || CURRENT_ROLE !== 'teacher' || !CVAT_ONLINE) return;
+  const byId = Object.fromEntries(labelMembers().map(m => [m.user_id, m]));
+  const people = [...LABEL_PICKED].filter(id => byId[id]).map(id => byId[id]);
+  const teachers = people.filter(m => m.role !== 'worker').length;
+  const demo = LABEL_WORK_PACKS.find(p => p.id === pack_id)?.demo_scenes?.includes(scene_id);
+  const ok = await m43Confirm({title: `Giao nhiệm vụ gán nhãn cho ${people.length} người?`, message: pack_id + ' · ' + scene_id,
+    items: people.slice(0, 8).map(m => m.username + (m.role !== 'worker' ? ' (giảng viên)' : '')).concat(people.length > 8 ? [`… và ${people.length - 8} người nữa`] : []),
+    note: `Studio tạo ${people.length} task CVAT riêng, mỗi task tải lên một bản gói dữ liệu của cảnh (mỗi người có thể mất vài chục giây). Ai đã có task của cảnh này sẽ được bỏ qua.` +
+      (teachers ? ` Có ${teachers} giảng viên trong danh sách.` : '') +
+      (demo ? ' Lưu ý: đây là cảnh DEMO, bài vẽ của cảnh này không phê duyệt thành đáp án được.' : ''),
+    tone: demo ? 'warn' : 'info', confirmText: 'Giao nhiệm vụ'});
+  if(!ok) return;
   const btn = document.getElementById('labelAssign'), status = document.getElementById('labelStatus');
-  btn.disabled = true; status.textContent = 'Đang tạo nhiệm vụ…';
-  try{
-    const d = await cvatPost('/api/cvat/assign_label',{pack_id,scene_id,user_id});
-    if(!d.ok) throw new Error(d.error || 'Không giao được nhiệm vụ.');
-    status.textContent = 'Đã giao '+scene_id+' cho '+name+' · CVAT #'+d.task_id;
-  }catch(e){status.textContent = e.message;}
-  finally {btn.disabled = !member.value;}
+  setBtnLoading(btn, true, 'Đang giao…');
+  const tally = {assigned: 0, skipped: 0, error: 0};
+  for(let i = 0; i < people.length; i++){
+    const m = people[i];
+    status.textContent = `Đang giao ${i + 1}/${people.length}: ${m.username}…`;
+    let r;
+    try {
+      const d = await cvatPost('/api/cvat/assign_label', {pack_id, scene_id, user_ids: [m.user_id]});
+      r = d.results?.[0] || {status: 'error', error: d.error || 'Không giao được nhiệm vụ.'};
+    } catch(e){ r = {status: 'error', error: e.message}; }
+    tally[r.status] = (tally[r.status] || 0) + 1;
+    LABEL_DONE[m.user_id] = r.status === 'assigned' ? {status: 'ok', short: 'Đã giao #' + r.task_id, text: 'CVAT task #' + r.task_id}
+      : r.status === 'skipped' ? {status: 'ok', short: 'Đã có #' + r.task_id, text: 'Đã có task #' + r.task_id + ', bỏ qua'}
+      : {status: 'error', short: 'Lỗi', text: r.error || 'Lỗi'};
+    if(r.status !== 'error') LABEL_PICKED.delete(m.user_id);
+    renderLabelMembers();
+  }
+  setBtnLoading(btn, false);
+  updateLabelAssign();
+  status.textContent = [`Đã giao ${tally.assigned} người`, tally.skipped && `bỏ qua ${tally.skipped} người đã có task`,
+    tally.error && `${tally.error} người lỗi (rê chuột vào nhãn "Lỗi" để xem)`].filter(Boolean).join(' · ') + '.';
+  toast(status.textContent, tally.error ? 'warn' : 'ok');
 }
 
 async function runConsensusGt(source){
@@ -2208,7 +2276,7 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Mô phỏng 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261215-fit02';
+    frame.src = '/ui/drive/index.html?v=20261215-label02';
     driveStep(3, 'Đang dựng cảnh 3D…');
     frame.classList.add('warming');
     window.addEventListener('message', e => {
@@ -3472,7 +3540,7 @@ async function openConsensusInspector(id, fid, issue){
     consensusFrame?.remove();
     const frame = document.createElement('iframe');
     frame.id = 'consensusFrame'; frame.title = 'Bàn so sánh đồng thuận 3D'; frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261215-fit02';
+    frame.src = '/ui/drive/index.html?v=20261215-label02';
     frame.addEventListener('load', () => {
       if(signal.aborted) return;
       try { frame.contentWindow.postMessage({type:'m43-drive', drive, frame:fid, issue:issue || undefined}, location.origin); }

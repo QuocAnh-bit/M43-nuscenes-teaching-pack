@@ -168,6 +168,13 @@ class CVATClient:
             for t in results
         ]
 
+    def find_tasks_by_name(self, name: str) -> list[dict[str, Any]]:
+        """Task có tên đúng bằng `name` (lọc phía CVAT theo tên, so khớp chính xác ở đây)."""
+        q = urllib.parse.urlencode({"name": name, "page_size": 50})
+        _, data = self._req("GET", f"/api/tasks?{q}")
+        results = data.get("results", []) if isinstance(data, dict) else []
+        return [{"id": t["id"], "name": t["name"]} for t in results if t.get("name") == name]
+
     def create_task(self, name: str, labels: list[dict[str, Any]], assignee: int | None = None) -> dict[str, Any]:
         # Strip numeric `id` field when creating a fresh task so CVAT assigns clean IDs
         clean_labels = [

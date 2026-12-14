@@ -9,8 +9,8 @@
     /* Đặt theme trước khi vẽ trang để không bị nháy sai màu (cùng khóa m43_theme với app.js) */
     try { if(localStorage.getItem('m43_theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch(_) {}
   </script>
-  <link rel="stylesheet" href="/ui/style.css?v=20261215-fit02" />
-  <link rel="stylesheet" href="/ui/review.css?v=20261215-fit02" />
+  <link rel="stylesheet" href="/ui/style.css?v=20261215-label02" />
+  <link rel="stylesheet" href="/ui/review.css?v=20261215-label02" />
 </head>
 <body class="role-teacher mode-core">
   <!-- SIDEBAR -->
@@ -660,11 +660,19 @@
 
           <details class="panel" id="labelWork">
             <summary class="panel-head" style="cursor:pointer">Phân công gán nhãn trên CVAT</summary>
-            <div class="panel-body"><div class="row" style="flex-wrap:wrap">
-              <label class="field grow"><span id="labelTarget">Chọn người gán nhãn</span><select id="labelMember"></select></label>
-              <button class="btn" id="labelAssign" onclick="assignLabelWork()">Giao nhiệm vụ</button>
-              <button class="btn sm" onclick="openTab('t-cvat')">Kết nối CVAT</button>
-            </div><p class="hint">Mỗi người nhận một bản độc lập. Tải bài xuất từ CVAT và gộp tại đây. Nhiệm vụ gán nhãn được tách khỏi bảng điểm học viên.</p>
+            <div class="panel-body">
+              <div class="field">
+                <div class="row label-head">
+                  <span class="field-label" id="labelTarget">Người gán nhãn</span>
+                  <span class="label-opts"><label class="check"><input type="checkbox" id="labelAll" onchange="toggleAllLabelMembers(this.checked)" /> Chọn tất cả học viên</label><label class="check"><input type="checkbox" id="labelShowAll" onchange="renderLabelMembers()" /> Hiện cả giảng viên</label></span>
+                </div>
+                <input type="search" id="labelSearch" placeholder="Tìm theo username hoặc họ tên" aria-label="Tìm người gán nhãn" oninput="renderLabelMembers()" disabled />
+                <div id="labelMembers" class="member-list label-members"><span class="muted">Kết nối CVAT bằng tài khoản tổ chức để tải danh sách thành viên.</span></div>
+              </div>
+              <div class="row label-act">
+                <button class="btn primary" id="labelAssign" onclick="assignLabelWork()" disabled>Giao nhiệm vụ</button>
+                <button class="btn sm" onclick="openTab('t-cvat')">Kết nối CVAT</button>
+              </div><p class="hint">Mỗi người nhận một bản độc lập. Tải bài xuất từ CVAT và gộp tại đây. Nhiệm vụ gán nhãn được tách khỏi bảng điểm học viên.</p>
             <div id="labelStatus" role="status"></div></div>
           </details>
 
@@ -884,8 +892,8 @@
       </div>
     </div>
   </dialog>
-  <script src="/ui/cards.js?v=20261215-fit02"></script>
-  <script src="/ui/review.js?v=20261215-fit02"></script>
-  <script src="/ui/app.js?v=20261215-fit02"></script>
+  <script src="/ui/cards.js?v=20261215-label02"></script>
+  <script src="/ui/review.js?v=20261215-label02"></script>
+  <script src="/ui/app.js?v=20261215-label02"></script>
 </body>
 </html>

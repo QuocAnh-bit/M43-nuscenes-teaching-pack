@@ -1262,6 +1262,56 @@ def _job_summary(jobs: list[dict[str, Any]]) -> tuple[str, str]:
     return j.get("state", ""), j.get("stage", "")
 
 
+LABEL_ASSIGN_MAX = 50
+
+
+def _cvat_assign_label(client: Any, body: dict[str, Any], labels: list, pack_id: str, scene_id: str,
+                       stu_zip: Path) -> dict[str, Any]:
+    """Giao nhiệm vụ gán nhãn (tạo đáp án đồng thuận) cho một hoặc nhiều thành viên của tổ chức CVAT.
+    Mỗi người một task riêng, không vào bảng điểm học viên. Người đã có task của cảnh này thì bỏ qua (không lỗi),
+    một người lỗi không làm dừng những người còn lại."""
+    raw = body.get("user_ids")
+    if raw is None and body.get("user_id") is not None:
+        raw = [body.get("user_id")]
+    if not isinstance(raw, list) or not raw or not all(type(u) is int for u in raw):
+        raise ValueError("Chọn ít nhất một người gán nhãn.")
+    uids = list(dict.fromkeys(raw))
+    if len(uids) > LABEL_ASSIGN_MAX:
+        raise ValueError(f"Tối đa {LABEL_ASSIGN_MAX} người mỗi lần giao.")
+    if not stu_zip.is_file() or not client.org:
+        raise ValueError("Chọn cảnh có gói LiDAR và kết nối tổ chức CVAT.")
+    members = {m.get("user_id"): m for m in client.list_members()}
+    results = []
+    for uid in uids:
+        member = members.get(uid)
+        if not member:
+            results.append({"user_id": uid, "status": "error", "error": "Không thuộc tổ chức này."})
+            continue
+        name = f"M43-QA-{pack_id}-{scene_id}-{member['username']}"
+        row = {"user_id": uid, "username": member["username"]}
+        try:
+            found = client.find_tasks_by_name(name)
+            if found:
+                results.append({**row, "status": "skipped", "task_id": int(found[0]["id"])})
+                continue
+            tid = int(client.create_task(name, labels, assignee=uid)["id"])
+            up = client.upload_student_zip(tid, stu_zip)
+            client.assign_task(tid, uid)
+            results.append({**row, "status": "assigned", "task_id": tid, "url": up.get("url")})
+        except Exception as exc:  # một người lỗi không chặn những người còn lại
+            results.append({**row, "status": "error", "error": _friendly_cvat_error(exc)})
+    done = [r for r in results if r["status"] == "assigned"]
+    out: dict[str, Any] = {"ok": any(r["status"] != "error" for r in results), "results": results,
+                           "assigned": len(done), "skipped": sum(r["status"] == "skipped" for r in results),
+                           "errors": sum(r["status"] == "error" for r in results)}
+    if len(uids) == 1:  # tương thích cách gọi cũ (một người)
+        r = results[0]
+        out.update({"task_id": r.get("task_id"), "url": r.get("url")})
+        if r["status"] == "error":
+            out["error"] = r["error"]
+    return out
+
+
 def _cvat_assign_batch(client: CVATClient, body: dict[str, Any], labels: list[dict[str, Any]],
                        pack_id: str, scene_id: str, stu_zip: Path) -> dict[str, Any]:
     version = REVIEWS.version(pack_id, scene_id, _pack_root(pack_id)) if _own(_pack_root(pack_id)) else None
@@ -1938,19 +1988,7 @@ class M43Handler(BaseHTTPRequestHandler):
             tea_zip = _answer(pack_id, scene_id)
             if path == "/api/cvat/assign_label":
                 # Separate production task, never added to classroom assignments.
-                uid = body.get("user_id")
-                if not stu_zip.is_file() or type(uid) is not int or not client.org:
-                    raise ValueError("Chọn cảnh có gói LiDAR và thành viên trong tổ chức CVAT.")
-                member = next((m for m in client.list_members() if m.get("user_id") == uid), None)
-                if not member:
-                    raise ValueError("Người gán nhãn không thuộc tổ chức này.")
-                name = f"M43-QA-{pack_id}-{scene_id}-{member['username']}"
-                if any(t["name"] == name for t in client.list_tasks(100)):
-                    raise ValueError("Nhiệm vụ này đã có trên CVAT. Hãy kiểm tra danh sách trước khi giao lại.")
-                tid = int(client.create_task(name, labels, assignee=uid)["id"])
-                up = client.upload_student_zip(tid, stu_zip)
-                client.assign_task(tid, uid)
-                self._send_json({"ok": True, "task_id": tid, "url": up["url"]})
+                self._send_json(_cvat_assign_label(client, body, labels, pack_id, scene_id, stu_zip))
                 return
             if path in {"/api/cvat/assign_student", "/api/cvat/assign_batch", "/api/cvat/create_teacher",
                         "/api/cvat/grade_task", "/api/cvat/batch_grade", "/api/cvat/grade_assignments"} and not tea_zip:

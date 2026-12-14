@@ -325,14 +325,14 @@ main { padding: 28px 28px 56px; width: 100%; max-width: 1600px; margin: 0 auto; 
 .fields { display: grid; gap: 14px; }
 .fields.two { grid-template-columns: 1fr 1fr; }
 
-select, input[type=text], input[type=password], input[type=number], input[type=file] {
+select, input[type=text], input[type=search], input[type=password], input[type=number], input[type=file] {
   height: 40px; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong);
   border-radius: 10px; padding: 0 12px; font: inherit; font-size: 14px; max-width: 100%; min-width: 0;
 }
 input[type=number] { font-variant-numeric: tabular-nums; }
 select { padding-right: 28px; cursor: pointer; }
 input::placeholder { color: var(--faint); }
-select:hover, input[type=text]:hover, input[type=password]:hover, input[type=number]:hover { border-color: var(--faint); }
+select:hover, input[type=text]:hover, input[type=search]:hover, input[type=password]:hover, input[type=number]:hover { border-color: var(--faint); }
 select:focus, input:focus { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
 input[type=file] { height: auto; padding: 8px; width: 100%; cursor: pointer; border-style: dashed; background: var(--surface-2); }
 input[type=file]::file-selector-button {
@@ -1053,7 +1053,7 @@ canvas#bev { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); display: b
 @media (pointer: coarse) {
   .btn { min-height: 40px; }
   .btn.sm { min-height: 36px; }
-  select, input[type=text], input[type=password], input[type=number] { min-height: 42px; font-size: 16px; }
+  select, input[type=text], input[type=search], input[type=password], input[type=number] { min-height: 42px; font-size: 16px; }
   .nav-btn { padding: 11px 10px; }
   .cam-tools { opacity: 1; }
   .cam-tools button { width: 34px; height: 32px; }
@@ -1223,6 +1223,11 @@ pre.term#cvatLog { background: var(--surface-3); color: var(--text-2); border: 1
 .link-btn:hover { text-decoration: underline; }
 .member-list .x-btn { background: none; border: 0; color: var(--muted, #8a94a6); font-size: 18px; line-height: 1; padding: 0 4px; cursor: pointer; border-radius: 4px; }
 .member-list .x-btn:hover { color: var(--danger, #dc2626); background: var(--surface-2); }
+.label-head { margin: 0 0 6px; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.label-opts { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 12.5px; }
+#labelSearch { width: 100%; margin-bottom: 6px; }
+.label-members .label-who { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.label-act { margin-top: 10px; gap: 8px; }
 
 /* ---- Tạo đáp án đồng thuận ---- */
 .cg-steps { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
