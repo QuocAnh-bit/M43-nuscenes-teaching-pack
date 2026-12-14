@@ -23,14 +23,16 @@ Nguyên tắc cốt lõi: **đáp án luôn do người vẽ và người duyệ
 | Mục | Giá trị |
 |---|---|
 | Thư mục repo | `M43-nuscenes-teaching-pack` |
-| Nhánh đang làm | `feat/consensus-gt` (đã push lên GitHub, **chưa merge vào `main`**) |
+| Nhánh đang làm | `feat/review-lidar-fit`, tách từ `feat/consensus-gt`, **chưa push**. Mọi việc mới làm tiếp trên nhánh này, không tạo thêm nhánh cho từng tính năng |
+| Nhánh gốc | `feat/consensus-gt` (đã push lên GitHub, **chưa merge vào `main`**) |
 | Bản sao lưu đã push | nhánh `backup/pre-consensus-20261214`, tag `v-bao-ve-20261213` |
 | Chạy Studio | `python tools\m43_studio.py --port 8765 --no-browser`, rồi mở http://127.0.0.1:8765 |
 | Python có pandas (PandaSet) | chạy bằng `python -P` (không dùng `-I`, vì pandas nằm trong user site-packages) |
 
 - Sửa file `.py` thì phải **khởi động lại server**.
-- Sửa UI thì phải **tăng mã cache-bust** (hiện là `20261215-adas11b`). Mã này xuất hiện ở `tools/studio_ui/index.html`, `tools/studio_ui/app.js` (2 chỗ) và `tools/studio_ui/drive/index.html`, và phải trùng nhau ở cả ba file. Lệnh đổi nhanh:
-  `sed -i 's/20261215-adas11b/<mã-mới>/g' tools/studio_ui/index.html tools/studio_ui/drive/index.html tools/studio_ui/app.js`
+- Sửa UI thì phải **tăng mã cache-bust** (hiện là `20261215-cam01`). Mã này xuất hiện ở `tools/studio_ui/index.html`, `tools/studio_ui/app.js` (2 chỗ) và `tools/studio_ui/drive/index.html`, và phải trùng nhau ở cả ba file. Lệnh đổi nhanh:
+  `sed -i 's/20261215-cam01/<mã-mới>/g' tools/studio_ui/index.html tools/studio_ui/drive/index.html tools/studio_ui/app.js`
+- Trên Windows, chạy test và script có in tiếng Việt thì đặt `PYTHONUTF8=1` (Git Bash: `export PYTHONUTF8=1`; PowerShell: `$env:PYTHONUTF8 = '1'`), nếu không sẽ gặp `UnicodeEncodeError`.
 
 ### Lấy code về máy mới
 
@@ -46,7 +48,7 @@ pip install -r requirements.txt
 | Thứ | Cách lấy |
 |---|---|
 | `nuScenes-mini/` và các `.zip` bộ đề T19 (`data_pack/student`, `data_pack/teacher`) | Xin anh copy qua USB/Drive, hoặc tải lại nuScenes-mini |
-| `data_pack/packs/` (Data-VF, PandaSet, CARLA…) | Xin anh copy; hoặc dựng lại: `python -P converter/make_pandaset_demo.py` (tự tải PandaSet từ Hugging Face), `python converter/make_vf_demo.py` (cần thư mục Data-VF gốc) |
+| `data_pack/packs/` (Data-VF, PandaSet, CARLA…) | Xin anh copy; hoặc dựng lại (cả hai script **không tự tải dữ liệu**, phải có sẵn thư mục gốc):<br>• `python -P converter/make_pandaset_demo.py --data <thư mục PandaSet> --seqs 001 002 --pack data_pack/packs/He_thong_PandaSet_6Cam`<br>• `python converter/make_vf_demo.py --data <thư mục Data-VF chứa sequence_XX> --refs <ref_A.json> <ref_B.json> --pack data_pack/packs/He_thong_DataVF_6Cam`. Nhãn tham chiếu `ref_A.json`, `ref_B.json` nằm ở thư mục `d14_154/` của repo DAY14 PointPillarsPrelabel; **không** dùng các file `pred_*.json` ở đó (là dự đoán của AI) |
 | `data_pack/studio_state/` | Không cần, chỉ là dữ liệu thử; Studio tự tạo |
 | `.cvat_secrets.json` | Tự tạo bằng tài khoản CVAT của mình. **Không** gửi file này qua chat hay commit |
 
@@ -87,9 +89,14 @@ python qa/studio_tests/test_consensus_gt.py      # 17/17
 python qa/studio_tests/test_review_workflow.py   # OK
 python qa/studio_tests/test_studio_review.py     # OK
 python qa/studio_tests/test_card_edits.py        # 4/4
+python qa/studio_tests/test_card_fit.py          # 11/11  Ôm sát điểm LiDAR
+python qa/studio_tests/test_label_assign.py      # 11/11  giao nhiệm vụ gán nhãn trên CVAT (CVAT giả)
+python qa/studio_tests/test_card_camera.py       # 5/5    chiếu hộp đã sửa lên ảnh (cần node trong PATH)
 ```
 
-Chạy tất cả một lượt: `for t in qa/studio_tests/test_*.py; do echo "$t: $(python $t 2>&1 | tail -1)"; done`
+Chạy tất cả một lượt (Git Bash): `export PYTHONUTF8=1; for t in qa/studio_tests/test_*.py; do echo "$t: $(python $t 2>&1 | tail -1)"; done`
+
+`test_studio_access.py` trước đây thỉnh thoảng lỗi `ConnectionAbortedError [WinError 10053]` ở bước X3. Đã sửa (server đọc bỏ thân request bị từ chối trước khi trả 403/401, `_discard_body` trong `tools/m43_studio.py`). Nếu lỗi này quay lại thì đó là lỗi thật, không phải chập chờn.
 
 Test T32 chạy với `--packs data_pack/teacher`. Chạy xong thì khôi phục kết quả: `git checkout qa/t32_grade_student/test_results.json`.
 
@@ -103,10 +110,11 @@ Test T32 chạy với `--packs data_pack/teacher`. Chạy xong thì khôi phục
 |---|---|---|
 | nuScenes (T19 chính thức + các bộ bài) | `data_pack/student`, `data_pack/teacher`, `data_pack/packs/*` | Có đáp án gốc, luôn là đề chính |
 | Data-VF 6 camera | `data_pack/packs/He_thong_DataVF_6Cam` | Adapter `converter/adapters/multicam_adapter.py`; ảnh được khử méo ống kính; trục LiDAR xoay 180° quanh z; cảnh `vf_mau15` là DEMO (`converter/make_vf_demo.py`) |
-| PandaSet 6 camera, 10 khung/giây | `data_pack/packs/He_thong_PandaSet_6Cam` | Adapter `converter/adapters/pandaset_adapter.py`, dựng bằng `converter/make_pandaset_demo.py`; dữ liệu gốc lấy từ mirror Hugging Face `georghess/pandaset` (đọc từng file bằng HTTP Range); giấy phép CC BY 4.0; cảnh ps_001 và ps_002 có bài mẫu nên là DEMO |
+| PandaSet 6 camera, 10 khung/giây | `data_pack/packs/He_thong_PandaSet_6Cam` | Adapter `converter/adapters/pandaset_adapter.py`, dựng bằng `converter/make_pandaset_demo.py --data <thư mục đã tải>`; dữ liệu gốc tải từ mirror Hugging Face `georghess/pandaset`; giấy phép CC BY 4.0; cảnh ps_001 và ps_002 có bài mẫu nên là DEMO |
 | CARLA | bộ thử | Mô phỏng, không phải nuScenes |
 
 - Bộ dữ liệu riêng được nhận ra nhờ file `SOURCE.txt` chứa chữ `own`; tên hiển thị lấy từ `LABEL.txt`.
+- Adapter nhiều camera `multicam_adapter.py` (`build_multicam_pack`, có hiệu chuẩn camera) **chưa có trên giao diện**: tab "Quản lý bộ đề" chỉ có nuScenes, KITTI và `custom_pcd` (chỉ LiDAR + ảnh, bỏ qua hiệu chuẩn). Muốn dựng cảnh Data-VF trắng (không bài mẫu) thì gọi `build_multicam_pack` rồi `write_scene_geometry`, `write_scene_cloud`, `write_scene_static` từ Python. Đề xuất nhập dữ liệu bằng ZIP đang chờ duyệt, xem 7.1.
 - `kiem_chung/` chứa nhãn tham chiếu, **chỉ dùng để kiểm chứng phương pháp**, không dùng khi gộp. `bai_mau/` chứa bài vẽ mẫu (DEMO).
 
 ### 5.2 Hình học và dựng cảnh từ LiDAR (đã commit, `converter/adapters/lidar_geometry.py`)
@@ -185,21 +193,34 @@ File chính: `tools/studio_ui/index.html` (khối `#t-consensus`), `tools/studio
 (nuScenes có đáp án gốc → vào thẳng bước 8)
 ```
 
+### 5.8 Nút "Ôm sát điểm LiDAR" (đã làm, mục 6.1 cũ)
+
+- Nút **Ôm sát LiDAR** trên thẻ và **Ôm sát điểm LiDAR** trong bộ sửa hộp. Endpoint `POST /api/consensus/card_fit`; tính toán ở `gather_fit_points`, `fit_box` trong `tools/studio_cards.py`. Phép tính hình học trên số đo, **không dùng AI**.
+- Gom điểm của vật qua tối đa 30 khung, đổi về hệ của hộp ở từng khung. Bỏ điểm nằm trong hộp đáp án của **vật khác** ở cùng khung (vd hai người đi bộ đứng sát nhau).
+- Đáy đặt lên mặt đất đo quanh vật (khớp mặt phẳng lớp điểm thấp, bỏ giá trị vô lý). Đỉnh lấy điểm cao thứ k (tia trên cao thưa). Giữ nguyên hướng xe.
+- Dùng hướng tới cảm biến: mặt thấy được áp vào điểm, mặt bị khuất giữ chỗ cũ. Phần dưới bị che, hoặc vật xa ít điểm, thì giữ đỉnh cũ. Dưới 10 điểm thì báo lỗi, không đoán.
+- Kết quả chỉ **điền sẵn vào bộ sửa** kèm ghi chú; 3 hình hiện đúng các điểm đã dùng. Giảng viên vẫn phải bấm "Lưu chỗ sửa".
+- Trên `vf_mau15` (169 vật): 166 vật ôm được, 3 vật quá ít điểm. **Giới hạn:** vật đứng sát một vật **chưa có hộp** trong đáp án vẫn bị gom điểm của vật đó (vd người đứng sau xe đạp không có hộp); giảng viên thấy trên ảnh camera và sửa tay.
+
+### 5.9 Ảnh camera trên thẻ hiện hộp sau khi sửa (đã làm, mục đầu của 6.5 cũ)
+
+- Server gắn vào mỗi thẻ ma trận chiếu `P = K·[R|t]` của camera đang hiện (từ `calib/<cảnh>.json`) và vị trí hộp mốc ở khung đó (`_attach_card_cameras` trong `tools/m43_studio.py`).
+- Trình duyệt tự chiếu hộp đang sửa, đã lưu, hoặc vừa "Ôm sát" lên ảnh (`camPoly` trong `cards.js`), cập nhật ngay khi kéo. Hộp mới màu vàng, hộp cũ nét đứt trắng, vật bị xoá nét đứt đỏ.
+- Cảnh không có `calib/<cảnh>.json` thì ảnh giữ hộp cũ và chú thích ghi rõ lý do.
+
+### 5.10 Phân công gán nhãn trên CVAT (khối "Phân công gán nhãn trên CVAT" ở trang Tạo & duyệt đáp án)
+
+- Chọn **nhiều người** một lượt: tìm theo username/họ tên; mặc định chỉ hiện học viên (vai trò `worker` trong tổ chức CVAT), có ô "Hiện cả giảng viên"; "Chọn tất cả học viên" không bao giờ tự chọn giảng viên và bỏ qua người đã có task.
+- Khi mở khối này, Studio đọc trước ai đã có task của cảnh (`/api/cvat/label_tasks`): nhãn "Đã có #id" hoặc "Task rỗng #id"; ô "Ẩn người đã có task".
+- Mỗi người một task riêng tên `M43-QA-<bộ đề>-<cảnh>-<username>`, giao lần lượt có tiến trình. Người đã có task thì bỏ qua; task trùng tên nhưng rỗng thì báo lỗi rõ. Có nút "Giao lại cho N người bị lỗi".
+- Tải dữ liệu lên CVAT lỗi thì **báo lỗi và xoá task vừa tạo** (`_create_loaded_task`, dùng chung cho cả tab Giao bài). Trước đây lỗi tải lên bị nuốt và Studio vẫn báo thành công. CVAT còn đang xử lý gói lớn sau 120 giây thì vẫn tính là đã giao, có ghi chú "đang xử lý".
+- Cần kết nối CVAT bằng **tổ chức**. **Chưa thử với CVAT thật có tổ chức**, mới thử bằng CVAT giả trong test và trên trình duyệt.
+
 ---
 
 ## 6. Hướng làm tiếp cho phần duyệt (đề xuất, xếp theo thứ tự nên làm)
 
-### 6.1 Nút "Ôm sát điểm LiDAR" (nên làm trước)
-
-- **Việc cần làm:** thêm vào bộ sửa hộp một nút tính lại hộp cho vừa khít các điểm LiDAR bên trong.
-  - Giữ nguyên hướng xe.
-  - Đáy kéo xuống chạm mặt đất. Dùng mặt đường trong `*_geometry.json`, hoặc phân vị thấp của z quanh vật.
-  - Chiều cao, chiều dài và chiều rộng co theo phân vị 2–98% của điểm trong khung hộp, cộng thêm một khoảng nhỏ.
-- **Lý do:** đây là phép tính hình học trên số đo thật, **không phải AI**, nên không vi phạm quy tắc. Nó chạy trong vài mili giây và không cần GPU. Phần lớn thao tác kéo tay của giảng viên sẽ được thay bằng một cú bấm.
-- **Chỗ làm:**
-  - Điểm của thẻ đã nằm sẵn trong hệ toạ độ của vật (`card.pts`, đơn vị cm) nên làm được ngay ở `cards.js`, trong `editorHtml` và `bindDetail`.
-  - Nên gộp nhiều khung của cùng vật để đủ điểm. Việc này cần thêm API phía server dùng `points_from_student_zip` cùng hộp đáp án ở từng khung.
-- Kết quả bấm nút chỉ **điền sẵn vào bộ sửa**. Giảng viên vẫn phải bấm "Lưu chỗ sửa".
+### 6.1 Nút "Ôm sát điểm LiDAR": **đã làm**, xem 5.8.
 
 ### 6.2 AI chỉ ở bước giảng viên duyệt (tuỳ chọn, cần chủ dự án đồng ý nới quy tắc)
 
@@ -229,7 +250,7 @@ File chính: `tools/studio_ui/index.html` (khối `#t-consensus`), `tools/studio
 
 ### 6.5 Giới hạn hiện tại nên khắc phục
 
-- Ảnh camera trên thẻ vẫn hiện **hộp trước khi sửa**. Cần chiếu lại hộp mới bằng hiệu chuẩn `calib/<cảnh>.json`, xem `_project_boxes_for_cam` trong `tools/m43_studio.py`.
+- ~~Ảnh camera trên thẻ vẫn hiện hộp trước khi sửa.~~ **Đã làm**, xem 5.9.
 - Chỗ sửa áp **cùng một độ dời cho mọi khung**. Nên có tuỳ chọn "chỉ sửa khung này", hoặc cho đặt mốc ở vài khung rồi nội suy.
 - Tự duyệt chưa được **lưu vào hồ sơ khi phê duyệt**. Nên ghi các ngưỡng đã dùng, số vật tự duyệt và các mẫu đã kiểm, để sau này truy được.
 - Với vật ít người vẽ, hiện chỉ đổi được kích thước hoặc loại. Chưa dời hay xoay được hộp đó trước khi thêm vào đáp án.
@@ -242,6 +263,82 @@ File chính: `tools/studio_ui/index.html` (khối `#t-consensus`), `tools/studio
 - Phần Mô phỏng 3D có bản viết lại dựng cảnh v4 (`converter/adapters/scene_reconstructor.py`, `tools/studio_ui/drive/env.js`). Ghi chú gốc ở `HANDOFF_3D_CONSENSUS_SPLIT.md`; phần này **chưa được kiểm kỹ trên trình duyệt**, cần thử lại trước khi deploy.
 - Đóng gói thêm các sequence 03–05 của Data-VF. Dựng thêm cảnh PandaSet có bài vẽ **thật** để chạy luồng phê duyệt thật từ đầu đến cuối.
 - Thêm nút bật/tắt lớp điểm LiDAR trong Mô phỏng 3D cho máy yếu.
+
+
+### 7.1 Đề xuất chờ duyệt: Nhập dữ liệu nguồn bằng ZIP (chờ Lead Quốc Anh duyệt)
+
+Trạng thái: **ĐỀ XUẤT, CHƯA LÀM.** Ngày ghi: 15/12/2026. Người ghi: trinhht.
+
+Sửa ngày 15/12/2026: bản trước ghi sai rằng repo chưa có bộ dựng bộ đề nhiều camera. Thực tế đã có `converter/adapters/multicam_adapter.py`, chỉ chưa được đưa lên giao diện. Mục 7.1.1, 7.1.2.1 và 7.1.3 đã sửa theo đúng hiện trạng.
+
+#### 7.1.1 Vấn đề
+
+Ô "Dữ liệu nguồn" ở trang Tạo & duyệt đáp án chỉ liệt kê các thư mục có sẵn trong `data_pack/packs/` trên máy chạy Studio. Thư mục này không có trong repo vì bị `.gitignore` loại ra. Giảng viên không tự thêm dữ liệu từ máy mình được.
+
+Có hai cách thêm dữ liệu, cả hai đều không hợp với giảng viên:
+
+- **Tab "Quản lý bộ đề"** (quét, rồi đóng gói): giảng viên phải gõ đường dẫn thư mục **trên máy chủ**. Khi Studio chạy trên VPS thì giảng viên không đưa file lên được.
+- **Chép thư mục vào `data_pack/packs/`**: chỉ người quản trị máy chủ làm được.
+
+Ngoài ra, trên giao diện chỉ có 3 bộ chuyển đổi: nuScenes, KITTI và dữ liệu tự có (`converter/adapters/custom_pcd_adapter.py`). Bộ chuyển đổi dữ liệu tự có chỉ đọc file LiDAR và ảnh, **bỏ qua thông số camera và vị trí xe**. Vì vậy:
+
+- hộp vẽ không chiếu được lên camera;
+- các khung hình không nối liền theo không gian.
+
+Repo **đã có sẵn** phần dựng bộ đề nhiều camera đầy đủ, nhưng **chưa nối vào giao diện**:
+
+- `converter/adapters/multicam_adapter.py` (`build_multicam_pack`): đọc hiệu chuẩn camera, khử méo ống kính, tự đặt tên camera theo hướng nhìn thật, xuất gói học viên và `calib/<cảnh>.json`.
+- `converter/adapters/lidar_geometry.py`: tính hành trình xe bằng ICP và mặt đường từ chính LiDAR (`write_scene_geometry`), dựng đám điểm tô màu và nền tĩnh (`write_scene_cloud`, `write_scene_static`).
+
+Bộ `He_thong_DataVF_6Cam` dựng bằng `converter/make_vf_demo.py`. Bộ thử `DataVF_6Cam_thu` dựng bằng một script thử ngắn chỉ gọi lại các hàm trên. Muốn dựng bộ mới hiện phải chạy Python trên máy chủ.
+
+#### 7.1.2 Đề xuất
+
+Thêm chức năng **"Nhập dữ liệu"**. Giảng viên tải lên một file ZIP, Studio **kiểm tra và báo thiếu** trước khi tạo bộ đề.
+
+##### 7.1.2.1 Định dạng ZIP chuẩn (một ZIP = một cảnh)
+
+Studio sẽ có trang hướng dẫn và một ZIP mẫu để giảng viên tải về. Định dạng bám theo đầu vào mà `multicam_adapter.py` đang nhận, để dùng lại code có sẵn:
+
+| Mục | Bắt buộc? | Nếu thiếu |
+|---|---|---|
+| `lidar/<mốc thời gian>.bin` (float32 x y z intensity, mỗi khung một file) | **Bắt buộc** | Không tạo được bộ đề |
+| `scene.json`: tên cảnh, đơn vị (m), số khung/giây | **Bắt buộc** | Không tạo được bộ đề |
+| `calib.json`: `{"calib": {"<cam>": {"cam_to_velo": 4×4, "cam_intrinsic": 3×3, "distortion": [...]}}}` (`distortion` tuỳ chọn) | Bắt buộc **nếu có ảnh** | Chỉ xem được điểm LiDAR, không chiếu hộp lên camera |
+| `cameras/<cam>/<mốc thời gian>.jpg` (cùng mốc với LiDAR) | Tuỳ chọn | Không có ảnh đối chiếu |
+| `poses.json`: vị trí xe đo sẵn ở từng khung | Tuỳ chọn | Studio tự tính hành trình xe từ LiDAR bằng ICP (`lidar_geometry.py`, đã có). Có số đo sẵn thì chính xác hơn, nhất là đoạn đường ít vật mốc |
+
+##### 7.1.2.2 Kiểm tra trước khi tạo bộ đề
+
+Sau khi tải lên, Studio hiện bảng báo cáo chia ba mức:
+
+- **Lỗi chặn:** không có LiDAR, file hỏng, sai đơn vị, ZIP chứa đường dẫn nguy hiểm, quá dung lượng.
+- **Cảnh báo:** thiếu vị trí xe, thiếu ảnh ở một số khung, số camera khai báo trong `calib.json` khác số thư mục ảnh.
+- **Thông tin:** số khung, số camera, dung lượng.
+
+Nút "Tạo bộ đề" chỉ bật khi không còn lỗi chặn. Giảng viên có thể đánh dấu bộ đề là DEMO.
+
+##### 7.1.2.3 Giữ đúng quy tắc dự án
+
+- **Nhãn có sẵn trong file nhập thì bỏ qua và báo lại, không dùng làm đáp án.** Lý do: quy tắc "Không dùng AI gán nhãn sẵn"; đáp án chỉ lấy từ bài vẽ đồng thuận đã được duyệt.
+- Chỉ giảng viên được nhập.
+- Khi giải nén, Studio kiểm tra ZIP an toàn, có giới hạn dung lượng, và ghi thẳng ra đĩa.
+- Không mở thêm đường dẫn nào trong `/files/`.
+- Không đổi logic chấm điểm, cách gộp đáp án và cách tính điểm.
+- Không đụng bộ đề chính thức T19.
+
+#### 7.1.3 Thứ tự làm (sau khi được duyệt)
+
+1. Đưa bộ dựng bộ đề nhiều camera **đã có** (`multicam_adapter.build_multicam_pack`, rồi `write_scene_geometry`, `write_scene_cloud`, `write_scene_static`) lên tab "Quản lý bộ đề" như một lựa chọn thứ tư, chạy với thư mục trên máy chủ. Phần tính toán đã có, việc chính là nối vào giao diện, báo tiến trình và kiểm thử.
+2. Viết trang quy định định dạng, ZIP mẫu và bước kiểm tra báo thiếu. Bước này chỉ kiểm tra, chưa tạo bộ đề.
+3. Làm phần tải lên và tạo bộ đề. Thử trên dữ liệu Data-VF thật.
+
+#### 7.1.4 Cần Lead chốt
+
+1. **Giới hạn dung lượng một lần tải:** đề xuất tối đa 2 GB. Gói `vf_s01` đã nén là 143 MB; dữ liệu gốc lớn hơn nhiều.
+2. **Định dạng:** chỉ nhận định dạng chuẩn ở mục 7.1.2.1 (đề xuất làm trước), hay đọc thẳng định dạng gốc của Data-VF và PandaSet?
+3. **Chế độ:** bật chức năng nhập ở Core Mode (chế độ mặc định) hay chỉ bật ở Full Mode?
+4. Đồng ý để thành viên bắt đầu làm từ bước 1 trên nhánh `feat/review-lidar-fit`.
 
 ---
 

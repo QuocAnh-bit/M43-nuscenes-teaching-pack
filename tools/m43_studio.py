@@ -1644,6 +1644,7 @@ class M43Handler(BaseHTTPRequestHandler):
                 and urlparse(self.path).path == "/api/calibration":
             origin = None
         if not host_allowed(host, _ALLOWED_HOSTS, _ALLOW_ANY_HOST) or not origin_allowed(origin, host):
+            self._discard_body()
             self.send_error(HTTPStatus.FORBIDDEN, "Forbidden host or origin")
             return False
         if urlparse(self.path).path == "/login" or access_cookie_ok(self.headers.get("Cookie"), _ACCESS_KEY):
@@ -1654,8 +1655,21 @@ class M43Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
         else:
+            self._discard_body()
             self._send_json({"ok": False, "error": "Cần mã truy cập giảng viên."}, 401)
         return False
+
+    def _discard_body(self, limit: int = 1 << 20) -> None:
+        """Đọc bỏ phần thân của request bị từ chối trước khi trả lời. Nếu đóng kết nối khi client còn đang gửi,
+        Windows cắt bằng RST và client không đọc được mã 403/401 (lỗi 10053). Thân quá lớn thì không đọc, đóng luôn."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if 0 < n <= limit:
+            self.rfile.read(n)
+        elif n > limit:
+            self.close_connection = True
 
     def _handle_login(self) -> None:
         """Trang nhập mã truy cập. Mã đúng thì lưu cookie HttpOnly, không bao giờ đặt mã lên URL."""
