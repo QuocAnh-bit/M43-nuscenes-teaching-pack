@@ -269,18 +269,46 @@ def _own_motion(own, items):
         return None
     flip = np.diag([1., -1., 1.])  # hệ LiDAR khung 0 -> hệ trình phát (X phải, Z = -y)
     times = own.get("timestamps_s") or [i * 1.0 for i in range(len(items))]
-    poses, track, dist, last = [], [], 0., None
+    poses = []
     for t, T in zip(times, own["poses"]):
         T = np.asarray(T, dtype=float)
         origin, matrix = flip @ T[:3, 3], flip @ T[:3, :3]
         fwd = matrix @ np.array([0., 1., 0.])
         yaw = round(math.atan2(-fwd[0], -fwd[1]), 6)
-        if last is not None:
-            dist += math.hypot(origin[0] - last[0], origin[1] - last[1])
-        last = origin
         poses.append((float(t), [round(float(origin[0]), 4), round(float(origin[1]), 4), yaw], origin, matrix))
-        track.append([float(t), round(float(origin[0]), 4), round(float(origin[1]), 4), yaw, round(dist, 4)])
-    return "", poses, track, own.get("roads") or []
+    return "", poses, _dense_track(poses), own.get("roads") or []
+
+
+def _dense_track(poses, hz=20):
+    """Hành trình dày 20 điểm/giây (như các lượt quét nuScenes) từ các khung thưa 1 điểm/giây.
+
+    Nối bằng đường cong Catmull-Rom qua đúng vị trí đo ở mỗi khung, hướng xe lấy theo tiếp tuyến của
+    đường cong, để xe chạy mượt thay vì đổi tốc độ và hướng đột ngột mỗi giây.
+    """
+    t = np.array([p[0] for p in poses], dtype=float)
+    xy = np.array([p[1][:2] for p in poses], dtype=float)
+    if len(t) < 2:
+        return [[t[0], *xy[0].round(4).tolist(), poses[0][1][2], 0.0]] if len(t) else []
+    # tiếp tuyến tại khung (sai phân trung tâm theo thời gian, đầu/cuối sai phân một phía)
+    v = np.gradient(xy, t, axis=0)
+    out, dist, last = [], 0.0, None
+    yaw_prev = poses[0][1][2]
+    for i in range(len(t) - 1):
+        h = t[i + 1] - t[i]
+        n = max(1, int(round(h * hz)))
+        for k in range(n + (i == len(t) - 2)):
+            u = k / n
+            h00, h10, h01, h11 = 2*u**3 - 3*u**2 + 1, u**3 - 2*u**2 + u, -2*u**3 + 3*u**2, u**3 - u**2
+            p = h00 * xy[i] + h10 * h * v[i] + h01 * xy[i + 1] + h11 * h * v[i + 1]
+            d = (6*u**2 - 6*u) * xy[i] + (3*u**2 - 4*u + 1) * h * v[i] + (-6*u**2 + 6*u) * xy[i + 1] + (3*u**2 - 2*u) * h * v[i + 1]
+            yaw = math.atan2(-d[0], -d[1]) if np.hypot(*d) > 1e-3 else yaw_prev
+            yaw_prev = yaw
+            if last is not None:
+                dist += float(np.hypot(*(p - last)))
+            last = p
+            out.append([round(float(t[i] + u * h), 4), round(float(p[0]), 4), round(float(p[1]), 4),
+                        round(yaw, 6), round(dist, 4)])
+    return out
 
 
 def build_drive(diff, scene, nusc, tokens, euler_matrix, own=None):
