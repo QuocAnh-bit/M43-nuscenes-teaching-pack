@@ -242,6 +242,14 @@ def write_scene_geometry(pack_dir: Path, scene_id: str, reuse_poses: bool = Fals
             if continuous else None}
 
 
+def scene_cloud_ground(raw: bytes, voxel: float = 0.14, radius: float = 55.0):
+    """Use the same measured ground reference for the point cloud and review cuboids."""
+    p = read_pcd_bytes(raw)
+    r = np.hypot(p[:, 0], p[:, 1])
+    p = _voxel(p[(r < radius) & ~((np.abs(p[:, 0]) < 1.3) & (np.abs(p[:, 1]) < 2.8))], voxel)
+    return p, ground_plane(p)
+
+
 def write_scene_cloud(pack_dir: Path, scene_id: str, voxel: float = 0.14, radius: float = 55.0) -> dict[str, Any]:
     """Dựng cảnh: điểm LiDAR từng khung, tô màu bằng 6 camera, sẵn ở hệ toạ độ của Mô phỏng 3D.
 
@@ -265,11 +273,7 @@ def write_scene_cloud(pack_dir: Path, scene_id: str, voxel: float = 0.14, radius
         names = sorted(n for n in zf.namelist() if n.startswith("pointcloud/") and n.endswith(".pcd"))
         for i, n in enumerate(names):
             fid = Path(n).stem
-            p = read_pcd_bytes(zf.read(n))
-            r = np.hypot(p[:, 0], p[:, 1])
-            p = p[(r < radius) & ~((np.abs(p[:, 0]) < 1.3) & (np.abs(p[:, 1]) < 2.8))]
-            p = _voxel(p, voxel)
-            nrm, d = ground_plane(p)
+            p, (nrm, d) = scene_cloud_ground(zf.read(n), voxel, radius)
             h = p @ nrm + d
             keep = (h > -0.4) & (h < 12)
             p, h = p[keep], h[keep]
@@ -304,8 +308,52 @@ def write_scene_cloud(pack_dir: Path, scene_id: str, voxel: float = 0.14, radius
             xyz = np.c_[w[:, 0], h, w[:, 1]]
             q = np.clip(np.round(xyz * 100), -32767, 32767).astype("<i2")
             (out_dir / f"{fid}.bin").write_bytes(q.tobytes() + col.tobytes())
-            meta[fid] = {"n": int(len(p)), "origin": [round(float(origin[0]), 3), round(float(origin[1]), 3)]}
+            meta[fid] = {"n": int(len(p)), "origin": [round(float(origin[0]), 3), round(float(origin[1]), 3)],
+                         "ground": [*nrm.tolist(), float(d)]}
             total += len(p)
     (out_dir / "index.json").write_text(json.dumps(meta), encoding="utf-8")
     size = sum(f.stat().st_size for f in out_dir.glob("*.bin"))
     return {"scene": scene_id, "frames": len(meta), "points": total, "mb": round(size / 1e6, 1)}
+
+
+def write_scene_static(pack_dir: Path, scene_id: str, voxel: float = 0.16, min_hits: int = 4) -> dict[str, Any]:
+    """Cảnh tĩnh của một cảnh liên tục: gộp điểm tô màu của mọi khung theo hành trình.
+
+    Chỉ giữ ô (voxel) được thấy ở ít nhất `min_hits` khung: nhà, cây, vỉa hè, xe đỗ ở lại; vật đang chạy chỉ đi
+    qua một ô trong 1-2 khung nên bị loại (không để lại vệt bóng ma). Không dùng nhãn.
+    Ghi <pack>/calib/<scene>_cloud/static.bin (cùng định dạng khung: int16 cm + uint8 RGB, gốc 0,0).
+    """
+    folder = Path(pack_dir) / "calib" / f"{scene_id}_cloud"
+    index = json.loads((folder / "index.json").read_text(encoding="utf-8"))
+    xyz_all, col_all, fid_all = [], [], []
+    for k, (fid, meta) in enumerate(sorted(index.items())):
+        raw = (folder / f"{fid}.bin").read_bytes()
+        n = int(meta["n"])
+        q = np.frombuffer(raw, dtype="<i2", count=n * 3).reshape(-1, 3).astype(np.float32) / 100.0
+        c = np.frombuffer(raw, dtype=np.uint8, offset=n * 6, count=n * 3).reshape(-1, 3)
+        q[:, 0] += meta["origin"][0]
+        q[:, 2] += meta["origin"][1]
+        xyz_all.append(q)
+        col_all.append(c)
+        fid_all.append(np.full(n, k, np.int32))
+    if len(xyz_all) < 2:
+        return {"scene": scene_id, "static": 0}
+    xyz, col, fr = np.concatenate(xyz_all), np.concatenate(col_all).astype(np.float32), np.concatenate(fid_all)
+    key = np.floor(xyz / voxel).astype(np.int64)
+    key -= key.min(0)
+    dims = key.max(0) + 1
+    lin = (key[:, 0] * dims[1] + key[:, 1]) * dims[2] + key[:, 2]
+    uniq, inv = np.unique(lin, return_inverse=True)
+    # số khung khác nhau chạm vào mỗi ô
+    pair = np.unique(inv.astype(np.int64) * 1000 + fr)
+    hits = np.bincount((pair // 1000).astype(np.int64), minlength=len(uniq))
+    cnt = np.bincount(inv, minlength=len(uniq)).astype(np.float32)
+    mean = np.stack([np.bincount(inv, weights=xyz[:, i], minlength=len(uniq)) for i in range(3)], 1) / cnt[:, None]
+    rgb = np.stack([np.bincount(inv, weights=col[:, i], minlength=len(uniq)) for i in range(3)], 1) / cnt[:, None]
+    keep = hits >= min_hits
+    q = np.clip(np.round(mean[keep] * 100), -32767, 32767).astype("<i2")
+    c = np.clip(np.round(rgb[keep]), 0, 255).astype(np.uint8)
+    (folder / "static.bin").write_bytes(q.tobytes() + c.tobytes())
+    (folder / "static.json").write_text(json.dumps({"n": int(keep.sum()), "voxel": voxel, "min_hits": min_hits}),
+                                        encoding="utf-8")
+    return {"scene": scene_id, "static": int(keep.sum()), "mb": round((folder / "static.bin").stat().st_size / 1e6, 1)}

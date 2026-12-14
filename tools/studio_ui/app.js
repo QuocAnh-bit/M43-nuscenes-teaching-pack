@@ -221,6 +221,11 @@ NAV_BREAK.addEventListener('change', () => closeNav());
 window.addEventListener('keydown', e => { if(e.key === 'Escape') closeNav(true); });
 
 function openTab(tabId, deferScene = false){
+  const review = tabId === 't-review';
+  if(CURRENT_ROLE !== 'teacher' && (review || tabId === 't-consensus')) return;
+  if(review) tabId = 't-consensus';
+  if(tabId === 't-consensus') setConsensusStep(review ? 'inspect' : 'build');
+  if(tabId !== 't-viewer' && ACTIVE_DIFF?.kind === 'consensus') resetViewer();
   if(tabId !== 't-viewer') closeDrive();
   closeNav();
   try { localStorage.setItem('m43_tab', tabId); } catch(_) {}
@@ -229,6 +234,10 @@ function openTab(tabId, deferScene = false){
   document.body.classList.toggle('view-viewer', tabId === 't-viewer');   // Soi 3D: bỏ giới hạn bề rộng trang cho khung BEV + camera
   window.scrollTo(0, 0);
   if(tabId === 't-home') renderWorkspace();
+  if(tabId === 't-consensus'){
+    reviewWorkChanged(workPackId(),document.getElementById('cgScene').value);
+    if(review) reviewQueueFocus();
+  }
   if(tabId === 't-packs' && !document.querySelector('#sceneScanWrap table') && !document.querySelector('#btnScan[aria-busy]')) scanDataset();
   if(tabId === 't-grade' && CURRENT_ROLE === 'student') switchGradeSub('single');
   if(tabId === 't-viewer'){
@@ -282,7 +291,7 @@ function selectAdapter(id){
 }
 
 /* Thông tin tóm tắt một bộ đề, chỉ lấy từ dữ liệu /api/status trả về (thư mục + MANIFEST) */
-const PACK_GROUPS = [['nuscenes', 'Bộ đề nuScenes', 'có đáp án gốc'], ['own', 'Bộ của hệ thống', 'dữ liệu riêng, không lấy từ nuScenes']];
+const PACK_GROUPS = [['nuscenes', 'nuScenes · Bộ chuẩn', 'có đáp án gốc'], ['own', 'Bộ của hệ thống', 'chỉ các cảnh đã phê duyệt']];
 function packGroups(list){ return PACK_GROUPS.map(([k, t, sub]) => ({k, t, sub, items: list.filter(p => (p.source || 'nuscenes') === k)})).filter(g => g.items.length); }
 function packName(p){ return String(p.label || p.id).replace(/^Bộ đề:\s*/, ''); }
 function packScenes(p){ return p.teacher_zips.length ? p.teacher_zips.map(z => z.replace(/_teacher\.zip$/, '')) : p.student_zips.map(z => z.replace(/_student\.zip$/, '')); }
@@ -355,8 +364,9 @@ document.addEventListener('keydown', e => {
   }
 });
 function selectPack(pid){
+  if(!ALL_PACKS.some(p => p.id === pid)) return;
   const replay = !drivePanel.hidden;
-  if(pid !== ACTIVE_PACK_ID) resetViewer();
+  if(pid !== ACTIVE_PACK_ID || ACTIVE_DIFF?.kind === 'consensus') resetViewer();
   ACTIVE_PACK_ID = pid;
   document.getElementById('activePackSelect').value = pid;
   populatePackSelectors();
@@ -370,7 +380,8 @@ function renderActivePackDetails(){
   try { localStorage.setItem('m43_pack', ACTIVE_PACK_ID); } catch(_) {}
   const sceneIds = packScenes(p);
   const cams = sceneIds.length && p.manifest ? (heroCams(p, sceneIds[0])[0] === 'CAM_FRONT.jpg' ? ' · 6 camera' : ' · 1 camera') : '';
-  document.getElementById('activePackMeta').textContent = `Bộ đề đang dùng · ${sceneIds.length} scene${cams} · ${fmtSize(packSizeMb(p))}`;
+  document.getElementById('activePackMeta').textContent = p.source === 'own'
+    ? `Đề chính thức · ${sceneIds.length} cảnh đã duyệt` : `nuScenes · ${sceneIds.length} cảnh${cams} · ${fmtSize(packSizeMb(p))}`;
   document.getElementById('packBtnName').textContent = packName(p);
   renderPackMenu();
   document.getElementById('activePackMeta').title = p.rel_root + '/';
@@ -386,11 +397,12 @@ function renderActivePackDetails(){
   if(vData?.pack_id === ACTIVE_PACK_ID && sceneIds.includes(before)) sceneSelect.value = before;
   setViewerNotice(sceneIds.length ? '' : `Bộ đề “${packName(p)}” chưa có scene nào để soi. Chọn bộ đề khác ở thanh trên hoặc đóng gói bộ đề mới.`);
   document.getElementById('consScene').innerHTML = `<option value="">Không chọn (chỉ QA hộp 3D)</option>` + optHtml;
-  const cg = document.getElementById('cgScene'), cgBefore = cg.value;
-  cg.innerHTML = optHtml;
-  if(sceneIds.includes(cgBefore)) cg.value = cgBefore;
+  if(ACTIVE_DIFF?.kind === 'consensus') setReviewScene(ACTIVE_DIFF);
 
-  const teaHtml = p.teacher_zips.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join('');
+  const teaHtml = p.teacher_zips.map(z => {
+    const version = p.approved_versions?.[z.replace(/_teacher\.zip$/, '')];
+    return `<option value="${esc(z)}">${esc(z)}${version ? ' · v'+version : ''}</option>`;
+  }).join('');
   document.getElementById('teacherSelect').innerHTML = teaHtml;
   document.getElementById('batchTeacherSelect').innerHTML = teaHtml;
 
@@ -409,7 +421,7 @@ function renderActivePackDetails(){
     box.innerHTML = zlist.length
       ? `<table><thead><tr><th>Gói ZIP</th><th>Loại</th><th></th></tr></thead><tbody>${zlist.map(([role, z]) => `<tr>
           <td><code>${esc(z)}</code></td><td><span class="pill">${role === 'teacher' ? 'Đáp án' : 'Học viên'}</span></td>
-          <td class="num"><a class="btn sm soft" aria-label="Tải ${esc(z)}" href="/files/${p.rel_root}/${role}/${z}" download>${ico('download','ico-sm')}Tải</a></td></tr>`).join('')}</tbody></table>
+          <td class="num"><a class="btn sm soft" aria-label="Tải ${esc(z)}" href="${esc(zipUrl(p, role, z))}" download="${esc(z)}">${ico('download','ico-sm')}Tải</a></td></tr>`).join('')}</tbody></table>
          <p class="hint" style="padding:8px 12px;">Bộ đề này không có MANIFEST.json nên không hiện được số frame, dung lượng và SHA-256.</p>`
       : emptyHtml('box', 'Bộ đề chưa có file ZIP', 'Đóng gói lại bộ đề này để tạo bản học viên và bản đáp án.', '', true);
   }
@@ -443,9 +455,10 @@ async function refreshStatus(selectId){
   ns.title = st.nuscenes_ready ? 'Máy chủ Studio đang chạy, đã có data/nuScenes-mini/v1.0-mini' : 'Máy chủ đang chạy nhưng chưa có data/nuScenes-mini/v1.0-mini';
   ALL_ADAPTERS = st.adapters || [];
   ALL_PACKS = st.packs || [];
-  if(selectId){
+  if(selectId && ALL_PACKS.some(p => p.id === selectId)){
     ACTIVE_PACK_ID = selectId;
-  } else if(ACTIVE_PACK_ID === 'default'){
+  } else if(ACTIVE_PACK_ID === 'default' || !ALL_PACKS.some(p => p.id === ACTIVE_PACK_ID)){
+    ACTIVE_PACK_ID = ALL_PACKS[0]?.id || '';
     let saved = null;
     try { saved = localStorage.getItem('m43_pack'); } catch(_) {}
     if(saved && ALL_PACKS.some(p => p.id === saved)) ACTIVE_PACK_ID = saved;
@@ -453,9 +466,12 @@ async function refreshStatus(selectId){
   }
   renderAdapters();
   const active = getActivePack();
-  const staleScene = !!vData && (vData.pack_id !== ACTIVE_PACK_ID || !active || !packScenes(active).includes(vData.scene_id));
+  const staleScene = !!vData && ACTIVE_DIFF?.kind !== 'consensus' && (vData.pack_id !== ACTIVE_PACK_ID || !active || !packScenes(active).includes(vData.scene_id) ||
+    (active.source === 'own' && !ACTIVE_DIFF && active.approved_versions?.[vData.scene_id] !== vData.answer_version));
   if(staleScene) resetViewer();
   populatePackSelectors();
+  reviewInit(st);
+  renderWorkCatalog(st);
   if(staleScene && document.getElementById('t-viewer').classList.contains('active')) loadScene();
 }
 
@@ -540,7 +556,7 @@ function renderWorkspace(){
 }
 
 function cvatHost(u){ try { return new URL(u).host; } catch(_) { return String(u || ''); } }
-function wsPackDetail(pid){ selectPack(pid); openTab('t-packs'); }
+function wsPackDetail(pid){ selectPack(pid); openTab('t-official'); }
 function wsPackView(pid){
   selectPack(pid);
   openTab('t-viewer');
@@ -549,7 +565,7 @@ function wsPackView(pid){
 
 /* Ảnh camera thật trong bộ đề: <rel_root>/<teacher|student>/<scene>/related_images/default/<frame>/<cam> */
 function packImgBase(p, scene){
-  const role = p.teacher_zips.length ? 'teacher' : 'student';
+  const role = p.source !== 'own' && p.teacher_zips.length ? 'teacher' : 'student';
   return `/files/${String(p.rel_root).split('/').map(encodeURIComponent).join('/')}/${role}/${encodeURIComponent(scene)}/related_images/default`;
 }
 /* Tên file ảnh camera: bộ 6 camera lưu CAM_*.jpg, bộ 1 camera lưu image_0.jpg.
@@ -744,7 +760,7 @@ async function runBuildPackSet(){
     log.textContent = `[pack=${d.pack_id || ''}] [exit=${d.returncode}] (${sec}s)\n${d.stdout || ''}${d.stderr ? '\n--- STDERR ---\n' + d.stderr : ''}`;
     if(d.ok && d.pack_id){
       document.getElementById('newPackName').value = '';
-      setBuildResult('ok', `Đã đóng gói <strong>${esc(d.pack_id)}</strong> sau ${sec} giây và chọn làm bộ đề đang dùng.`);
+      setBuildResult('ok', `Đã đóng gói <strong>${esc(d.pack_id)}</strong> sau ${sec} giây.`);
       toast(`Đã đóng gói bộ đề ${d.pack_id}`, 'ok');
       await refreshStatus(d.pack_id);
     } else {
@@ -1879,7 +1895,79 @@ async function runConsensusQa(){
 /* --- TẠO ĐÁP ÁN ĐỒNG THUẬN: nhiều bài vẽ, không cần đáp án --- */
 const CG_RULES = {size:'Kích thước vô lý', resize:'Đổi kích thước', flip:'Lật hướng', turn:'Xoay quá nhanh',
   jump:'Dịch chuyển vô lý', backward:'Ngược chiều chạy', hollow:'Hộp rỗng'};
+function zipUrl(p,role,zip){
+  if(p.source === 'own' && role === 'teacher'){
+    const sid = zip.replace(/_teacher\.zip$/,'');
+    return '/api/review/answer?' + new URLSearchParams({pack:p.id,scene:sid});
+  }
+  return '/files/' + p.rel_root + '/' + role + '/' + encodeURIComponent(zip);
+}
+
+function renderWorkCatalog(st){
+  const box = document.getElementById('workCatalog');
+  box.replaceChildren();
+  for(const p of (st.work_packs || []).filter(p => p.source === 'own')){
+    const title = document.createElement('h3');
+    title.textContent = packName(p);
+    box.append(title);
+    for(const file of p.student_zips){
+      const sid = file.replace(/_student\.zip$/,'');
+      const row = document.createElement('div');
+      row.className = 'work-row';
+      const history = (st.reviews || []).filter(r => r.pack_id === p.id && r.scene_id === sid);
+      const version = p.approved_versions?.[sid];
+      const pending = history.some(r => r.status === 'pending');
+      const state = p.demo_scenes?.includes(sid) ? 'DEMO' : pending ? 'Chờ duyệt' :
+        history[0]?.status === 'returned' ? 'Đã trả lại' : version ? '' : 'Chờ gán nhãn';
+      const label = [version && 'Đã duyệt v'+version, state].filter(Boolean).join(' · ');
+      row.innerHTML = `<span><b>${esc(sid)}</b><small class="muted">${esc(label)}</small></span>
+        <button class="btn sm soft">${pending ? 'Kiểm tra' : 'Mở cảnh'}</button>`;
+      row.querySelector('button').onclick = () => {
+        const source = document.getElementById('workPack');
+        source.value = p.id;
+        source.dispatchEvent(new Event('change'));
+        document.getElementById('cgScene').value = sid;
+        reviewSceneChanged();
+        openTab('t-consensus');
+        if(pending) reviewQueueFocus();
+      };
+      box.append(row);
+    }
+  }
+  if(!box.childElementCount) box.textContent = 'Chưa có bộ dữ liệu riêng.';
+}
+function reviewWorkChanged(pack,scene){
+  const select = document.getElementById('labelMember');
+  document.getElementById('labelTarget').textContent = 'Người gán nhãn · '+scene;
+  const options = CVAT_ONLINE ? CVAT_MEMBERS.filter(m => m.user_id && m.username) : [];
+  select.replaceChildren(new Option(options.length ? 'Chọn thành viên' : 'Cần kết nối tổ chức CVAT',''),
+    ...options.map(m => new Option(m.username,m.user_id)));
+  select.disabled = !options.length;
+  const button = document.getElementById('labelAssign');
+  button.disabled = true;
+  select.onchange = () => { button.disabled = !select.value || !scene || !pack; };
+  document.getElementById('labelStatus').textContent = '';
+}
+async function assignLabelWork(){
+  const pack_id = workPackId(), scene_id = document.getElementById('cgScene').value;
+  const member = document.getElementById('labelMember');
+  const user_id = Number(member.value), name = member.selectedOptions[0]?.text;
+  if(!user_id || !scene_id || CURRENT_ROLE !== 'teacher' || !CVAT_ONLINE) return;
+  if(!await m43Confirm({title:'Giao nhiệm vụ gán nhãn?',message:pack_id+' · '+scene_id+' · '+name,
+    note:'Studio sẽ tạo một task CVAT và tải gói dữ liệu học viên lên tổ chức đang kết nối.',confirmText:'Giao nhiệm vụ'})) return;
+  const btn = document.getElementById('labelAssign'), status = document.getElementById('labelStatus');
+  btn.disabled = true; status.textContent = 'Đang tạo nhiệm vụ…';
+  try{
+    const d = await cvatPost('/api/cvat/assign_label',{pack_id,scene_id,user_id});
+    if(!d.ok) throw new Error(d.error || 'Không giao được nhiệm vụ.');
+    status.textContent = 'Đã giao '+scene_id+' cho '+name+' · CVAT #'+d.task_id;
+  }catch(e){status.textContent = e.message;}
+  finally {btn.disabled = !member.value;}
+}
+
 async function runConsensusGt(source){
+  if(CURRENT_ROLE !== 'teacher') return;
+  const pack = workPackId();
   const wrap = document.getElementById('cgResult');
   const scene = document.getElementById('cgScene').value;
   const files = [...document.getElementById('cgFiles').files];
@@ -1893,16 +1981,16 @@ async function runConsensusGt(source){
   wrap.innerHTML = noticeHtml('info', '<span class="spinner"></span> Đang soi lỗi từng bài, chọn bài tốt nhất và gộp đáp án… (khoảng 10 giây)');
   try {
     const fd = new FormData();
-    fd.append('pack_id', ACTIVE_PACK_ID);
+    fd.append('pack_id', pack);
     fd.append('scene_id', scene);
     fd.append('source', source);
     fd.append('min_score', document.getElementById('cgMin').value);
     fd.append('max_selected', document.getElementById('cgMax').value);
     if(source === 'upload') files.forEach(f => fd.append('files', f));
     const d = await (await fetch('/api/consensus_gt', {method:'POST', body:fd})).json();
-    renderConsensusGt(d, scene);
-  } catch(e){ wrap.innerHTML = noticeHtml('err', 'Lỗi: ' + esc(e)); }
-  finally { setBtnLoading(btn, false); }
+    await reviewAfterRun(d,pack,scene);
+  } catch(e){ await reviewAfterRun({ok:false,error:String(e)},pack,scene); }
+  finally { setBtnLoading(btn, false); reviewSyncActions(); }
 }
 function renderConsensusGt(d, scene){
   const wrap = document.getElementById('cgResult');
@@ -1918,7 +2006,6 @@ function renderConsensusGt(d, scene){
       <td><div class="cg-flags">${flagChips(r.flags)}</div>${Object.keys(r.shared_flags || {}).length ? `<div class="cell-sub" title="Đa số người khác vẽ vật đó cũng bị cùng cờ: đặc điểm của dữ liệu, không trừ điểm người vẽ">+ ${Object.values(r.shared_flags).reduce((a, b) => a + b, 0)} cờ chung cả nhóm (không trừ điểm)</div>` : ''}</td>
       <td>${r.status === 'selected' ? `<span class="pill ok">Được chọn</span>` : `<span class="pill ${r.duplicate_of ? 'red' : 'amber'}">${esc(r.reason)}</span>`}</td>
       ${v ? `<td class="num"><span class="score ${scoreTone(r.true_score)}">${r.true_score ?? '—'}</span></td>` : ''}
-      <td class="act-col"><div class="row-actions">${driveButton(r.diff_id, 'So với đồng thuận')}${driveButton(r.flags_id, 'Lỗi vật lý')}</div></td>
     </tr>`).join('');
   const copies = (d.copies || []).map(c => `<b>${esc(c.a)}</b> và <b>${esc(c.b)}</b> giống nhau ${c.similarity_pct}%`).join('<br>');
   const c = d.consensus || {};
@@ -1931,9 +2018,7 @@ function renderConsensusGt(d, scene){
       <div class="panel-head">
         <h3>${ico('check','head-ico')}Đáp án đồng thuận</h3><span class="sub">${esc(scene)} · gộp từ ${d.selected.length} bài, mỗi vật cần ≥ ${d.need_votes} phiếu</span>
         <span class="spacer"></span>
-        ${driveButton(d.overview_id, 'Mô phỏng 3D để duyệt')}
-        <button class="btn sm" onclick="openVisualDiff('${esc(d.overview_id)}')">${ico('eye','ico-sm')}Soi 3D</button>
-        <a class="btn sm primary" href="${esc(d.consensus_zip_url)}" download>${ico('download','ico-sm')}Đáp án (.zip)</a>
+        <a class="btn sm" href="${esc(d.consensus_zip_url)}" download>${ico('download','ico-sm')}${d.demo ? 'DEMO' : 'Bản gộp'} (.zip)</a>
         <a class="btn sm" href="${esc(d.report_url)}" download>${ico('download','ico-sm')}Báo cáo (.json)</a>
       </div>
       <div class="panel-body">
@@ -1963,7 +2048,7 @@ function renderConsensusGt(d, scene){
         <div class="tbl-frame"><table class="cg-table"><thead><tr>
           <th class="num">Hạng</th><th>Người vẽ</th><th class="num" title="Phần trăm hộp không vi phạm quy luật vật lý">Hợp lý vật lý</th>
           <th class="num" title="Phần trăm vật thể mà bài này và các bài khác cùng vẽ">Đồng ý với người khác</th><th class="num">Tổng</th>
-          <th>Lỗi vật lý</th><th>Trạng thái</th>${v ? '<th class="num" title="Chỉ để kiểm chứng: điểm khi chấm với đáp án thật">Điểm thật</th>' : ''}<th class="act-col">Xem</th>
+          <th>Lỗi vật lý</th><th>Trạng thái</th>${v ? '<th class="num" title="Chỉ để kiểm chứng: điểm khi chấm với đáp án thật">Điểm thật</th>' : ''}
         </tr></thead><tbody>${rows}</tbody></table></div>
       </div>
     </div>`;
@@ -2005,6 +2090,13 @@ function closeDrive(redraw = true){
 }
 function resetViewer(){
   closeDrive(false);
+  if(ACTIVE_DIFF?.kind === 'consensus'){
+    const scene = document.getElementById('vScene');
+    scene.disabled = false;
+    scene.replaceChildren(...(getActivePack() ? packScenes(getActivePack()) : []).map(s => new Option(s,s)));
+    document.getElementById('driveGrade').textContent = 'Về chấm bài';
+    returnButton = null;
+  }
   if(vPlaying) toggleVPlay();
   ++vLoadSeq;
   vData = null; ACTIVE_DIFF = null; vFocus = null; vIdx = 0;
@@ -2015,6 +2107,13 @@ function resetViewer(){
   renderIssuePanel();
 }
 function backToGrade(){
+  if(ACTIVE_DIFF?.kind === 'consensus' || returnButton?.closest('#t-consensus')){
+    const trigger = returnButton;
+    openTab('t-consensus');
+    document.getElementById('reviewQueue').scrollIntoView({block:'start'});
+    if(trigger?.isConnected) trigger.focus({preventScroll:true});
+    return;
+  }
   const pane = returnButton?.closest('.pane');
   openTab(pane?.id || 't-grade');
   if(returnButton?.isConnected) returnButton.focus();
@@ -2037,6 +2136,7 @@ function driveStep(n, text){
 }
 async function openDrive(id, fid, issue, trigger){
   if(CURRENT_ROLE !== 'teacher') return;
+  // Bảng đồng thuận có trình xem 3D riêng, không nhảy sang Soi 3D chấm bài.
   const body = id ? {id} : {pack_id:ACTIVE_PACK_ID, scene_id:document.getElementById('vScene').value};
   if(!id && !body.scene_id) return;
   if(trigger && !trigger.closest('#t-viewer')) returnButton = trigger;
@@ -2108,7 +2208,7 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Mô phỏng 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261214-cg10';
+    frame.src = '/ui/drive/index.html?v=20261215-adas11b';
     driveStep(3, 'Đang dựng cảnh 3D…');
     frame.classList.add('warming');
     window.addEventListener('message', e => {
@@ -2175,7 +2275,22 @@ async function openVisualDiff(diffId, jumpFrameId){
   await loadScene(jumpFrameId);
 }
 
+function setReviewScene(d){
+  const scene = document.getElementById('vScene');
+  scene.replaceChildren(new Option((d.demo?'DEMO · ':'Duyệt · ')+d.scene_id, d.scene_id));
+  scene.disabled = true;
+  document.getElementById('driveGrade').textContent = 'Về phê duyệt';
+}
 function selectDiff(d){
+  if(d.kind === 'consensus'){
+    if(CURRENT_ROLE !== 'teacher' || !STATUS?.work_packs?.some(p =>
+      p.id === d.pack_id && p.student_zips.includes(d.scene_id + '_student.zip'))) return false;
+    ACTIVE_DIFF = d; vFocus = null; ISSUE_FILTER = 'all'; ISSUE_ONLY_FRAME = false; _issueKey = ''; issueLimit = 300;
+    setReviewScene(d);
+    reviewSelectDiff(d.id);
+    syncViewerAccess();
+    return true;
+  }
   const pack = ALL_PACKS.find(p => p.id === d.pack_id);
   if(!pack || !packScenes(pack).includes(d.scene_id)) return false;
   ACTIVE_DIFF = d; vFocus = null; ISSUE_FILTER = 'all'; ISSUE_ONLY_FRAME = false; _issueKey = ''; issueLimit = 300;
@@ -2189,6 +2304,7 @@ function selectDiff(d){
 }
 
 function clearVisualDiff(){
+  if(ACTIVE_DIFF?.kind === 'consensus'){ resetViewer(); openTab('t-consensus'); return; }
   closeDrive(false);
   returnButton = null;
   ACTIVE_DIFF = null; vFocus = null;
@@ -2202,7 +2318,8 @@ async function loadScene(jumpFrameId, {driveSignal, replay = !drivePanel.hidden}
   if(vPlaying) toggleVPlay();
   const sid = document.getElementById('vScene').value;
   if(!sid){ resetViewer(); setViewerNotice('Chưa có scene để soi trong bộ đề đang chọn.'); return; }
-  if(ACTIVE_DIFF && (ACTIVE_DIFF.scene_id !== sid || ACTIVE_DIFF.pack_id !== ACTIVE_PACK_ID)){
+  const sourcePack = ACTIVE_DIFF?.kind === 'consensus' ? ACTIVE_DIFF.pack_id : ACTIVE_PACK_ID;
+  if(ACTIVE_DIFF && (ACTIVE_DIFF.scene_id !== sid || ACTIVE_DIFF.pack_id !== sourcePack)){
     ACTIVE_DIFF = null; vFocus = null;
   }
   if(!syncViewerAccess()) return;
@@ -2219,7 +2336,7 @@ async function loadScene(jumpFrameId, {driveSignal, replay = !drivePanel.hidden}
   document.getElementById('vBoxInfo').textContent = 'Bấm một hộp trên BEV để xem thông số và làm nổi bật trên camera.';
   let d;
   try {
-    const res = await fetch(`/api/scene?pack=${encodeURIComponent(ACTIVE_PACK_ID)}&id=${encodeURIComponent(sid)}`, {signal:driveSignal});
+    const res = await fetch(`/api/scene?pack=${encodeURIComponent(sourcePack)}&id=${encodeURIComponent(sid)}`, {signal:driveSignal});
     d = await res.json();
   } catch(e){ d = {error: 'Không tải được scene: ' + e}; }
   if(mySeq !== vLoadSeq || driveSignal?.aborted || sid !== document.getElementById('vScene').value) return;
@@ -2592,7 +2709,7 @@ function renderIssuePanel(){
     const who = it.label ? `<strong>${esc(it.label)}</strong>${it.track !== null && it.track !== undefined && it.track >= 0 ? ` <span class="muted">#${esc(it.track)}</span>` : ''}` : '<span class="muted">—</span>';
     const sel = (vFocus && vFocus.gi === gi) ? ' selected' : '';
     const issue = ISSUE_FILTER === 'all' ? it : {...it, kinds:[ISSUE_FILTER]};
-    const replay = ACTIVE_DIFF.ref_label === 'Teacher GT' ? driveButton(ACTIVE_DIFF.id,'3D',it.frame,issue) : '';
+    const replay = ACTIVE_DIFF.ref_label === 'Teacher GT' || ACTIVE_DIFF.kind === 'consensus' ? driveButton(ACTIVE_DIFF.id,'3D',it.frame,issue) : '';
     return `<tr class="clickable${sel}" onclick="focusIssue(${gi})" title="Bấm để nhảy tới frame, chọn camera thấy rõ nhất và zoom vào box"><td><code>${esc(it.frame)}</code> ${replay}</td><td>${badges}</td><td style="white-space:nowrap;">${who}</td><td class="muted" style="font-size:11.5px;">${esc(it.detail || '')}</td></tr>`;
   }).join('');
   box.style.display = 'block';
@@ -2722,9 +2839,13 @@ function drawViewer(){
 
   const banner = document.getElementById('diffBanner');
   const hint = document.getElementById('diffHintBanner');
-  driveTab.disabled = CURRENT_ROLE !== 'teacher' || !getActivePack()?.teacher_zips.includes(vData.scene_id + '_teacher.zip') ||
-    vData.pack_id !== ACTIVE_PACK_ID || vData.scene_id !== document.getElementById('vScene').value ||
-    !!(ACTIVE_DIFF && (ACTIVE_DIFF.ref_label !== 'Teacher GT' || ACTIVE_DIFF.pack_id !== ACTIVE_PACK_ID || ACTIVE_DIFF.scene_id !== vData.scene_id));
+  const review = ACTIVE_DIFF?.kind === 'consensus';
+  const canInspect = ACTIVE_DIFF
+    ? (review || ACTIVE_DIFF.ref_label === 'Teacher GT') && ACTIVE_DIFF.pack_id === vData.pack_id &&
+      ACTIVE_DIFF.scene_id === vData.scene_id && Object.values(ACTIVE_DIFF.frames || {}).some(f => f.ref?.length || f.cmp?.length)
+    : vData.pack_id === ACTIVE_PACK_ID && getActivePack()?.teacher_zips.includes(vData.scene_id + '_teacher.zip')
+      && vData.frames.some(f => f.boxes.length);
+  driveTab.disabled = CURRENT_ROLE !== 'teacher' || !canInspect || vData.scene_id !== document.getElementById('vScene').value;
   if(ACTIVE_DIFF){
     banner.style.display = 'flex';
     if(hint) hint.style.display = 'none';
@@ -2735,6 +2856,11 @@ function drawViewer(){
         <span><i class="dash" style="border-color:#fbbf24"></i>Sót (không vẽ)</span>
         <span><i style="border-color:#f87171"></i>Sai lệch / mâu thuẫn / thừa</span>
       </span>`;
+    if(review){
+      const tag = ACTIVE_DIFF.demo ? 'DEMO' : 'Kiểm tra đáp án';
+      document.getElementById('diffBannerText').textContent =
+        tag+' · '+ACTIVE_DIFF.scene_id+' · '+ACTIVE_DIFF.ref_label+' / '+ACTIVE_DIFF.cmp_label;
+    }
     renderIssuePanel();
   } else {
     banner.style.display = 'none';
@@ -3299,3 +3425,115 @@ function bevRequestDraw(){ if(!bevRaf) bevRaf = requestAnimationFrame(() => { be
 updateConnChip();
 vSetSpeed(vPlaySpeed);
 refreshStatus().then(() => { scanDataset(); restoreStudioState(); restoreUiState(); });
+
+
+/* --- BÀN SO SÁNH ĐỒNG THUẬN: trình xem 3D riêng trong tab Đồng thuận, độc lập với Soi 3D chấm bài --- */
+let consensusStep = 'build', consensusFrame = null, consensusReq = null, consensusShownId = '';
+function setConsensusStep(step){
+  consensusStep = step === 'inspect' ? 'inspect' : 'build';
+  const inspect = consensusStep === 'inspect';
+  document.getElementById('consensusBuildPane').hidden = false;
+  document.getElementById('consensusInspectPane').hidden = false;
+  document.querySelectorAll('#consensusSubtabs [data-step]').forEach(b => b.classList.toggle('active', b.dataset.step === consensusStep));
+  const title = document.getElementById('consensusHeroTitle');
+  if(title) title.textContent = 'Tạo & duyệt đáp án';
+}
+function consensusStageMsg(text, state = 'load'){
+  const overlay = document.getElementById('consensusOverlay');
+  overlay.hidden = false; overlay.classList.remove('leaving');
+  overlay.dataset.state = state;
+  document.getElementById('consensusStageMsg').textContent = text;
+  document.getElementById('btnConsGoBuild').hidden = state !== 'idle';
+}
+async function openConsensusInspector(id, fid, issue){
+  if(CURRENT_ROLE !== 'teacher' || !id) return;
+  // Bàn so sánh không còn khung 3D: mở cảnh ở tab Soi 3D.
+  if(!document.getElementById('consensusStage')) return openDrive(id, fid, issue);
+  if(document.getElementById('t-consensus').classList.contains('active')) setConsensusStep('inspect');
+  else openTab('t-review');
+  window.reviewSelectDiff?.(id);
+  markConsensusPill(id);
+  document.getElementById('consensusCompareDeck').scrollIntoView({block:'start'});
+  consensusReq?.abort();
+  consensusReq = new AbortController();
+  const {signal} = consensusReq;
+  consensusStageMsg('Đang tải lớp so sánh…');
+  try {
+    const d = await (await fetch('/api/drive', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id}), signal})).json();
+    if(signal.aborted) return;
+    if(!d.ok || !d.drive){ consensusStageMsg(d.error || 'Không mở được lớp so sánh này.', 'err'); return; }
+    const drive = {...d.drive, embeddedConsensus:true};
+    consensusShownId = id;
+    // Đã có trình xem: đổi lớp tại chỗ, không nạp lại iframe (giữ góc nhìn, không giật).
+    if(consensusFrame?.isConnected && consensusFrame.dataset.ready === '1'){
+      consensusFrame.contentWindow.postMessage({type:'m43-drive-switch', drive, frame:fid, issue:issue || undefined}, location.origin);
+      return;
+    }
+    consensusFrame?.remove();
+    const frame = document.createElement('iframe');
+    frame.id = 'consensusFrame'; frame.title = 'Bàn so sánh đồng thuận 3D'; frame.allowFullscreen = true;
+    frame.src = '/ui/drive/index.html?v=20261215-adas11b';
+    frame.addEventListener('load', () => {
+      if(signal.aborted) return;
+      try { frame.contentWindow.postMessage({type:'m43-drive', drive, frame:fid, issue:issue || undefined}, location.origin); }
+      catch(_){ consensusStageMsg('Không chuyển được dữ liệu cho trình xem 3D.', 'err'); }
+    }, {once:true});
+    consensusFrame = frame;
+    document.getElementById('consensusStage').appendChild(frame);
+  } catch(err){
+    if(!signal.aborted) consensusStageMsg('Không tải được lớp so sánh. Kiểm tra kết nối tới BoxCoach3D.', 'err');
+  }
+}
+window.addEventListener('message', e => {
+  if(!consensusFrame || e.origin !== location.origin || e.source !== consensusFrame.contentWindow) return;
+  const type = e.data?.type;
+  if(type === 'm43-ready'){
+    consensusFrame.dataset.ready = '1';
+    const overlay = document.getElementById('consensusOverlay');
+    overlay.classList.add('leaving');
+    setTimeout(() => { if(overlay.classList.contains('leaving')){ overlay.hidden = true; overlay.classList.remove('leaving'); } }, 320);
+    const preset = document.querySelector('.cc-preset.active')?.dataset.preset;
+    if(preset && preset !== '3d') setConsensusPreset(preset);
+  }
+  else if(type === 'm43-error'){ consensusFrame.remove(); consensusFrame = null; consensusStageMsg(e.data.error || 'Không dựng được cảnh 3D.', 'err'); }
+  else if(type === 'm43-close' && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+});
+function setConsensusPreset(p){
+  document.querySelectorAll('.cc-preset').forEach(b => b.classList.toggle('active', b.dataset.preset === p));
+  consensusFrame?.contentWindow?.postMessage({type:'m43-consensus-preset',
+    viewMode: p === 'lidar' ? 'lidar' : 'inspect', camMode: p === 'bev' ? 'top' : 'overview'}, location.origin);
+}
+function markConsensusPill(id){
+  document.querySelectorAll('#consensusPills .cc-pill').forEach(b => {
+    const on = b.dataset.id === id;
+    b.classList.toggle('active', on); b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+}
+// review.js gọi sau mỗi lần dựng hàng đợi: targets = [[diffId, nhãn]], scenes = [[recordId, cảnh, nhãn, đang chọn]].
+function renderConsensusPills(targets, scenes){
+  const pills = document.getElementById('consensusPills');
+  if(!pills) return;
+  pills.replaceChildren(...targets.map(([id, text]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'cc-pill'; b.dataset.id = id; b.textContent = text;
+    b.setAttribute('role', 'tab');
+    b.onclick = () => openConsensusInspector(id);
+    return b;
+  }));
+  document.getElementById('consensusTargetsRow').hidden = !targets.length;
+  const scenePills = document.getElementById('consensusScenePills');
+  scenePills.replaceChildren(...scenes.map(([rid, sceneId, text, on]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'cc-pill' + (on ? ' active' : ''); b.textContent = text; b.title = sceneId;
+    b.onclick = () => window.reviewFocusRecordId?.(rid);
+    return b;
+  }));
+  markConsensusPill(consensusShownId);
+  if(!targets.some(([id]) => id === consensusShownId)){
+    consensusShownId = '';
+    consensusFrame?.remove(); consensusFrame = null;
+    consensusStageMsg(targets.length ? 'Chọn một lớp ở trên để đối chiếu trên cảnh 3D.' : 'Chọn một bản đồng thuận hoặc bấm "Tạo đáp án đồng thuận" để bắt đầu đối chiếu.', 'idle');
+    document.getElementById('btnConsGoBuild').hidden = !!targets.length;
+  }
+}
+Object.assign(window, {openConsensusInspector, setConsensusPreset, renderConsensusPills, setConsensusStep});

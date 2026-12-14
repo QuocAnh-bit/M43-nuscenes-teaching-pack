@@ -13,6 +13,7 @@ Serves static frontend from `tools/studio_ui/` and provides APIs for:
 from __future__ import annotations
 
 import argparse
+import copy
 import hmac
 import json
 import math
@@ -71,13 +72,24 @@ from tools.studio_security import (  # noqa: E402
     ACCESS_COOKIE, access_cookie_ok, host_allowed, origin_allowed, resolve_public_file,
 )
 from tools.studio_drive import build_drive  # noqa: E402
+from converter.adapters.scene_reconstructor import (  # noqa: E402
+    build_frame_cloud_bytes,
+    build_or_load_environment,
+    inspect_capabilities,
+)
 from tools.studio_state import StudioState  # noqa: E402
+from tools.studio_review import ReviewStore  # noqa: E402
+from tools.studio_cards import CardDecisions, CardEdits, apply_edits, build_cards, clean_edit, copy_decisions  # noqa: E402
+from functools import lru_cache
 
 UI_DIR = REPO_ROOT / "tools" / "studio_ui"
 DATA_PACK = REPO_ROOT / "data_pack"
 PACKS_ROOT = DATA_PACK / "packs"
 GRADING_OUT = DATA_PACK / "grading_runs"
 STATE = StudioState(Path(os.environ["M43_STATE_DIR"]) if os.environ.get("M43_STATE_DIR") else DATA_PACK / "studio_state")   # bài đã giao, lịch sử chấm, Visual Diff: sống sót qua F5 / restart
+REVIEWS = ReviewStore(STATE.root)
+CARDS = CardDecisions(STATE.root)
+EDITS = CardEdits(STATE.root)
 LABELS_JSON = REPO_ROOT / "instructions" / "data" / "label.json"
 BASE_CONFIG_PATH = REPO_ROOT / "converter" / "config.yaml"
 
@@ -103,6 +115,50 @@ def _pack_root(pack_id: str | None) -> Path:
     return PACKS_ROOT / _safe_slug(pack_id)
 
 
+def _own(root: Path) -> bool:
+    source = root / "SOURCE.txt"
+    return root != DATA_PACK and source.is_file() and source.read_text(encoding="utf-8-sig").strip().lower() == "own"
+
+
+def _demo_scene(root: Path, sid: str) -> bool:
+    return sid == "vf_mau15" or (root / "bai_mau" / sid).is_dir()
+
+
+def _answer(pack: str, sid: str, version: int | None = None) -> Path | None:
+    """Resolve only an official answer. Never use a candidate or verification ZIP for grading."""
+    if not all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]+", v) for v in (pack, sid)):
+        return None
+    root = _pack_root(pack)
+    if _own(root):
+        if _demo_scene(root, sid):
+            return None
+        return REVIEWS.approved(pack, sid, root, version=version)
+    target = root / "teacher" / f"{sid}_teacher.zip"
+    return target if target.is_file() else None
+
+
+def _catalogs() -> tuple[list, list]:
+    """Preparation and training have different scene sets, even for the same pack."""
+    work = _list_packs()
+    official = []
+    for p in work:
+        if p["source"] == "nuscenes":
+            official.append(p)
+            continue
+        root = _pack_root(p["id"])
+        scenes = [z.removesuffix("_student.zip") for z in p["student_zips"]]
+        p["demo_scenes"] = [sid for sid in scenes if _demo_scene(root, sid)]
+        versions = {sid: version for sid in scenes if sid not in p["demo_scenes"]
+                    and (version := REVIEWS.version(p["id"], sid, root))}
+        p["approved_versions"] = versions
+        if versions:
+            # Never leak sibling draft scenes through the manifest or student ZIP list.
+            official.append({**p, "manifest": None, "demo_scenes": [],
+                             "student_zips": [f"{sid}_student.zip" for sid in versions],
+                             "teacher_zips": [f"{sid}_teacher.zip" for sid in versions]})
+    return official, work
+
+
 def _list_packs() -> list[dict[str, Any]]:
     packs: list[dict[str, Any]] = []
 
@@ -123,8 +179,7 @@ def _list_packs() -> list[dict[str, Any]]:
             "teacher_zips": tea_zips,
             "manifest": manifest,
             # "own": bộ của hệ thống (dữ liệu riêng, không lấy từ nuScenes); mặc định là nuScenes
-            "source": "own" if (root / "SOURCE.txt").is_file()
-                      and (root / "SOURCE.txt").read_text(encoding="utf-8").strip().lower() == "own" else "nuscenes",
+            "source": "own" if _own(root) else "nuscenes",
         })
 
     inspect_pack("default", "Bộ chính thức T19 (1-Cam)", DATA_PACK)
@@ -356,15 +411,23 @@ def _load_scene_gt(pack_id: str, scene_id: str) -> dict[str, Any]:
     cache_key = (pack_id, scene_id)
 
     root = _pack_root(pack_id)
-    ann_path = root / "teacher" / scene_id / "annotations" / "default.json"
-    role = "teacher"
-    if not ann_path.exists():
+    custom = _own(root)
+    if custom:
+        # The approved annotation is versioned, while media remain in the original student tree.
+        ann_path = _answer(pack_id, scene_id) or root / "student" / scene_id / "annotations" / "default.json"
+    else:
+        ann_path = root / "teacher" / scene_id / "annotations" / "default.json"
+    role = "student" if custom else "teacher"
+    if not custom and not ann_path.exists():
         # A standalone teacher ZIP is sufficient for the cuboids. Only use
         # camera files actually installed in the pack, never extract ZIPs here.
         ann_path = root / "teacher" / (scene_id + "_teacher.zip")
     if not ann_path.exists():
         ann_path = root / "student" / scene_id / "annotations" / "default.json"
         role = "student"
+    zip_only = custom and not ann_path.exists()
+    if zip_only:
+        ann_path = root / "student" / (scene_id + "_student.zip")
     if not ann_path.exists():
         return {"error": f"Chưa có dữ liệu cho {pack_id}/{scene_id}."}
 
@@ -372,17 +435,25 @@ def _load_scene_gt(pack_id: str, scene_id: str) -> dict[str, Any]:
     if not cfg_p.exists():
         cfg_p = BASE_CONFIG_PATH
     # A pack may have been regenerated under the same name.
-    stamp = (role, ann_path.stat().st_mtime_ns, cfg_p.stat().st_mtime_ns)
+    stamp = (role, str(ann_path), ann_path.stat().st_mtime_ns, cfg_p.stat().st_mtime_ns)
     cached = _SCENE_GT_CACHE.get(cache_key)
     if cached and cached["stamp"] == stamp:
         return cached["scene"]
-    data = load_datumaro(ann_path)
-    labels = [l["name"] for l in data["categories"]["label"]["labels"]]
+    if zip_only:
+        # Match the frame order used for consensus. Never import student annotations as GT.
+        _, order = points_from_student_zip(ann_path)
+        if not order:
+            return {"error": "Gói học viên chưa có khung LiDAR."}
+        data = {"items": [{"id": fid} for fid in order]}
+        labels = []
+    else:
+        data = load_datumaro(ann_path)
+        labels = [l["name"] for l in data["categories"]["label"]["labels"]]
     img_root = root / role / scene_id / "related_images" / "default"
     rel_base = img_root.relative_to(REPO_ROOT).as_posix()
 
     cfg = yaml.safe_load(cfg_p.read_text(encoding="utf-8"))
-    nusc, sample_tokens = _resolve_nusc_scene(cfg, scene_id)
+    nusc, sample_tokens = (None, []) if custom else _resolve_nusc_scene(cfg, scene_id)
     own_calib = _pack_calib(root, scene_id)
 
     cam_order = ["CAM_FRONT_LEFT.jpg", "CAM_FRONT.jpg", "CAM_FRONT_RIGHT.jpg", "CAM_BACK_LEFT.jpg", "CAM_BACK.jpg", "CAM_BACK_RIGHT.jpg"]
@@ -423,6 +494,8 @@ def _load_scene_gt(pack_id: str, scene_id: str) -> dict[str, Any]:
         frames.append({"id": fid, "cams": cams, "boxes": boxes, "proj": proj_by_cam})
 
     res = {"pack_id": pack_id, "scene_id": scene_id, "img_base_url": f"/files/{rel_base}", "labels": labels, "frames": frames}
+    if custom:
+        res["answer_version"] = REVIEWS.version(pack_id, scene_id, root)
     _SCENE_GT_CACHE[cache_key] = {"stamp": stamp, "scene": res}
     return res
 
@@ -435,12 +508,13 @@ def _store_visual_diff(
     cmp_label: str,
     diff_frames: dict[str, dict[str, Any]],
     *, report: dict[str, Any] | None = None, client: CVATClient | None = None, kind: str = "grade",
+    mode: str = "", demo: bool = False,
 ) -> str:
     """Attach 6-cam 2D projections to a Visual Diff payload and store it in memory for Tab 5."""
     root = _pack_root(pack_id)
     cfg_p = root / "config_used.yaml"
     cfg = yaml.safe_load((cfg_p if cfg_p.exists() else BASE_CONFIG_PATH).read_text(encoding="utf-8"))
-    nusc, sample_tokens = _resolve_nusc_scene(cfg, scene_id)
+    nusc, sample_tokens = (None, []) if _own(root) else _resolve_nusc_scene(cfg, scene_id)
     # Use the teacher's order for every projection, including renamed CVAT exports.
     # Never resolve file names supplied by an annotation as camera directories.
     scene = _load_scene_gt(pack_id, scene_id)
@@ -484,6 +558,8 @@ def _store_visual_diff(
         "scene_id": scene_id,
         "title": title,
         "kind": kind,
+        "consensusMode": mode,
+        "demo": demo,
         "ref_label": ref_label,
         "cmp_label": cmp_label,
         "frames": enriched,
@@ -495,6 +571,9 @@ def _store_visual_diff(
                   if report and k in report},
         "_drive_scope": _drive_scope(client),
     }
+    if kind == "consensus":
+        STATE.save_diff(did, _DIFF_STORE[did])
+        return did
     try:
         STATE.save_diff(did, _DIFF_STORE[did])
     except OSError:
@@ -619,6 +698,7 @@ def _grade_batch(files: list[tuple[str, bytes]], pack_id: str, teacher_zip: Path
 
 
 def _status_payload() -> dict[str, Any]:
+    official, work = _catalogs()
     return {
         "demo_samples": [p.name for p in _demo_samples()],
         "repo_root": str(REPO_ROOT),
@@ -626,7 +706,9 @@ def _status_payload() -> dict[str, Any]:
         "in_docker": Path("/.dockerenv").exists(),
         "full_mode": _FULL_MODE,
         "adapters": list_adapters(),
-        "packs": _list_packs(),
+        "packs": official,
+        "work_packs": work,
+        "reviews": REVIEWS.list(),
     }
 
 
@@ -780,6 +862,89 @@ def _attach_drive_ids(out: dict[str, Any], items: list[tuple[str, Path]], teache
             row["drive_error"] = str(exc)[:240]
 
 
+_CARDS_CACHE: dict[str, dict[str, Any]] = {}
+
+
+def _consensus_cards(review_id: str) -> dict[str, Any]:
+    """Thẻ từng vật (3 góc chiếu) của một bản đồng thuận đã lưu."""
+    if not isinstance(review_id, str) or not re.fullmatch(r"[a-f0-9]{32}", review_id):
+        return {"ok": False, "error": "Mã bản đồng thuận không hợp lệ."}
+    record = REVIEWS.get(review_id)
+    if review_id not in _CARDS_CACHE:
+        root = _pack_root(record["pack_id"])
+        zp = root / "student" / f"{record['scene_id']}_student.zip"
+        if not zp.is_file():
+            return {"ok": False, "error": "Không tìm thấy gói LiDAR của cảnh này."}
+        getter, _ = points_from_student_zip(zp)
+        scene = _load_scene_gt(record["pack_id"], record["scene_id"])
+
+        def load(did: str) -> dict | None:
+            if not re.fullmatch(r"[a-f0-9]{32}", did or ""):
+                return None
+            return _DIFF_STORE.get(did) or STATE.load_diff(did)
+        if len(_CARDS_CACHE) > 6:
+            _CARDS_CACHE.clear()
+        _CARDS_CACHE[review_id] = build_cards(record, load, scene, getter)
+    out = dict(_CARDS_CACHE[review_id])
+    if out.get("cards"):
+        out["cards"] = [{k: v for k, v in c.items() if k != "_src"} for c in out["cards"]]
+    out["decisions"] = CARDS.get(review_id)
+    out["edits"] = EDITS.get(review_id)["edits"]
+    applied = (REVIEWS.get(review_id).get("result") or {}).get("edits_applied") or {}
+    out["edits_pending"] = out["edits"] != applied
+    out["edited_from"] = (REVIEWS.get(review_id).get("result") or {}).get("edited_from")
+    return out
+
+
+def _card_of(review_id: str, key: str) -> dict[str, Any]:
+    _consensus_cards(review_id)
+    card = next((c for c in _CARDS_CACHE.get(review_id, {}).get("cards") or [] if c["key"] == key), None)
+    if card is None:
+        raise ValueError("Không tìm thấy vật này trong bản đồng thuận.")
+    return card
+
+
+def _apply_card_edits(review_id: str) -> dict[str, Any]:
+    """Tạo bản chờ duyệt mới = bản gộp gốc + các chỗ sửa tay của giảng viên. Phê duyệt vẫn qua hàng đợi như cũ."""
+    record = REVIEWS.get(review_id)
+    edits = EDITS.get(review_id)["edits"]
+    if not edits:
+        raise ValueError("Chưa có chỗ sửa tay nào.")
+    result = copy.deepcopy(record["result"])
+    url = result.get("base_zip_url") or result.get("consensus_zip_url") or ""
+    base = (REPO_ROOT / url.removeprefix("/files/")).resolve()
+    if not url.startswith("/files/") or base.name != "consensus_gt.zip" or not base.is_relative_to(GRADING_OUT.resolve()):
+        raise ValueError("Không tìm thấy bản gộp gốc.")
+    with zipfile.ZipFile(base) as archive:
+        data = json.loads(archive.read("annotations/default.json"))
+    _consensus_cards(review_id)
+    cards = {c["key"]: c for c in _CARDS_CACHE[review_id]["cards"]}
+    count = apply_edits(data, edits, cards)
+    if not count:
+        raise ValueError("Bản sửa không còn hộp nào.")
+    out_dir = Path(tempfile.mkdtemp(prefix="consensus_edit_", dir=str(GRADING_OUT))) / "ket_qua"
+    out_dir.mkdir()
+    cons_json = out_dir / "consensus_gt.json"
+    cons_zip = out_dir / "consensus_gt.zip"
+    payload = json.dumps(data, ensure_ascii=False)
+    cons_json.write_text(payload, encoding="utf-8")
+    with zipfile.ZipFile(cons_zip, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("annotations/default.json", payload)
+    rel = lambda p: f"/files/{p.relative_to(REPO_ROOT).as_posix()}"  # noqa: E731
+    result["base_zip_url"] = url
+    result["consensus_zip_url"] = rel(cons_zip)
+    result["edited_from"] = review_id
+    result["manual_edits"] = len(edits)
+    result["edits_applied"] = edits
+    result.setdefault("consensus", {})["boxes"] = count
+    root = _pack_root(record["pack_id"])
+    new = REVIEWS.register(record["pack_id"], record["scene_id"], record["source"], record.get("demo"), result,
+                           cons_json, cons_zip, root)
+    EDITS.copy(review_id, new["id"])
+    copy_decisions(CARDS, review_id, new["id"])
+    return {"ok": True, "review_id": new["id"], "boxes": count, "edits": len(edits)}
+
+
 def _drive_payload(did: str, client: CVATClient | None = None) -> dict[str, Any]:
     if not isinstance(did, str) or not re.fullmatch(r"[a-f0-9]{10}|[a-f0-9]{32}", did):
         return {"ok": False, "error": "Mã kết quả không hợp lệ."}
@@ -802,28 +967,140 @@ def _render_drive(pack: str, sid: str, diff: dict[str, Any] | None = None) -> di
     if not all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]+", v) for v in (pack, sid)):
         return {"ok": False, "error": "Bộ đề hoặc cảnh không hợp lệ."}
     # Mô phỏng 3D chỉ để duyệt nhãn: cần đáp án, hoặc một kết quả có hộp (chấm bài, đáp án đồng thuận).
-    if diff is None and not any(p["id"] == pack and sid + "_teacher.zip" in p["teacher_zips"]
-                                for p in _list_packs()):
+    if diff is None and not _answer(pack, sid):
         return {"ok": False, "error": "Chưa có đáp án cho cảnh đã chọn."}
     scene = _load_scene_gt(pack, sid)
     if "error" in scene:
         return {"ok": False, "error": scene["error"]}
     if diff is None:
-        if "/teacher/" not in scene["img_base_url"]:
-            return {"ok": False, "error": "Cần dữ liệu đáp án đã giải nén trong bộ đề."}
+        if not any(f["boxes"] for f in scene["frames"]):
+            return {"ok": False, "error": "Cảnh chưa có hộp để duyệt."}
         diff = {"pack_id": pack, "scene_id": sid, "preview": True, "cmp_label": "Đáp án",
                 "frames": {f["id"]: {"ref": [[*b, "hit"] for b in f["boxes"]],
                                     "ref_proj": f["proj"], "graded": False} for f in scene["frames"]}}
     cfg_path = _pack_root(pack) / "config_used.yaml"
     cfg = yaml.safe_load((cfg_path if cfg_path.exists() else BASE_CONFIG_PATH).read_text(encoding="utf-8"))
-    nusc, tokens = _resolve_nusc_scene(cfg, sid)
-    own = _pack_geometry(_pack_root(pack), sid) if not tokens else None
+    if not any(row.get("ref") or row.get("cmp") for row in diff["frames"].values()):
+        return {"ok": False, "error": "Chưa có nhãn để mở mô phỏng 3D."}
+    root = _pack_root(pack)
+    nusc, tokens = (None, []) if _own(root) else _resolve_nusc_scene(cfg, sid)
+    own = _pack_geometry(root, sid) if not tokens else None
+    own_calib = _pack_calib(root, sid)
     drive = build_drive(diff, scene, nusc, tokens, _euler_xyz_matrix, own)
-    _attach_scene_cloud(drive, _pack_root(pack), sid)
+    _attach_scene_cloud(drive, root, sid, diff)
+    caps = inspect_capabilities(root, sid, drive, nusc=nusc, tokens=tokens, own_geo=own, own_calib=own_calib)
+    drive["envMeta"] = caps
+    drive["packId"] = pack
+    did_q = f"&did={diff['id']}" if isinstance(diff.get("id"), str) and re.fullmatch(r"[a-f0-9]{10}|[a-f0-9]{32}", diff["id"]) else ""
+    if caps.get("hasLidar"):
+        drive["envUrl"] = f"/api/drive/env?pack={pack}&scene={sid}{did_q}"
+        for f in drive.get("frames", []):
+            if not f.get("cloud") and re.fullmatch(r"[A-Za-z0-9_.-]+", str(f.get("id"))):
+                f["cloud"] = {
+                    "url": f"/api/drive/cloud?pack={pack}&scene={sid}&frame={f['id']}",
+                    "n": 0,
+                    "origin": [0.0, 0.0],
+                    "dynamic": True,
+                }
     return {"ok": True, "drive": drive}
 
 
-def _attach_scene_cloud(drive: dict[str, Any], root: Path, sid: str) -> None:
+def _drive_env_payload(pack: str, sid: str, did: str = "") -> dict[str, Any]:
+    if not all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]+", v) for v in (pack, sid)):
+        return {"ok": False, "error": "Bộ đề hoặc cảnh không hợp lệ."}
+    root = _pack_root(pack)
+    if not root.is_dir():
+        return {"ok": False, "error": "Không tìm thấy bộ đề."}
+    diff = None
+    if did and re.fullmatch(r"[a-f0-9]{10}|[a-f0-9]{32}", did):
+        diff = _DIFF_STORE.get(did) or STATE.load_diff(did)
+        if diff and (diff.get("pack_id") != pack or diff.get("scene_id") != sid):
+            diff = None
+    scene = _load_scene_gt(pack, sid)
+    if "error" in scene:
+        return {"ok": False, "error": scene["error"]}
+    if diff is None:
+        diff = {"pack_id": pack, "scene_id": sid, "preview": True, "cmp_label": "Đáp án",
+                "frames": {f["id"]: {"ref": [[*b, "hit"] for b in f["boxes"]],
+                                     "ref_proj": f["proj"], "graded": False} for f in scene["frames"]}}
+    cfg_path = root / "config_used.yaml"
+    cfg = yaml.safe_load((cfg_path if cfg_path.exists() else BASE_CONFIG_PATH).read_text(encoding="utf-8"))
+    nusc, tokens = (None, []) if _own(root) else _resolve_nusc_scene(cfg, sid)
+    own = _pack_geometry(root, sid) if not tokens else None
+    own_calib = _pack_calib(root, sid)
+    drive = build_drive(diff, scene, nusc, tokens, _euler_xyz_matrix, own)
+    env = build_or_load_environment(root, sid, drive, STATE.root, nusc=nusc, tokens=tokens, own_geo=own, own_calib=own_calib)
+    return {"ok": True, "env": env}
+
+
+def _drive_cloud_payload(pack: str, sid: str, fid: str) -> tuple[bytes, int, list[float]] | None:
+    if not all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]+", v) for v in (pack, sid)):
+        return None
+    if not isinstance(fid, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", fid) or ".." in fid:
+        return None
+    root = _pack_root(pack)
+    if not root.is_dir():
+        return None
+    cfg_path = root / "config_used.yaml"
+    cfg = yaml.safe_load((cfg_path if cfg_path.exists() else BASE_CONFIG_PATH).read_text(encoding="utf-8"))
+    nusc, tokens = (None, []) if _own(root) else _resolve_nusc_scene(cfg, sid)
+    own_geo = _pack_geometry(root, sid) if not tokens else None
+    own_calib = _pack_calib(root, sid)
+    sample_token = None
+    origin = [0.0, 0.0]
+    matrix = np.diag([1.0, -1.0, 1.0])
+    if nusc is not None and tokens:
+        m = re.fullmatch(r"frame_(\d+)", fid)
+        fidx = int(m.group(1)) if m else -1
+        if 0 <= fidx < len(tokens):
+            sample_token = tokens[fidx]
+            try:
+                from pyquaternion import Quaternion
+                s0 = nusc.get("sample", tokens[0])
+                l0 = nusc.get("sample_data", s0["data"]["LIDAR_TOP"])
+                p0 = nusc.get("ego_pose", l0["ego_pose_token"])
+                base = np.asarray(p0["translation"], dtype=float)
+                init_R = Quaternion(p0["rotation"]).rotation_matrix
+                ang = math.atan2(init_R[1, 0], init_R[0, 0])
+                sa, ca = math.sin(ang), math.cos(ang)
+                tf_m = np.array([[sa, -ca, 0], [-ca, -sa, 0], [0, 0, 1.0]])
+                sf = nusc.get("sample", sample_token)
+                lf = nusc.get("sample_data", sf["data"]["LIDAR_TOP"])
+                ep = nusc.get("ego_pose", lf["ego_pose_token"])
+                cs = nusc.get("calibrated_sensor", lf["calibrated_sensor_token"])
+                loc = tf_m @ (np.asarray(ep["translation"], dtype=float) - base)
+                orient = tf_m @ Quaternion(ep["rotation"]).rotation_matrix
+                orig3 = loc + orient @ np.asarray(cs["translation"], dtype=float)
+                origin = [round(float(orig3[0]), 3), round(float(orig3[1]), 3)]
+                matrix = orient @ Quaternion(cs["rotation"]).rotation_matrix
+            except Exception:
+                pass
+    elif own_geo and own_geo.get("continuous") and own_geo.get("frames") and fid in own_geo["frames"]:
+        idx = own_geo["frames"].index(fid)
+        T = np.asarray(own_geo["poses"][idx], dtype=float)
+        flip = np.diag([1.0, -1.0, 1.0])
+        orig3 = flip @ T[:3, 3]
+        origin = [round(float(orig3[0]), 3), round(float(orig3[1]), 3)]
+        matrix = flip @ T[:3, :3]
+    return build_frame_cloud_bytes(root, sid, fid, STATE.root, nusc=nusc, sample_token=sample_token,
+                                   own_calib=own_calib, origin=origin, matrix=matrix)
+
+
+@lru_cache(maxsize=16)
+def _legacy_ground(path: Path, stamp: int) -> dict:
+    # Existing measured clouds lack the plane in index.json. Reproduce it without
+    # writing to any existing pack. Only keep the four plane coefficients in memory.
+    from converter.adapters.lidar_geometry import scene_cloud_ground
+    planes = {}
+    with zipfile.ZipFile(path) as z:
+        for name in z.namelist():
+            if name.startswith("pointcloud/") and name.endswith(".pcd"):
+                _, (normal, offset) = scene_cloud_ground(z.read(name))
+                planes[Path(name).stem] = [*normal.tolist(), float(offset)]
+    return planes
+
+
+def _attach_scene_cloud(drive: dict[str, Any], root: Path, sid: str, diff: dict) -> None:
     """Gắn đường dẫn điểm LiDAR tô màu (dựng cảnh) cho từng khung, nếu bộ đề đã tính sẵn."""
     folder = root / "calib" / f"{sid}_cloud"
     try:
@@ -831,10 +1108,28 @@ def _attach_scene_cloud(drive: dict[str, Any], root: Path, sid: str) -> None:
         rel = folder.resolve().relative_to(REPO_ROOT.resolve()).as_posix()
     except (OSError, ValueError):
         return
+    try:
+        static = json.loads((folder / "static.json").read_text(encoding="utf-8"))
+        if (folder / "static.bin").is_file() and not drive.get("localOnly"):
+            drive["staticCloud"] = {"url": f"/files/{rel}/static.bin", "n": int(static["n"])}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    planes = {}
+    if any(not meta.get("ground") for meta in index.values() if isinstance(meta, dict)):
+        student = root / "student" / f"{sid}_student.zip"
+        try:
+            planes = _legacy_ground(student, student.stat().st_mtime_ns)
+        except (OSError, ValueError, IndexError, zipfile.BadZipFile, ImportError):
+            pass
     for f in drive.get("frames", []):
         meta = index.get(f.get("id"))
         if isinstance(meta, dict) and re.fullmatch(r"[A-Za-z0-9_.-]+", str(f.get("id"))):
             f["cloud"] = {"url": f"/files/{rel}/{f['id']}.bin", "n": int(meta["n"]), "origin": meta["origin"]}
+            ground = meta.get("ground") or planes.get(f["id"])
+            if ground and len(ground) == 4 and np.isfinite(ground).all():
+                pair = diff["frames"].get(f["id"], {})
+                f["boxY"] = {k: [round(float(np.dot(ground[:3], b[2:5]) + ground[3]), 3)
+                                 for b in pair.get(k, [])] for k in ("ref", "cmp")}
 
 
 def _assignments_for(client: CVATClient) -> list[dict[str, Any]]:
@@ -888,7 +1183,7 @@ def _adopt_from_cvat(client: CVATClient, tasks: list[dict[str, Any]]) -> int:
     owner = _owner(client)
     found: list[dict[str, Any]] = []
     for t in tasks:
-        if t["id"] in known or t["name"].startswith("M43-ANSWER-") or not t.get("assignee_id"):
+        if t["id"] in known or t["name"].startswith(("M43-ANSWER-", "M43-QA-")) or not t.get("assignee_id"):
             continue
         if t.get("owner") and str(t["owner"]).lower() != owner:   # task do giảng viên khác tạo: không nhận về lớp này
             continue
@@ -925,6 +1220,9 @@ def _job_summary(jobs: list[dict[str, Any]]) -> tuple[str, str]:
 
 def _cvat_assign_batch(client: CVATClient, body: dict[str, Any], labels: list[dict[str, Any]],
                        pack_id: str, scene_id: str, stu_zip: Path) -> dict[str, Any]:
+    version = REVIEWS.version(pack_id, scene_id, _pack_root(pack_id)) if _own(_pack_root(pack_id)) else None
+    if _own(_pack_root(pack_id)) and not version:
+        raise ValueError("Chỉ giao bài đào tạo sau khi phê duyệt đáp án.")
     if not stu_zip.exists():
         raise FileNotFoundError(f"Không thấy {stu_zip}.")
     students = body.get("students") or []
@@ -965,7 +1263,7 @@ def _cvat_assign_batch(client: CVATClient, body: dict[str, Any], labels: list[di
             rec = {"id": uuid.uuid4().hex[:8], "base": base, "org": client.org, "owner": _owner(client), "pack_id": pack_id, "scene_id": scene_id,
                    "username": uname, "user_id": uid, "task_id": tid, "task_name": tname, "url": up["url"],
                    "job_ids": [j["id"] for j in info["jobs"]], "job_state": state, "job_stage": stage,
-                   "state": "assigned", "assigned_at": _now(), "last_grade": None}
+                   "state": "assigned", "assigned_at": _now(), "last_grade": None, "answer_version": version}
             STATE.update_assignments(lambda items, r=rec: items.append(r))
             res.update({"ok": True, "assignment": rec})
         except Exception as exc:  # từng học viên lỗi riêng, không dừng cả lô
@@ -1084,6 +1382,16 @@ def _cvat_grade_assignments(client: CVATClient, body: dict[str, Any], pack_id: s
             if a["pack_id"] == pack_id and a["scene_id"] == scene_id and (a["id"] in ids if ids else True)]
     if not mine:
         raise ValueError("Chưa có bài nào được giao cho bộ đề / scene này.")
+    if _own(_pack_root(pack_id)):
+        versions = {a.get("answer_version") for a in mine}
+        if len(versions) > 1:
+            raise ValueError("Các bài dùng phiên bản đáp án khác nhau. Hãy chấm từng nhóm cùng phiên bản.")
+        version = versions.pop()
+        if version:
+            pinned = _answer(pack_id, scene_id, version)
+            if not pinned:
+                raise ValueError("Phiên bản đáp án khi giao bài không còn hợp lệ.")
+            tea_zip = pinned
     run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
     run_dir = GRADING_OUT / f"class_{run_id}"
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -1254,6 +1562,15 @@ class M43Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/status":
             self._send_json(_status_payload())
             return
+        if parsed.path == "/api/review/answer":
+            qs = parse_qs(parsed.query)
+            pack, sid = qs.get("pack", [""])[0], qs.get("scene", [""])[0]
+            answer = _answer(pack, sid)
+            if not answer or not _own(_pack_root(pack)):
+                self.send_error(404)
+            else:
+                self._send_file(answer, "application/zip")
+            return
         if parsed.path == "/api/scene":
             qs = parse_qs(parsed.query)
             self._send_json(_load_scene_gt(qs.get("pack", ["default"])[0], qs.get("id", ["scene_01_easy"])[0]))
@@ -1261,6 +1578,33 @@ class M43Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/calibration":
             qs = parse_qs(parsed.query)
             self._send_json(_load_scene_calibration(qs.get("scene", ["scene-0103"])[0]))
+            return
+        if parsed.path == "/api/drive/env":
+            qs = parse_qs(parsed.query)
+            out = _drive_env_payload(qs.get("pack", [""])[0], qs.get("scene", [""])[0], qs.get("did", [""])[0])
+            self._send_json(out, 200 if out.get("ok") else 400)
+            return
+        if parsed.path == "/api/drive/cloud":
+            qs = parse_qs(parsed.query)
+            res = _drive_cloud_payload(qs.get("pack", [""])[0], qs.get("scene", [""])[0], qs.get("frame", [""])[0])
+            if res is None:
+                self.send_error(HTTPStatus.NOT_FOUND, "Cloud not found")
+                return
+            blob, n_pts, orig = res
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(len(blob)))
+            self.send_header("X-Cloud-Points", str(n_pts))
+            self.send_header("X-Cloud-Origin", f"{orig[0]},{orig[1]}")
+            self.send_header("Cache-Control", "private, max-age=3600")
+            self.end_headers()
+            self.wfile.write(blob)
+            return
+        if parsed.path == "/api/consensus/cards":
+            try:
+                self._send_json(_consensus_cards(parse_qs(parsed.query).get("review", [""])[0]))
+            except (ValueError, KeyError, TypeError, OSError, zipfile.BadZipFile) as exc:
+                self._send_json({"ok": False, "error": str(exc) or "Không dựng được thẻ."}, 400)
             return
         if parsed.path == "/api/diff":
             qs = parse_qs(parsed.query)
@@ -1326,6 +1670,49 @@ class M43Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
 
+        if parsed.path == "/api/review/decision":
+            try:
+                if not isinstance(body, dict):
+                    raise ValueError("Yêu cầu không hợp lệ.")
+                record = REVIEWS.get(body.get("id"))
+                row = REVIEWS.decide(record["id"], body.get("action"), body.get("note", ""),
+                                     _pack_root(record["pack_id"]))
+                _SCENE_GT_CACHE.pop((row["pack_id"], row["scene_id"]), None)
+                self._send_json({"ok": True, "status": row["status"], "version": row["version"]})
+            except (ValueError, TypeError, KeyError, OSError) as exc:
+                self._send_json({"ok": False, "error": str(exc)}, 400)
+            return
+        if parsed.path in ("/api/consensus/card_edit", "/api/consensus/apply_edits"):
+            try:
+                if not isinstance(body, dict):
+                    raise ValueError("Yêu cầu không hợp lệ.")
+                rid = body.get("review")
+                REVIEWS.get(rid)
+                if parsed.path.endswith("apply_edits"):
+                    self._send_json(_apply_card_edits(rid))
+                    return
+                key = body.get("key")
+                card = _card_of(rid, key)
+                if body.get("undo"):
+                    data = EDITS.undo(rid, key)
+                elif body.get("clear"):
+                    data = EDITS.set(rid, key, None)
+                else:
+                    data = EDITS.set(rid, key, clean_edit(body.get("edit") or {}, card))
+                self._send_json({"ok": True, "edits": data["edits"]})
+            except (ValueError, TypeError, KeyError, OSError, zipfile.BadZipFile) as exc:
+                self._send_json({"ok": False, "error": str(exc)}, 400)
+            return
+        if parsed.path == "/api/consensus/card_decision":
+            try:
+                if not isinstance(body, dict):
+                    raise ValueError("Yêu cầu không hợp lệ.")
+                REVIEWS.get(body.get("review"))  # chỉ bản đồng thuận đã lưu
+                data = CARDS.set(body.get("review"), body.get("key"), body.get("status"), body.get("note", ""))
+                self._send_json({"ok": True, "decisions": data})
+            except (ValueError, TypeError, KeyError, OSError) as exc:
+                self._send_json({"ok": False, "error": str(exc)}, 400)
+            return
         if parsed.path == "/api/demo_batch":
             self._handle_demo_batch(body if isinstance(body, dict) else {})
             return
@@ -1393,6 +1780,7 @@ class M43Handler(BaseHTTPRequestHandler):
         max_dist = float(body.get("max_distance_m", 60.0))
 
         if adapter in ("kitti", "custom_pcd"):
+            (pack_dir / "SOURCE.txt").write_text("own\n", encoding="utf-8")
             dr = Path(str(body.get("dataroot", "./data/kitti")))
             if not dr.is_absolute():
                 dr = (REPO_ROOT / dr).resolve()
@@ -1491,8 +1879,29 @@ class M43Handler(BaseHTTPRequestHandler):
             pack_id = str(body.get("pack_id", "default"))
             root = _pack_root(pack_id)
             scene_id = str(body.get("scene_id", "scene_01_easy"))
+            if not all(re.fullmatch(r"[A-Za-z0-9_-]+", v) for v in (pack_id, scene_id)):
+                raise ValueError("Bộ đề hoặc cảnh không hợp lệ.")
             stu_zip = root / "student" / f"{scene_id}_student.zip"
-            tea_zip = root / "teacher" / f"{scene_id}_teacher.zip"
+            tea_zip = _answer(pack_id, scene_id)
+            if path == "/api/cvat/assign_label":
+                # Separate production task, never added to classroom assignments.
+                uid = body.get("user_id")
+                if not stu_zip.is_file() or type(uid) is not int or not client.org:
+                    raise ValueError("Chọn cảnh có gói LiDAR và thành viên trong tổ chức CVAT.")
+                member = next((m for m in client.list_members() if m.get("user_id") == uid), None)
+                if not member:
+                    raise ValueError("Người gán nhãn không thuộc tổ chức này.")
+                name = f"M43-QA-{pack_id}-{scene_id}-{member['username']}"
+                if any(t["name"] == name for t in client.list_tasks(100)):
+                    raise ValueError("Nhiệm vụ này đã có trên CVAT. Hãy kiểm tra danh sách trước khi giao lại.")
+                tid = int(client.create_task(name, labels, assignee=uid)["id"])
+                up = client.upload_student_zip(tid, stu_zip)
+                client.assign_task(tid, uid)
+                self._send_json({"ok": True, "task_id": tid, "url": up["url"]})
+                return
+            if path in {"/api/cvat/assign_student", "/api/cvat/assign_batch", "/api/cvat/create_teacher",
+                        "/api/cvat/grade_task", "/api/cvat/batch_grade", "/api/cvat/grade_assignments"} and not tea_zip:
+                raise ValueError("Cảnh chưa có đáp án chính thức. Hãy hoàn tất phê duyệt trước.")
 
             if path == "/api/cvat/assign_student":
                 if not stu_zip.exists():
@@ -1615,8 +2024,12 @@ class M43Handler(BaseHTTPRequestHandler):
         pack_id = fields.get("pack_id", "default")
         root = _pack_root(pack_id)
         t_name = Path(fields.get("teacher_zip", "scene_01_easy_teacher.zip")).name
-        teacher_zip = root / "teacher" / t_name
-        scene_id = t_name.replace("_teacher.zip", "")
+        scene_id = t_name.removesuffix("_teacher.zip")
+        teacher_zip = _answer(pack_id, scene_id) if t_name.endswith("_teacher.zip") else None
+        if not teacher_zip:
+            msg = "Chỉ chấm bài với đáp án chính thức đã duyệt."
+            self._send_json({"ok": False, "error": msg, "stderr": msg, "returncode": 1}, 400)
+            return
 
         args = ["converter/grade_student.py", "--student", str(stu_path), "--teacher", str(teacher_zip), "--out-dir", str(run_dir)]
         if fields.get("only_annotated") == "1":
@@ -1644,9 +2057,10 @@ class M43Handler(BaseHTTPRequestHandler):
             return
         pack_id = fields.get("pack_id", "default")
         root = _pack_root(pack_id)
-        teacher_zip = root / "teacher" / Path(fields.get("teacher_zip", "scene_01_easy_teacher.zip")).name
-        if not teacher_zip.exists():
-            self._send_json({"ok": False, "error": f"Không thấy đáp án {teacher_zip}."}, 400)
+        name = fields.get("teacher_zip", "scene_01_easy_teacher.zip")
+        teacher_zip = _answer(pack_id, name.removesuffix("_teacher.zip")) if name.endswith("_teacher.zip") else None
+        if not teacher_zip:
+            self._send_json({"ok": False, "error": "Chỉ chấm bài với đáp án chính thức đã duyệt."}, 400)
             return
 
         self._send_json(_grade_batch([(Path(fname).name, fbytes) for _, fname, fbytes in stu_files],
@@ -1654,9 +2068,10 @@ class M43Handler(BaseHTTPRequestHandler):
 
     def _handle_demo_batch(self, body: dict[str, Any]) -> None:
         pack_id = str(body.get("pack_id") or "default")
-        teacher_zip = _pack_root(pack_id) / "teacher" / Path(str(body.get("teacher_zip") or "scene_01_easy_teacher.zip")).name
-        if not teacher_zip.exists():
-            self._send_json({"ok": False, "error": f"Không thấy đáp án {teacher_zip.name}."}, 400)
+        name = str(body.get("teacher_zip") or "scene_01_easy_teacher.zip")
+        teacher_zip = _answer(pack_id, name.removesuffix("_teacher.zip")) if name.endswith("_teacher.zip") else None
+        if not teacher_zip:
+            self._send_json({"ok": False, "error": "Cảnh chưa có đáp án chính thức."}, 400)
             return
         samples = _demo_samples(teacher_zip.name.removesuffix("_teacher.zip"))
         if not samples:
@@ -1674,9 +2089,12 @@ class M43Handler(BaseHTTPRequestHandler):
         pack_id = fields.get("pack_id", "default") or "default"
         scene_id = fields.get("scene_id", "")
         source = fields.get("source", "upload")
+        if source not in ("sim", "demo", "upload") or not all(re.fullmatch(r"[A-Za-z0-9_-]+", v) for v in (pack_id, scene_id)):
+            self._send_json({"ok": False, "error": "Nguồn, bộ đề hoặc cảnh không hợp lệ."}, 400)
+            return
         if source == "sim":
-            teacher = _pack_root(pack_id) / "teacher" / f"{Path(scene_id).name}_teacher.zip"
-            if not re.fullmatch(r"[A-Za-z0-9_-]+", scene_id) or not teacher.exists():
+            teacher = _answer(pack_id, scene_id)
+            if not teacher:
                 self._send_json({"ok": False, "error": "Cảnh này chưa có đáp án để sinh bài mô phỏng."}, 400)
                 return
             items = [(name, json.dumps(data).encode("utf-8")) for name, data in simulate_annotators(load_datumaro(teacher))]
@@ -1740,7 +2158,7 @@ def _consensus_context(pack_id: str, scene_id: str) -> SceneContext:
     cfg_p = root / "config_used.yaml"
     cfg = yaml.safe_load((cfg_p if cfg_p.exists() else BASE_CONFIG_PATH).read_text(encoding="utf-8"))
     try:
-        nusc, tokens = _resolve_nusc_scene(cfg, scene_id)
+        nusc, tokens = (None, []) if _own(root) else _resolve_nusc_scene(cfg, scene_id)
         poses = poses_from_nusc(nusc, tokens, order)
     except (KeyError, LookupError, ValueError, TypeError, AttributeError, OSError):
         poses = None
@@ -1772,15 +2190,17 @@ def _consensus_run(pack_id: str, scene_id: str, items: list[tuple[str, bytes]], 
         p = run_dir / f"bai_{i:02d}{suffix}"
         p.write_bytes(data)
         paths.append((name, p))
-    teacher = root / "teacher" / f"{scene_id}_teacher.zip"
+    teacher = _answer(pack_id, scene_id)
     # Bộ chưa có đáp án vẫn có thể có nhãn tham chiếu riêng (kiem_chung/) chỉ để kiểm chứng sau khi gộp.
     reference = root / "kiem_chung" / f"{scene_id}_reference.zip"
-    check = teacher if teacher.exists() else (reference if reference.exists() else None)
+    check = teacher or (reference if reference.exists() else None)
+    demo = source in ("demo", "sim") or _demo_scene(root, scene_id)
     res = run_consensus_gt(paths, run_dir / "ket_qua", _consensus_context(pack_id, scene_id),
                            min_score=min_score, max_selected=max_sel, teacher_path=check)
     out = public_summary(res)
     out["source"] = source
-    out["check_source"] = "teacher" if check == teacher else ("reference" if check else None)
+    out["demo"] = demo
+    out["check_source"] = "teacher" if teacher else ("reference" if check else None)
     if not res.get("ok"):
         return out
     rel = lambda p: f"/files/{Path(p).relative_to(REPO_ROOT).as_posix()}"  # noqa: E731
@@ -1788,23 +2208,38 @@ def _consensus_run(pack_id: str, scene_id: str, items: list[tuple[str, bytes]], 
     out["report_url"] = rel(run_dir / "ket_qua" / "consensus_report.json")
     out.pop("consensus_zip", None)
     out.pop("consensus_json", None)
+    overview = consensus_overview_diff(res)
+    for fid, row in overview.items():
+        for values, rec in zip(row["conf"], res["_fused"].get(fid, [])):
+            values.extend([rec.get("why") or "", rec.get("mean_iou")])
     out["overview_id"] = _store_visual_diff(pack_id, scene_id, "Đáp án đồng thuận · duyệt", "Đáp án đồng thuận",
-                                            "Vật chỉ vài người vẽ", consensus_overview_diff(res), kind="consensus")
+                                            "Vật chỉ vài người vẽ", overview, kind="consensus", mode="overview", demo=demo)
     cons = Path(res["consensus_json"])
     cdata = load_datumaro(cons)
+    if check and out.get("validation"):
+        reference_data = load_datumaro(check)
+        report = grade(reference_data, cdata, tracking="off")
+        ref_diff = build_student_vs_teacher_diff(cdata, reference_data, report=report)
+        if set(ref_diff) == set(overview):
+            out["reference_id"] = _store_visual_diff(
+                pack_id, scene_id, "Đối chiếu đáp án đồng thuận", "Nhãn tham chiếu", "Đáp án đồng thuận",
+                ref_diff, report=report, kind="consensus", mode="reference", demo=demo)
     for row in out["ranking"]:
         sub = res["_subs"][row["name"]]
         try:
             report = grade(cdata, res["_norm"][row["name"]], tracking="off")
             row["vs_consensus"] = round(float(report["score_100"]), 1)
-            diff = build_student_vs_teacher_diff(sub.path, cons, report=report)
+            diff = build_student_vs_teacher_diff(res["_norm"][row["name"]], cdata, report=report)
             row["diff_id"] = _store_visual_diff(pack_id, scene_id, f"{row['name']} vs đáp án đồng thuận",
-                                                "Đáp án đồng thuận", row["name"], diff, report=report, kind="consensus")
+                                                "Đáp án đồng thuận", row["name"], diff, report=report, kind="consensus",
+                                                mode="compare", demo=demo)
             row["flags_id"] = _store_visual_diff(pack_id, scene_id, f"Soi lỗi không đáp án · {row['name']}",
                                                  row["name"], row["name"], submission_flags_diff(res, row["name"]),
-                                                 kind="consensus")
+                                                 kind="consensus", mode="flags", demo=demo)
         except (ValueError, KeyError, OSError, IndexError) as exc:
             row["drive_error"] = str(exc)[:200]
+    record = REVIEWS.register(pack_id, scene_id, source, demo, out, cons, Path(res["consensus_zip"]), root)
+    out["review_id"] = record["id"]
     return out
 
 

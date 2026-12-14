@@ -1,128 +1,207 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BoxCoach3D · Mô phỏng 3D</title>
+<title>BoxCoach3D · Mô phỏng 3D ADAS</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#172437;background:#fff;font:15px/1.42 "Segoe UI",Arial,sans-serif;--blue:#155bd7;--edge:#dfe5ed;--muted:#536377;--hot:#b93714;font-variant-numeric:tabular-nums}
-body{display:grid;height:100dvh;grid-template-rows:66px 1fr 104px;min-height:690px}
-button,select,input{font:inherit;color:inherit;cursor:pointer}button,select{background:#fff;border:1px solid var(--edge);border-radius:10px;font-weight:600;min-height:40px;padding:0 14px}
-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;transition:background .15s}
+body{display:grid;height:100dvh;grid-template-rows:56px 1fr 78px;min-height:620px}
+button,select,input{font:inherit;color:inherit;cursor:pointer}button,select{background:#fff;border:1px solid var(--edge);border-radius:10px;font-weight:600;min-height:36px;padding:0 12px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;transition:background .15s}
 button:hover,select:hover{background:#edf3fb}button:active{transform:translateY(1px)}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #568aff;outline-offset:1px}
-svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
-header,footer,.row,.segment,.tools{display:flex;align-items:center;gap:12px}header{padding:0 24px;border-bottom:1px solid var(--edge)}
-.logo{font-weight:850;font-size:24px;font-style:italic;letter-spacing:-1.3px;color:#14243c}.logo i{color:var(--blue)}
-h1{font-size:17px;letter-spacing:-.4px;font-weight:600;border-left:1px solid #cad4e1;padding-left:15px;margin:0}
-.space{flex:1}.ico{width:42px;padding:0}.ico svg{width:21px;height:21px}
-#course{font-size:14px;min-width:210px}#lesson{font-size:14px;gap:10px}
-#lesson i{width:31px;height:18px;background:#8090a3;border-radius:14px;display:flex;align-items:center;padding:3px}
-#lesson i:after{content:'';display:block;width:12px;height:12px;background:white;border-radius:50%}
+svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+header,footer,.row,.segment,.tools{display:flex;align-items:center;gap:10px}header{padding:0 18px;border-bottom:1px solid var(--edge)}
+.space{flex:1}.ico{width:38px;padding:0}.ico svg{width:20px;height:20px}
+#lesson{font-size:13.5px;gap:8px}
+#lesson i{width:30px;height:17px;background:#8090a3;border-radius:14px;display:flex;align-items:center;padding:3px}
+#lesson i:after{content:'';display:block;width:11px;height:11px;background:white;border-radius:50%}
 #lesson[aria-pressed=true] i{background:var(--blue);justify-content:end}
-main{display:grid;min-height:0;grid-template-columns:1fr clamp(390px,34vw,620px)}
-#world{position:relative;overflow:hidden;background:#f2f5f9;min-width:0}
+main{display:grid;min-height:0;grid-template-columns:1fr clamp(360px,31vw,540px)}
+#world{position:relative;overflow:hidden;background:#dce7f2;min-width:0}
 #world canvas{position:absolute;width:100%;height:100%;touch-action:none;cursor:grab}
 #world canvas:active{cursor:grabbing}
-.gauge{position:absolute;left:28px;top:18px;color:#101c2c;text-align:center;pointer-events:none}
-#km{font-size:clamp(58px,5.8vw,92px);line-height:1;font-weight:500;letter-spacing:-4px}.gauge small{display:block;font-size:15px;color:var(--muted);font-weight:600}
-.tools{position:absolute;right:20px;top:20px;gap:6px}
-.tools button,.segment{box-shadow:0 2px 9px #1d31400e;background:#fffffff0;border:1px solid #dce3ed}
-.tools button:hover{background:#edf3fb}.tools button[aria-pressed=true]{background:#d7e9ff;color:var(--blue)}
-.segment{position:absolute;bottom:19px;left:50%;transform:translateX(-50%);padding:4px;border-radius:14px;gap:3px}
-.segment button{border:none;background:transparent;font-size:14px;min-height:38px}.segment button[aria-pressed=true]{background:#182a42;color:white}
-#target{position:absolute;transform:translate(-50%,-115%);white-space:nowrap;pointer-events:none;font-weight:600;color:#fff;background:#bd3512;padding:6px 12px;border-radius:8px;font-size:14px}
+.gauge{position:absolute;left:18px;top:16px;color:#101c2c;text-align:center;pointer-events:none}
+#km{font-size:clamp(42px,4.2vw,66px);line-height:1;font-weight:600;letter-spacing:-2px}.gauge small{display:block;font-size:14px;color:var(--muted);font-weight:600}
+.tools{position:absolute;right:16px;top:16px;gap:4px}
+.tools button,.segment{box-shadow:0 4px 16px #0d1d3326;background:#0f1b2dec;border:1px solid #ffffff2e}
+.tools button:hover{background:#2d3f59}.tools button[aria-pressed=true]{background:#2563eb;color:#fff}
+.segment{padding:4px;border-radius:13px;gap:3px}
+.segment button{border:none;background:transparent;font-size:13.5px;min-height:34px;padding:0 12px;color:#e6eef9;border-radius:9px}
+.segment button[aria-pressed=true]{background:#fff;color:#101d30}
+#target{position:absolute;transform:translate(-50%,-115%);white-space:nowrap;pointer-events:none;font-weight:700;color:#fff;background:#bd3512;padding:6px 12px;border-radius:8px;font-size:13.5px;z-index:3}
 #target:after{content:'';position:absolute;bottom:-6px;left:calc(50% - 7px);border:7px solid transparent;border-bottom:0;border-top-color:#bd3512}
-#flag{position:absolute;top:22px;left:50%;transform:translateX(-50%);background:white;box-shadow:0 3px 14px #82432916;color:var(--hot);font-weight:650;padding:9px 15px;border-radius:12px;white-space:nowrap}
-#caption{position:absolute;left:22px;bottom:22px;font-size:12px;color:#33475b;line-height:1.6;background:#ffffffc9;padding:6px 9px;border-radius:9px}#caption i{display:inline-block;width:14px;height:4px;background:#2181f9;vertical-align:middle;margin-right:7px;border-radius:2px}
-aside{display:flex;flex-direction:column;border-left:1px solid var(--edge);padding:14px 18px;gap:11px;min-height:0;overflow:auto}
-aside h2{margin:0;font-size:17px;letter-spacing:-.3px}.muted{color:var(--muted);font-size:13px}
-#maincam{flex:1 1 240px;min-height:148px;max-height:33vh;position:relative;background:#141f2b;border-radius:12px;overflow:hidden}
+#flag{position:absolute;top:66px;left:50%;transform:translateX(-50%);background:#fff6e9;border:1px solid #ffc89f;box-shadow:0 3px 14px #82432920;color:var(--hot);font-weight:700;padding:7px 14px;border-radius:11px;white-space:nowrap;z-index:3;font-size:13.5px}
+#caption{position:absolute;left:16px;bottom:16px;font-size:12px;color:#fff;line-height:1.4;background:#0e1b2cdd;padding:7px 11px;border-radius:9px;max-width:290px;z-index:2}
+aside{display:flex;flex-direction:column;border-left:1px solid var(--edge);padding:11px 14px;gap:8px;min-height:0;overflow:auto}
+aside h2{margin:0;font-size:16px;letter-spacing:-.2px}.muted{color:var(--muted);font-size:13px}
+#maincam{flex:0 1 auto;aspect-ratio:16/9;min-height:120px;position:relative;background:#101b29;border-radius:11px;overflow:hidden;width:100%}
 #focus{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}
 #camName,.tile span{position:absolute;bottom:6px;left:6px;background:#0d1a2ad9;color:white;border-radius:5px;font-size:12px;font-weight:600;padding:2px 7px}
-#camName{bottom:10px;left:10px;font-size:13px}
-#cams{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.tile{position:relative;width:100%;aspect-ratio:16/9;border:none;overflow:hidden;padding:0;border-radius:8px;background:#e1e7ed}
+#camName{bottom:9px;left:9px;font-size:12.5px}
+#cams{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.tile{position:relative;width:100%;aspect-ratio:16/9;border:none;overflow:hidden;padding:0;border-radius:7px;background:#e1e7ed}
 .tile img{display:block;width:100%;height:100%;object-fit:cover}.tile[aria-pressed=true]{outline:3px solid var(--blue);outline-offset:-2px}.tile[aria-pressed=true] span{background:var(--blue)}
-#note{background:#f1f6fd;border-radius:13px;padding:14px 16px;min-height:155px}
+#note{background:#f1f6fd;border-radius:12px;padding:12px 14px;flex-shrink:0}
 #note.hot{background:#fff3eb}#note.hot h2{color:var(--hot)}
-#note p{font-size:14px;margin:6px 0;color:#344960}
-#note .row{gap:7px;margin-top:11px}
-#note button{min-height:36px;padding:0 11px;font-size:13px}button.blue{color:white;background:var(--blue);border-color:transparent}button.blue:hover{background:#104bab}
-#cases{max-width:100%;width:100%;min-height:38px;font-size:14px;padding:0 8px}
-footer{border-top:1px solid var(--edge);padding:0 24px;gap:22px;position:relative;z-index:2;background:white}
-#play{border-radius:50%;width:48px;height:48px;min-height:48px}
-#play svg{fill:currentColor}#nav{gap:6px}#nav .ico{border:none}#time{font-size:14px;font-weight:600}
-#track{position:relative;height:70px;flex:1;min-width:120px;display:flex;align-items:center;margin:0 4px}
+#note p{font-size:13.5px;margin:5px 0;color:#2c4056;line-height:1.38}
+#note .row{gap:6px;margin-top:9px;flex-wrap:wrap}
+#note button{min-height:33px;padding:0 10px;font-size:13px}button.blue{color:white;background:var(--blue);border-color:transparent}button.blue:hover{background:#104bab}
+#cases{max-width:100%;width:100%;font-size:13.5px}
+footer{border-top:1px solid var(--edge);padding:0 18px;gap:14px;position:relative;z-index:2;background:white}
+#play{border-radius:50%;width:44px;height:44px;min-height:44px}
+#play svg{fill:currentColor}#nav{gap:4px}#nav .ico{border:none}#time{font-size:13px;font-weight:600;white-space:nowrap}
+#track{position:relative;height:62px;flex:1;min-width:120px;display:flex;align-items:center;margin:0 4px}
 #seek{width:100%;margin:0;accent-color:var(--blue);height:24px;position:relative;z-index:1}
 #pins{position:absolute;inset:0 8px;pointer-events:none}
-.pin{pointer-events:auto;background:none;border:0;position:absolute;top:43px;transform:translateX(-50%);font-size:12px;min-height:24px;padding:0 3px;color:#91401e}
-.pin:before{content:'';position:absolute;background:#ef6028;width:8px;height:8px;top:-22px;transform:rotate(45deg);border-radius:1px}
-#speed{padding:0 7px;font-size:14px}#next{font-size:14px}
-body.wide main{grid-template-columns:1fr}body.wide aside{display:none}body.wide #caption{display:block}
-#credit{font-size:12px;color:var(--muted)}#credit a{color:inherit}
+.pin{pointer-events:auto;background:none;border:0;position:absolute;top:40px;transform:translateX(-50%);font-size:12px;min-height:24px;padding:0 3px;color:#91401e}
+.pin:before{content:'';position:absolute;background:#ef6028;width:7px;height:7px;top:-20px;border-radius:2px}
+#speed,#quality{padding:0 8px;font-size:13px;min-height:34px}
+body.wide main{grid-template-columns:1fr}body.wide aside{display:none}
+#credit{font-size:11.5px;color:var(--muted)}#credit a{color:inherit}
 [hidden]{display:none!important}
-@media(max-height:820px) and (min-width:901px){body{grid-template-rows:58px 1fr 80px}aside{gap:8px;padding:10px 14px}#note{padding:10px 13px;min-height:0;flex-shrink:0}#maincam{min-height:142px}#cams{width:min(100%,54vh);align-self:center}#credit{font-size:11px}}
-@media(max-width:1150px){#caption,h1{display:none}footer{gap:10px;padding:0 12px}#next{padding:0 9px}#flag{top:78px}.pin{font-size:11px}}
-@media(max-width:900px){body{display:block;min-height:0}header{padding:8px 12px;gap:7px;flex-wrap:wrap}main{display:block}#world{height:56vh;min-height:400px}aside{display:grid;grid-template-columns:1fr 1fr;align-items:center}aside>.row,#note,#cases,#credit{grid-column:1/-1}#maincam{width:100%;aspect-ratio:16/9;min-height:0}footer{flex-wrap:wrap;padding:8px;gap:6px;position:sticky;bottom:0;justify-content:center}#track{order:-1;flex-basis:96%;height:50px;margin:0 20px}.pin{top:31px}.pin:before{top:-19px}#course{min-width:0}#world .tools{right:12px;top:12px}.gauge{top:10px;left:15px}}
-@media(max-width:640px){aside{display:flex;gap:10px;padding:12px}aside>*{width:100%}#lesson{order:4;width:100%}#next{font-size:12px}#time{font-size:12px}#nav{gap:0}#nav .ico{width:32px}#play{width:40px;height:40px;min-height:40px}#speed{font-size:12px;padding:0 2px}#course{max-width:57vw;padding:0 5px}#flag{top:87px;font-size:13px}.pin{font-size:10px}.segment button{font-size:13px;padding:0 10px}}
-#note{flex-shrink:0;min-height:auto}
-#note p{line-height:1.36}
-.gauge{text-shadow:0 1px 10px #fff,0 0 24px white}
-#flag{top:14px;padding:7px 13px}
-#target{z-index:1}
-@media(min-width:901px){#world:after{content:'';position:absolute;top:0;left:0;right:0;height:16%;background:linear-gradient(#f7f9fcce,transparent);pointer-events:none}.gauge,.tools,#flag{z-index:2}}
-@media(max-width:750px){#flag{top:auto;bottom:80px}}
-@media(max-width:1140px) and (min-width:751px){#flag{top:18px;left:44%;font-size:13px}}
-
 </style>
-<link rel="stylesheet" href="projector.css?v=20261214-cg10">
+<link rel="stylesheet" href="projector.css?v=20261215-adas11b">
 <style>
-#submission{font-size:14px;min-width:0;max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#33475b;font-weight:600}
+#submission{font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#33475b;font-weight:600}
 #driveBack{color:#174da4}
-#loader{position:fixed;inset:0;display:grid;place-items:center;background:white;color:#33475b;z-index:30}
-@media(max-width:1100px){#submission{max-width:26vw}}
-@media(max-width:900px){#submission{max-width:50vw}}
+#loader{position:fixed;inset:0;display:grid;place-items:center;background:#0b1322;color:#e6effb;font-weight:600;z-index:30}
+/* 4-Mode Switcher (Top) & 5-Camera View Switcher (Bottom) — zero overlap with .tools */
+#modeBar{position:absolute;top:16px;left:122px;z-index:4;padding:3px;gap:2px}
+#modeBar button{font-size:12.5px;min-height:31px;padding:0 9px}
+body.consensus #modeBar,#world.noGauge #modeBar{left:16px}
+#compareLayers{position:absolute;top:58px;left:122px;z-index:4;display:flex;align-items:center;gap:12px;background:#0e1b2ce8;color:#fff;border:1px solid #ffffff30;border-radius:10px;padding:4px 12px;font-size:12.5px;font-weight:600;box-shadow:0 4px 14px #0004}
+body.consensus #compareLayers,#world.noGauge #compareLayers{left:16px}
+#compareLayers label{display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+#compareLayers input{width:15px;height:15px;accent-color:#38bdf8}
+#camBar{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:4;padding:3px;border-radius:12px}
+#camBar button{font-size:12.5px;min-height:30px;padding:0 9px}
+#boxLabels{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
+.boxTag{position:absolute;left:0;top:0;will-change:transform;background:#0d1a2ce0;color:#e6f4ff;border:1px solid #38bdf899;border-radius:6px;padding:2px 7px;font-size:11.5px;font-weight:600;white-space:nowrap;box-shadow:0 2px 8px #0005}
+.boxTag.active{background:#1d4ed8;border-color:#fde047;color:#fff;z-index:3}
+#envNotice{position:absolute;left:16px;bottom:58px;z-index:2;max-width:255px;background:#0e1b2cd9;color:#cfe4fa;border:1px solid #38bdf844;border-radius:9px;padding:6px 10px;font-size:11.5px;line-height:1.34;pointer-events:none}
+#world.inspecting #envNotice{display:none}
+#simImpact{background:#fff8e6;border:1px solid #f59e0b88;border-left:4px solid #d97706;border-radius:8px;padding:7px 10px;font-size:12.5px;color:#5c3405;line-height:1.38;margin:7px 0}
+#simImpact strong{color:#9a3412;display:block;font-size:11.5px;margin-bottom:2px}
+#camCollapseBar{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12.5px;color:var(--muted)}
+#camCollapseBar button{min-height:26px;padding:0 8px;font-size:12px;border-radius:7px}
+#world.hasCompareBar #flag{top:102px}
+@media(max-width:1280px){#modeBar button{padding:0 7px;font-size:12px}.tools .ico{width:32px;min-height:31px}}
+@media(max-width:960px){#modeBar{top:10px;left:10px;max-width:92%}#camBar{bottom:10px}#envNotice{display:none}}
 </style></head>
-<body><div id="loader" role="status">Mở mô phỏng 3D trong BoxCoach3D.</div>
-<header><button id="driveBack">‹ BEV &amp; Cam</button><div class="space"></div>
-<span id="submission"></span>
-<button id="lesson" aria-pressed="false" title="Dừng ở từng lỗi, khoanh vùng lỗi, bấm OK để đi tiếp"><i></i>Dừng ở lỗi</button>
-<button id="present" aria-pressed="false" title="Trình chiếu trên màn hình lớn (P)"><svg viewBox="0 0 24 24"><path d="M3 4h18v12H3zM12 16v4m-4 1 4-2 4 2"/></svg><span id="presentName">Trình chiếu</span></button>
-<button class="ico" id="full" title="Toàn màn hình" aria-label="Toàn màn hình"></button></header>
+<body><div id="loader" role="status">Đang khởi tạo mô phỏng giao thông 3D…</div>
+<header>
+  <button id="driveBack">‹ BEV &amp; Cam</button>
+  <strong id="demoMark" hidden>Dữ liệu mô phỏng</strong>
+  <span id="submission"></span>
+  <select id="quality" aria-label="Mức đồ họa" title="Chọn mức đồ họa 3D">
+    <option value="low">Đồ họa: Thấp</option>
+    <option value="medium">Đồ họa: Trung bình</option>
+    <option value="high" selected>Đồ họa: Cao</option>
+  </select>
+  <button id="lesson" aria-pressed="false" title="Dừng ở từng lỗi, khoanh vùng lỗi, bấm OK để đi tiếp"><i></i>Dừng ở lỗi</button>
+  <button id="present" aria-pressed="false" title="Trình chiếu trên màn hình lớn (P)"><svg viewBox="0 0 24 24"><path d="M3 4h18v12H3zM12 16v4m-4 1 4-2 4 2"/></svg><span id="presentName">Trình chiếu</span></button>
+  <button class="ico" id="full" title="Toàn màn hình" aria-label="Toàn màn hình"></button>
+</header>
 <main>
-<section id="world" aria-label="Cảnh 3D theo vị trí xe. Kéo để xoay, cuộn để thu phóng.">
-<div class="gauge"><div id="km">0</div><small>km/h</small></div>
-<div id="target" hidden></div><div id="flag" hidden></div>
-<button id="ack" hidden title="Đã xem lỗi này, phát tiếp (Enter)">OK · đi tiếp</button>
-<div class="tools">
-<button id="trace" class="ico" title="Ẩn hoặc hiện hành trình ghi nhận" aria-label="Ẩn hoặc hiện hành trình" aria-pressed="true"></button>
-<button id="range" class="ico" title="Ẩn hoặc hiện vòng khoảng cách quanh xe LiDAR" aria-label="Vòng khoảng cách" aria-pressed="true"></button>
-<button id="top" class="ico" title="Nhìn từ trên cao" aria-label="Nhìn từ trên cao" aria-pressed="false"></button>
-<button id="reset" class="ico" title="Bám phía sau xe" aria-label="Bám phía sau xe"></button>
-<button id="wide" class="ico" title="Ẩn hoặc hiện camera" aria-label="Ẩn hoặc hiện camera" aria-pressed="false"></button>
-<button id="overlay" class="ico" title="So chồng 2 lớp: khung màu cho hộp của lớp còn lại (O)" aria-label="So chồng 2 lớp" aria-pressed="true"></button>
-</div>
-<div id="olegend" aria-label="Chú thích màu khung"></div>
-<div id="caption"></div>
-<div id="legend" hidden><span id="legRef">Đáp án</span><span id="legCmp">Bài học viên</span></div>
-<div id="teacherBox" hidden><strong id="bigReason"></strong><p id="bigImpact"></p><button id="bigReplay">Phát lại đoạn này</button></div>
-<div class="segment"><button id="ref" aria-pressed="true">Đáp án 3D</button><button id="cmp" aria-pressed="false">Bài học viên</button></div>
+<section id="world" aria-label="Cảnh mô phỏng giao thông 3D. Kéo trái để xoay, kéo phải hoặc giữ Shift để dịch chuyển, cuộn để thu phóng, bấm vào vật thể để soi.">
+  <div class="gauge"><div id="km">0</div><small>km/h</small></div>
+
+  <!-- 4 Display Modes (Section 4) -->
+  <div id="modeBar" class="segment" role="tablist" aria-label="Chế độ hiển thị 3D">
+    <button id="mRealistic" data-mode="realistic" aria-pressed="true" title="Mô phỏng xe, người, mặt đường và môi trường 3D hoàn chỉnh">Mô phỏng thực tế</button>
+    <button id="mInspect" data-mode="inspect" aria-pressed="false" title="Hiển thị mô hình 3D kèm bounding box, Track ID, loại, kích thước và hướng quay">Kiểm tra nhãn</button>
+    <button id="mCompare" data-mode="compare" aria-pressed="false" title="Hiển thị đồng thời đáp án chuẩn và bài học viên với công tắc từng lớp">So sánh đáp án</button>
+    <button id="mLidar" data-mode="lidar" aria-pressed="false" title="Hiển thị toàn bộ điểm đo LiDAR gốc tô màu từ camera">LiDAR gốc</button>
+  </div>
+
+  <!-- Independent Layer Toggles for Mode C: So sánh đáp án -->
+  <div id="compareLayers" hidden>
+    <label><input type="checkbox" id="chkRef" checked><span id="chkRefLbl">Đáp án chuẩn</span></label>
+    <label><input type="checkbox" id="chkCmp" checked><span id="chkCmpLbl">Bài học viên</span></label>
+  </div>
+
+  <div id="boxLabels" hidden></div>
+  <div id="target" hidden></div>
+  <div id="flag" hidden></div>
+  <button id="ack" hidden title="Đã xem lỗi này, phát tiếp (Enter)">OK · đi tiếp</button>
+
+  <div class="tools">
+    <button id="trace" class="ico" title="Ẩn hoặc hiện vệt hành trình" aria-label="Hành trình" aria-pressed="true"></button>
+    <button id="range" class="ico" title="Ẩn hoặc hiện vòng khoảng cách 10–50 m" aria-label="Vòng khoảng cách" aria-pressed="false"></button>
+    <button id="overlay" class="ico" title="Ẩn hoặc hiện khung hộp ở chế độ LiDAR (O)" aria-label="Khung hộp" aria-pressed="true"></button>
+    <button id="reset" class="ico" title="Đặt lại góc camera" aria-label="Đặt lại camera"></button>
+    <button id="wide" class="ico" title="Thu gọn hoặc mở bảng camera" aria-label="Bảng camera" aria-pressed="false"></button>
+  </div>
+
+  <div id="olegend" aria-label="Chú thích màu khung" hidden></div>
+  <div id="cloudStatus" hidden role="status"></div>
+  <div id="envNotice" hidden></div>
+  <div id="caption"></div>
+  <div id="legend" hidden><span id="legRef">Đáp án</span><span id="legCmp">Bài học viên</span></div>
+  <div id="teacherBox" hidden><strong id="bigReason"></strong><p id="bigImpact"></p><button id="bigReplay">Phát lại đoạn lỗi</button></div>
+
+  <!-- Hidden legacy ref/cmp buttons kept for keyboard/focus switching compatibility -->
+  <div class="segment" id="legacyLayerSeg" hidden><button id="ref" aria-pressed="true">Đáp án 3D</button><button id="cmp" aria-pressed="false">Bài học viên</button></div>
+
+  <!-- 5 Camera Views (Section 3) -->
+  <div id="camBar" class="segment" role="group" aria-label="Góc nhìn camera 3D">
+    <button data-cam="chase" aria-pressed="true" title="Phía sau và cao hơn xe chủ thể">Sau xe</button>
+    <button data-cam="top" id="top" aria-pressed="false" title="Nhìn từ trên xuống">Trên xuống</button>
+    <button data-cam="cockpit" aria-pressed="false" title="Góc nhìn từ trong khoang lái">Trong xe</button>
+    <button data-cam="overview" aria-pressed="false" title="Toàn cảnh môi trường 3D (kéo phải để di chuyển)">Toàn cảnh</button>
+    <button data-cam="target" aria-pressed="false" title="Theo dõi vật thể hoặc lỗi đang chọn">Theo dõi vật thể</button>
+  </div>
 </section>
 <aside>
-<div class="row" id="views"><button id="camTitle" aria-pressed="true">Camera</button><button id="browse" aria-pressed="false">Lỗi</button><select id="frame" aria-label="Đi đến khung hình"></select></div>
-<div id="frameStats" class="muted"></div>
-<section id="review" hidden>
-<div id="totals"></div>
-<div class="row"><select id="kind" aria-label="Lọc theo loại lỗi"></select><button id="here" aria-pressed="false">Khung này</button></div>
-<div id="cases" aria-label="Danh sách lỗi theo khung hình"></div>
-</section>
-<div id="maincam"><canvas id="focus" width="1280" height="720"></canvas><span id="camName"></span><button class="camControl" id="magnify" hidden>Phóng to</button><button id="expand" class="camControl" aria-label="Phóng to hoặc thu nhỏ camera"></button></div>
-<div id="cams"></div>
-<section id="note" aria-live="polite"><h2 id="reason"></h2><p id="impact"></p><p id="fix"></p>
-<div class="row"><button class="blue" id="locate" aria-pressed="false">Soi lỗi 3D</button><button id="again">Phát lại</button><button id="compare">Xem bài</button></div></section>
-<div id="credit">nuScenes mini · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer">CC BY-NC-SA 4.0</a> · Ảnh theo bộ đề · Mặt đường và hộp 3D là dữ liệu thật, cây/nhà/xe nền chỉ là minh họa</div>
+  <div class="row" id="views">
+    <button id="camTitle" aria-pressed="true">6 camera</button>
+    <button id="browse" aria-pressed="false">Lỗi</button>
+    <select id="frame" aria-label="Đi đến khung hình"></select>
+  </div>
+  <div id="frameStats" class="muted"></div>
+  <section id="review" hidden>
+    <div id="totals"></div>
+    <div class="row">
+      <select id="kind" aria-label="Lọc theo loại lỗi hoặc độ tin cậy"></select>
+      <button id="here" aria-pressed="false">Khung này</button>
+    </div>
+    <div id="cases" aria-label="Danh sách lỗi hoặc hộp theo khung hình"></div>
+  </section>
+  <div id="camCollapseBar">
+    <span id="camStripHint">6 góc camera đồng bộ</span>
+    <button id="toggleCams" type="button" aria-pressed="true">Thu gọn 6 cam</button>
+  </div>
+  <div id="maincam"><canvas id="focus" width="640" height="360"></canvas><span id="camName"></span><button class="camControl" id="magnify" hidden>Phóng to</button><button id="expand" class="camControl" aria-label="Phóng to hoặc thu nhỏ camera"></button></div>
+  <div id="cams"></div>
+  <section id="note" aria-live="polite">
+    <h2 id="reason"></h2>
+    <p id="impact"></p>
+    <div id="simImpact" hidden><strong>Mô phỏng minh họa hậu quả (không phải kết quả đo thực tế)</strong><span id="simImpactText"></span></div>
+    <p id="fix"></p>
+    <div class="row">
+      <button class="blue" id="locate" aria-pressed="false">Soi lỗi 3D</button>
+      <button id="again">Phát lại đoạn lỗi</button>
+      <button id="compare">Xem bài</button>
+    </div>
+  </section>
+  <div id="credit">Mặt đường, lề và vật thể tĩnh dựng trực tiếp từ LiDAR + 6 camera · Không tự tạo dữ liệu giả cho chấm điểm</div>
 </aside></main>
-<footer><div id="nav" class="row"><button class="ico" id="prev" title="Khung trước (←)" aria-label="Khung trước"></button><button class="blue ico" id="play" title="Phát hoặc dừng (Space)" aria-label="Phát hoặc dừng"></button><button class="ico" id="step" title="Khung sau (→)" aria-label="Khung sau"></button></div>
-<div id="time"></div><div id="track"><input type="range" step=".001" min="0" value="0" id="seek" aria-label="Vị trí phát"><div id="pins"></div></div>
-<select id="speed" aria-label="Tốc độ"><option value=".25">0,25×</option><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
-<div class="row" id="errorNav"><button id="backIssue" title="Lỗi trước" aria-label="Lỗi trước">‹</button><button id="next">Lỗi tiếp theo</button></div>
+<footer>
+  <div id="nav" class="row">
+    <button class="ico" id="prev" title="Khung trước (←)" aria-label="Khung trước"></button>
+    <button class="blue ico" id="play" title="Phát hoặc dừng (Space)" aria-label="Phát hoặc dừng"></button>
+    <button class="ico" id="step" title="Khung sau (→)" aria-label="Khung sau"></button>
+  </div>
+  <div id="time"></div>
+  <div id="track"><input type="range" step=".001" min="0" value="0" id="seek" aria-label="Vị trí phát"><div id="pins"></div></div>
+  <select id="speed" aria-label="Tốc độ">
+    <option value=".25">0,25×</option>
+    <option value=".5">0,5×</option>
+    <option value="1" selected>1×</option>
+    <option value="2">2×</option>
+  </select>
+  <div class="row" id="errorNav">
+    <button id="backIssue" title="Lỗi trước" aria-label="Lỗi trước">‹ Lỗi trước</button>
+    <button id="next">Lỗi tiếp theo ›</button>
+  </div>
 </footer>
 <script>
 const $=id=>document.getElementById(id)
@@ -138,10 +217,12 @@ function failDrive(){
 window.addEventListener('error',failDrive,{once:true})
 $('driveBack').onclick=()=>tellStudio('m43-close')
 </script>
-<script src="three.min.js"></script>
-<script src="vehicle.js"></script>
-<script src="traffic.js"></script>
-<script src="street.js"></script>
-<script src="drive.js?v=20261214-cg10"></script>
-<script src="player.js?v=20261214-cg10"></script>
+<script src="three.min.js?v=20261215-adas11b"></script>
+<script src="vehicle.js?v=20261215-adas11b"></script>
+<script src="traffic.js?v=20261215-adas11b"></script>
+<script src="street.js?v=20261215-adas11b"></script>
+<script src="env.js?v=20261215-adas11b"></script>
+<script src="errors.js?v=20261215-adas11b"></script>
+<script src="drive.js?v=20261215-adas11b"></script>
+<script src="player.js?v=20261215-adas11b"></script>
 </body></html>

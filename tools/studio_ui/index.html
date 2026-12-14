@@ -9,7 +9,8 @@
     /* Đặt theme trước khi vẽ trang để không bị nháy sai màu (cùng khóa m43_theme với app.js) */
     try { if(localStorage.getItem('m43_theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch(_) {}
   </script>
-  <link rel="stylesheet" href="/ui/style.css?v=20261214-cg10" />
+  <link rel="stylesheet" href="/ui/style.css?v=20261215-adas11b" />
+  <link rel="stylesheet" href="/ui/review.css?v=20261215-adas11b" />
 </head>
 <body class="role-teacher mode-core">
   <!-- SIDEBAR -->
@@ -57,19 +58,27 @@
         <span class="nav-label">Tổng quan</span>
       </button>
 
-      <div class="nav-group">Dữ liệu &amp; đào tạo</div>
+      <div class="nav-group">Xây dựng bộ đề</div>
       <div class="nav-sep"></div>
-      <button class="nav-btn" data-tab="t-packs" title="Bộ đề &amp; Dataset">
+      <button class="nav-btn" data-tab="t-packs" title="Kho dữ liệu gốc">
         <svg class="ico" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg>
-        <span class="nav-label">Bộ đề &amp; Dataset</span>
+        <span class="nav-label">Kho dữ liệu gốc</span>
+      </button>
+      <button class="nav-btn" data-tab="t-consensus" title="Tạo &amp; duyệt đáp án">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span class="nav-label">Tạo &amp; duyệt đáp án</span>
+      </button>
+
+      <div class="nav-group">Đào tạo &amp; đánh giá</div>
+      <div class="nav-sep"></div>
+      <button class="nav-btn" data-tab="t-official" title="Kho đề chính thức">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M3 5h18v4H3zM5 9v11h14V9M10 13h4"/></svg>
+        <span class="nav-label">Kho đề chính thức</span>
       </button>
       <button class="nav-btn" data-tab="t-cvat" title="Giao bài &amp; CVAT">
         <svg class="ico" viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
         <span class="nav-label">Giao bài &amp; CVAT</span>
       </button>
-
-      <div class="nav-group">Đánh giá &amp; kiểm định</div>
-      <div class="nav-sep"></div>
       <button class="nav-btn" data-tab="t-grade" title="Chấm bài &amp; Xếp hạng">
         <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="6"/><path d="M15.5 13.2 17 22l-5-3-5 3 1.5-8.8"/></svg>
         <span class="nav-label">Chấm bài &amp; Xếp hạng</span>
@@ -78,11 +87,6 @@
         <svg class="ico" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M12 7.5 16.5 10v5L12 17.5 7.5 15v-5z"/><path d="M7.5 10 12 12.5 16.5 10M12 12.5v5"/></svg>
         <span class="nav-label">Soi 3D &amp; Visual Diff</span>
       </button>
-      <button class="nav-btn" data-tab="t-consensus" title="Tạo đáp án đồng thuận">
-        <svg class="ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-        <span class="nav-label">Đáp án đồng thuận</span>
-      </button>
-
     </nav>
 
     <div class="sidebar-foot">
@@ -180,7 +184,7 @@
               <h3><svg class="ico head-ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Bộ đề gần đây</h3>
               <span class="sub" id="wsPackCount"></span>
               <span class="spacer"></span>
-              <button class="link-btn" onclick="openTab('t-packs')">Xem tất cả <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M5 12h14M13 5l7 7-7 7"/></svg></button>
+              <button class="link-btn" onclick="openTab('t-official')">Xem tất cả <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M5 12h14M13 5l7 7-7 7"/></svg></button>
             </div>
             <div class="panel-body flush table-wrap" id="wsPacks">
               <div class="skel-rows"><span class="skel" style="width:70%"></span><span class="skel" style="width:55%"></span><span class="skel" style="width:62%"></span></div>
@@ -300,7 +304,7 @@
           <span class="ph-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg></span>
           <div class="ph-text">
             <div class="ph-kicker">Dữ liệu &amp; đào tạo</div>
-            <h2>Bộ đề &amp; Dataset</h2>
+            <h2>Kho dữ liệu gốc</h2>
             <p>Chọn scene nuScenes, bấm đóng gói là có bộ đề mới gồm <b>bản học viên</b> (không có đáp án) và <b>bản đáp án</b>. Bộ đề cũ không bị ghi đè.</p>
           </div>
         </div>
@@ -358,9 +362,25 @@
             </div>
           </div>
 
-          <div>
+          <div class="panel">
+            <div class="panel-head"><h3>Dữ liệu của hệ thống</h3></div>
+            <div class="panel-body"><p class="muted">Chọn cảnh để giao gán nhãn hoặc kiểm tra bản đồng thuận. Chỉ cảnh đã duyệt mới được dùng để đào tạo.</p>
+              <div id="workCatalog"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="t-official" class="pane">
+        <div class="page-head page-hero">
+          <div class="ph-text"><div class="ph-kicker">Đào tạo &amp; đánh giá</div>
+          <h2>Kho đề chính thức</h2>
+          <p>Đáp án chuẩn nuScenes và từng cảnh của hệ thống đã được giảng viên phê duyệt.</p></div>
+          <div class="head-actions"><button class="btn primary" onclick="openTab('t-cvat')">Giao bài</button></div>
+        </div>
+        <div class="split packs-split">
             <div class="panel">
-              <div class="panel-head"><h3><svg class="ico head-ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Kho bộ đề</h3><span class="sub"><span id="packCount">0</span> bộ</span></div>
+              <div class="panel-head"><h3><svg class="ico head-ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Bộ đề đã sẵn sàng</h3><span class="sub"><span id="packCount">0</span> bộ</span></div>
               <div id="allPacksWrap" class="panel-body flush table-wrap" style="max-height:360px;">
                 <div class="skel-rows"><span class="skel" style="width:70%"></span><span class="skel" style="width:55%"></span></div>
               </div>
@@ -371,7 +391,6 @@
                 <div class="skel-rows"><span class="skel" style="width:70%"></span></div>
               </div>
             </div>
-          </div>
         </div>
       </section>
 
@@ -601,74 +620,97 @@
         </div>
       </section>
 
-      <!-- ============ TẠO ĐÁP ÁN ĐỒNG THUẬN (dữ liệu chưa có đáp án) ============ -->
+      <!-- ============ TẠO & XÉT DUYỆT ĐÁP ÁN ĐỒNG THUẬN (Tách riêng khỏi Soi 3D chấm bài) ============ -->
       <section id="t-consensus" class="pane">
-        <div class="page-head page-hero">
-          <span class="ph-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
-          <div class="ph-text">
-            <div class="ph-kicker">Dữ liệu mới, chưa có đáp án</div>
-            <h2>Tạo đáp án đồng thuận</h2>
-            <p>Cho nhiều người vẽ cùng một cảnh. Studio soi lỗi từng bài bằng quy luật vật lý, chọn những bài tốt nhất rồi gộp lại thành đáp án. Giảng viên chỉ cần duyệt những chỗ có độ tin cậy thấp.</p>
+        <header class="pl-head" id="consensusHero">
+          <div class="pl-title">
+            <div class="ph-kicker">Xây dựng bộ đề chuẩn</div>
+            <h2 id="consensusHeroTitle">Tạo &amp; duyệt đáp án</h2>
+            <p id="consensusHeroDesc">Nhiều người vẽ cùng một cảnh, Studio gộp thành đáp án, giảng viên kiểm từng vật rồi phê duyệt. Chỉ cảnh đã phê duyệt mới được đưa vào bộ đề dùng để giao bài và chấm.</p>
           </div>
-        </div>
+          <ol class="pl-steps teacher-only" id="consensusSubtabs" aria-label="Quy trình tạo bộ đề chuẩn">
+            <li><button type="button" id="stConsBuild" data-step="build" onclick="document.getElementById('reviewSource').scrollIntoView({block:'start'})"><b>1</b><span>Thu bài vẽ<small>Mỗi người vẽ độc lập, nạp tệp CVAT</small></span></button></li>
+            <li><button type="button" data-step="build" onclick="document.getElementById('btnCg')?.scrollIntoView({block:'center'})"><b>2</b><span>Gộp đáp án<small>Chấm bài không cần đáp án, gộp bài tốt</small></span></button></li>
+            <li><button type="button" id="stConsInspect" data-step="inspect" onclick="(document.getElementById('consensusCards').hidden ? document.getElementById('reviewQueue') : document.getElementById('consensusCards')).scrollIntoView({block:'start'})"><b>3</b><span>Kiểm từng vật<small>So đáp án với từng người trên ảnh và LiDAR</small></span></button></li>
+            <li><button type="button" data-step="inspect" onclick="(document.querySelector('.vc-final') || document.getElementById('reviewQueue')).scrollIntoView({block:'center'})"><b>4</b><span>Phê duyệt<small>Thành đáp án chính, vào bộ đề</small></span></button></li>
+          </ol>
+        </header>
 
-        <ol class="cg-steps" aria-label="Ba bước tạo đáp án">
-          <li><span class="cg-no">1</span><div><b>Soi lỗi không đáp án</b><small>Kích thước, đổi kích thước, lật hướng, tốc độ, chạy lùi, hộp rỗng LiDAR. Loại bài chép nhau.</small></div></li>
-          <li><span class="cg-no">2</span><div><b>Chọn bài tốt nhất</b><small>Điểm = 50% hợp lý vật lý + 50% đồng ý với các bài khác.</small></div></li>
-          <li><span class="cg-no">3</span><div><b>Gộp thành đáp án</b><small>Vật được đa số vẽ thì vào đáp án, vị trí lấy trung vị, mỗi vật một kích thước. Chỗ còn lại giảng viên duyệt.</small></div></li>
-        </ol>
+        <div id="reviewSource"></div>
 
-        <div class="panel">
-          <div class="panel-head"><h3><svg class="ico head-ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>Bài vẽ của cùng một cảnh</h3><span class="sub">nên có từ 3 bài</span></div>
-          <div class="panel-body">
-            <div class="row" style="align-items:flex-end; gap:14px; flex-wrap:wrap;">
-              <label class="field" style="min-width:220px;"><span>Cảnh</span><select id="cgScene"></select></label>
-              <label class="field grow" style="min-width:260px;"><span>Các bài vẽ <span class="hint">(.zip xuất từ CVAT hoặc .json, chọn nhiều file)</span></span><input type="file" id="cgFiles" accept=".zip,.json" multiple /></label>
-              <label class="field"><span>Điểm tối thiểu</span><input type="number" id="cgMin" value="60" min="0" max="95" step="5" style="width:92px;" /></label>
-              <label class="field"><span>Số bài gộp tối đa</span><input type="number" id="cgMax" value="5" min="2" max="9" style="width:92px;" /></label>
-            </div>
-            <div class="row" style="margin-top:14px; gap:10px; flex-wrap:wrap;">
-              <button class="btn primary" id="btnCg" onclick="runConsensusGt('upload')">Tạo đáp án đồng thuận</button>
-              <button class="btn" id="btnCgSim" onclick="runConsensusGt('sim')" title="Sinh 5 bài vẽ mô phỏng nhiều mức tay nghề từ đáp án của bộ đề, chỉ để demo">Thử với 5 bài mô phỏng</button>
-              <button class="btn ghost" id="btnCgDemo" onclick="runConsensusGt('demo')" title="Dùng các bài mẫu của bộ kiểm thử (cảnh 1)">Thử với bài mẫu</button>
-            </div>
-          </div>
-        </div>
+        <!-- MÀN 1: GỘP BÀI & BẢNG XẾP HẠNG ĐỒNG THUẬN -->
+        <div id="consensusBuildPane">
 
-        <div id="cgResult">
-          <div class="panel"><div class="empty">
-            <div class="empty-ico"><svg class="ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
-            <div class="empty-title">Chưa tạo đáp án</div>
-            <div class="empty-desc">Bảng điểm không cần đáp án, các bài được chọn, đáp án đồng thuận và những chỗ cần duyệt sẽ hiện ở đây.</div>
-          </div></div>
-        </div>
-
-        <details class="cg-legacy ext-only">
-          <summary>So nhanh 2 người (công cụ cũ)</summary>
-        <div class="panel">
-          <div class="panel-head"><h3><svg class="ico head-ico" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7M11 18H8a2 2 0 0 1-2-2V9"/></svg>Đầu vào</h3></div>
-          <div class="panel-body">
-            <div class="ab-grid">
-              <label class="ab-slot field"><span><span class="ab-tag">A</span>Bài vẽ Người A <span class="hint">(.zip / .json)</span></span><input type="file" id="consFileA" accept=".zip,.json" /></label>
-              <label class="ab-slot field"><span><span class="ab-tag">B</span>Bài vẽ Người B <span class="hint">(.zip / .json)</span></span><input type="file" id="consFileB" accept=".zip,.json" /></label>
-            </div>
-            <div class="row" style="margin-top:14px; align-items:flex-end;">
-              <label class="field" style="min-width:240px;"><span>Scene đối chiếu 6 camera <span class="hint">(tùy chọn)</span></span><select id="consScene"></select></label>
-              <label class="field"><span>Ngưỡng 3D IoU</span><input type="number" id="consIou" value="0.70" step="0.05" min="0.3" max="0.95" style="width:96px;" /></label>
-              <label class="field"><span>Ngưỡng lệch Yaw (°)</span><input type="number" id="consYaw" value="15" min="5" max="45" style="width:96px;" /></label>
-              <button class="btn primary" id="btnRunCons" onclick="runConsensusQa()">Chạy QA chéo &amp; tạo Consensus GT</button>
+          <div class="panel">
+            <div class="panel-head"><h3><svg class="ico head-ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>Nạp bài vẽ của cảnh <span id="cgSceneName"></span></h3><span class="sub">nên có từ 3 bài, mỗi người một tệp</span></div>
+            <div class="panel-body">
+              <div class="row" style="align-items:flex-end; gap:14px; flex-wrap:wrap;">
+                <label class="field" hidden style="display:none"><span>Cảnh</span><select id="cgScene" onchange="reviewSceneChanged()"></select></label>
+                <label class="field grow" style="min-width:260px;"><span>Các bài vẽ <span class="hint">(.zip xuất từ CVAT hoặc .json, chọn nhiều file)</span></span><input type="file" id="cgFiles" accept=".zip,.json" multiple /></label>
+                <label class="field"><span>Điểm tối thiểu</span><input type="number" id="cgMin" value="60" min="0" max="95" step="5" style="width:92px;" /></label>
+                <label class="field"><span>Số bài gộp tối đa</span><input type="number" id="cgMax" value="5" min="2" max="9" style="width:92px;" /></label>
+              </div>
+              <div class="row" style="margin-top:14px; gap:10px; flex-wrap:wrap;">
+                <button class="btn primary" id="btnCg" onclick="runConsensusGt('upload')">Tạo đáp án đồng thuận</button>
+                <button class="btn" id="btnCgSim" onclick="runConsensusGt('sim')" title="Sinh 5 bài vẽ mô phỏng nhiều mức tay nghề từ đáp án của bộ đề, chỉ để demo">Thử với 5 bài mô phỏng</button>
+                <button class="btn ghost" id="btnCgDemo" onclick="runConsensusGt('demo')" title="Dùng các bài mẫu của bộ kiểm thử (cảnh 1)">Thử với bài mẫu</button>
+              </div>
             </div>
           </div>
+
+          <details class="panel" id="labelWork">
+            <summary class="panel-head" style="cursor:pointer">Phân công gán nhãn trên CVAT</summary>
+            <div class="panel-body"><div class="row" style="flex-wrap:wrap">
+              <label class="field grow"><span id="labelTarget">Chọn người gán nhãn</span><select id="labelMember"></select></label>
+              <button class="btn" id="labelAssign" onclick="assignLabelWork()">Giao nhiệm vụ</button>
+              <button class="btn sm" onclick="openTab('t-cvat')">Kết nối CVAT</button>
+            </div><p class="hint">Mỗi người nhận một bản độc lập. Tải bài xuất từ CVAT và gộp tại đây. Nhiệm vụ gán nhãn được tách khỏi bảng điểm học viên.</p>
+            <div id="labelStatus" role="status"></div></div>
+          </details>
+
+          <div id="cgResult">
+            <div class="panel"><div class="empty">
+              <div class="empty-ico"><svg class="ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+              <div class="empty-title">Chưa tạo đáp án</div>
+              <div class="empty-desc">Bảng điểm không cần đáp án, các bài được chọn, đáp án đồng thuận và những chỗ cần duyệt sẽ hiện ở đây.</div>
+            </div></div>
+          </div>
+
+          <details class="cg-legacy ext-only">
+            <summary>So nhanh 2 người (công cụ cũ)</summary>
+            <div class="panel">
+              <div class="panel-head"><h3><svg class="ico head-ico" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7M11 18H8a2 2 0 0 1-2-2V9"/></svg>Đầu vào</h3></div>
+              <div class="panel-body">
+                <div class="ab-grid">
+                  <label class="ab-slot field"><span><span class="ab-tag">A</span>Bài vẽ Người A <span class="hint">(.zip / .json)</span></span><input type="file" id="consFileA" accept=".zip,.json" /></label>
+                  <label class="ab-slot field"><span><span class="ab-tag">B</span>Bài vẽ Người B <span class="hint">(.zip / .json)</span></span><input type="file" id="consFileB" accept=".zip,.json" /></label>
+                </div>
+                <div class="row" style="margin-top:14px; align-items:flex-end;">
+                  <label class="field" style="min-width:240px;"><span>Scene đối chiếu 6 camera <span class="hint">(tùy chọn)</span></span><select id="consScene"></select></label>
+                  <label class="field"><span>Ngưỡng 3D IoU</span><input type="number" id="consIou" value="0.70" step="0.05" min="0.3" max="0.95" style="width:96px;" /></label>
+                  <label class="field"><span>Ngưỡng lệch Yaw (°)</span><input type="number" id="consYaw" value="15" min="5" max="45" style="width:96px;" /></label>
+                  <button class="btn primary" id="btnRunCons" onclick="runConsensusQa()">Chạy QA chéo &amp; tạo Consensus GT</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="consensusResultWrap">
+              <div class="panel"><div class="empty">
+                <div class="empty-ico"><svg class="ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+                <div class="empty-title">Chưa chạy QA chéo</div>
+                <div class="empty-desc">Độ đồng thuận (Agreement F1), số hộp tự chốt vào consensus_gt.zip và danh sách hộp mâu thuẫn sẽ hiện ở đây.</div>
+              </div></div>
+            </div>
+          </details>
         </div>
 
-        <div id="consensusResultWrap">
-          <div class="panel"><div class="empty">
-            <div class="empty-ico"><svg class="ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
-            <div class="empty-title">Chưa chạy QA chéo</div>
-            <div class="empty-desc">Độ đồng thuận (Agreement F1), số hộp tự chốt vào consensus_gt.zip và danh sách hộp mâu thuẫn sẽ hiện ở đây.</div>
-          </div></div>
+        <!-- MÀN 2: BÀN SO SÁNH ĐỒNG THUẬN & PHÊ DUYỆT TẠI CHỖ (Độc lập 100% với Soi 3D chấm bài) -->
+        <div id="consensusInspectPane" hidden>
+          <div id="reviewQueue"></div>
+
+          <section class="panel vc" id="consensusCards" hidden aria-label="Thẻ từng vật, 3 góc chiếu"></section>
+
         </div>
-        </details>
       </section>
 
       <!-- ============ MỤC 4: SOI 3D & VISUAL DIFF (vùng tối) ============ -->
@@ -842,6 +884,8 @@
       </div>
     </div>
   </dialog>
-  <script src="/ui/app.js?v=20261214-cg10"></script>
+  <script src="/ui/cards.js?v=20261215-adas11b"></script>
+  <script src="/ui/review.js?v=20261215-adas11b"></script>
+  <script src="/ui/app.js?v=20261215-adas11b"></script>
 </body>
 </html>

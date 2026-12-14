@@ -367,6 +367,7 @@ def build_drive(diff, scene, nusc, tokens, euler_matrix, own=None):
         frame = dict(id=fid, t=t, ego=ego, cams=cams, urls=urls, graded=row.get("graded", True),
                      stats=row.get("stats"), proj=proj, issues=issues[fid], warnings=row.get("warnings", []),
                      conf=row.get("conf"))
+        frame["matched"] = row.get("matched") or []
         if frame_roads:
             frame["road"] = frame_roads[len(frames)]
         for key in ("ref", "cmp"):
@@ -380,6 +381,7 @@ def build_drive(diff, scene, nusc, tokens, euler_matrix, own=None):
     consensus = diff.get("kind") == "consensus"
     return dict(id=scene["scene_id"], name=name, label=diff.get("cmp_label", ""),
                 kind=diff.get("kind", "grade"), title=diff.get("title", "") if consensus else "",
+                consensusMode=diff.get("consensusMode", ""), demo=bool(diff.get("demo")),
                 refName=diff.get("ref_label") if consensus else "Đáp án",
                 cmpName=diff.get("cmp_label") if consensus else "Bài học viên",
                 preview=bool(diff.get("preview")), grade=diff.get("grade"), tracking=diff.get("tracking"),

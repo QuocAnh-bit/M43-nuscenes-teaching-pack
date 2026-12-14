@@ -1,0 +1,471 @@
+"""Thẻ từng vật để duyệt đáp án đồng thuận không cần 3D.
+
+Mỗi thẻ là một vật (một mã theo dõi của bản gộp, hoặc một vật chỉ vài người vẽ), lấy ở khung mà các bài vẽ
+lệch nhau nhiều nhất. Thẻ gồm:
+  - hộp đồng thuận và hộp của từng người vẽ, đổi về hệ toạ độ của chính vật (u: dọc chiều dài, v: ngang, z: cao)
+  - điểm LiDAR quanh vật trong cùng hệ đó, để vẽ 3 góc chiếu: trên (u, v), hông (u, z), trước (v, z)
+  - ảnh camera thấy vật rõ nhất và khung chiếu của từng hộp trên ảnh đó
+Chỉ dùng dữ liệu đo và các bài vẽ đã nộp, không sinh nhãn.
+
+Quyết định trên từng thẻ (đạt / cần sửa + ghi chú) lưu riêng theo bản đồng thuận:
+  <state>/card_reviews/<review_id>.json
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+import numpy as np
+
+LEVEL_ORDER = {"low": 0, "minority": 1, "medium": 2, "high": 3}
+MAX_POINTS = 2600
+_ID = re.compile(r"[0-9a-f]{32}")
+_KEY = re.compile(r"[a-z0-9_]{1,64}")
+
+
+def _yaw(b: list[Any]) -> float:
+    return float(b[10])
+
+
+def _local(b: list[Any], c: list[Any]) -> dict[str, Any]:
+    """Hộp b trong hệ của hộp c (tâm c, trục u theo hướng c)."""
+    yc = _yaw(c)
+    dx, dy = float(b[2]) - float(c[2]), float(b[3]) - float(c[3])
+    cu, su = math.cos(yc), math.sin(yc)
+    dyaw = (_yaw(b) - yc + math.pi) % (2 * math.pi) - math.pi
+    return {"label": b[0], "du": round(dx * cu + dy * su, 3), "dv": round(-dx * su + dy * cu, 3),
+            "dz": round(float(b[4]) - float(c[4]), 3), "L": round(float(b[5]), 3), "W": round(float(b[6]), 3),
+            "H": round(float(b[7]), 3), "dyaw": round(dyaw, 4)}
+
+
+def _crop(points: np.ndarray | None, c: list[Any], half: tuple[float, float, float]) -> list[list[int]]:
+    if points is None or not len(points):
+        return []
+    p = np.asarray(points)[:, :3]
+    yc = _yaw(c)
+    d = p - np.array([c[2], c[3], c[4]], dtype=float)
+    u = d[:, 0] * math.cos(yc) + d[:, 1] * math.sin(yc)
+    v = -d[:, 0] * math.sin(yc) + d[:, 1] * math.cos(yc)
+    z = d[:, 2]
+    keep = (np.abs(u) < half[0]) & (np.abs(v) < half[1]) & (np.abs(z) < half[2])
+    loc = np.c_[u[keep], v[keep], z[keep]]
+    if len(loc) > MAX_POINTS:
+        loc = loc[np.linspace(0, len(loc) - 1, MAX_POINTS).astype(int)]
+    return np.round(loc * 100).astype(int).tolist()
+
+
+def _poly_bbox(flat: list[float]) -> tuple[float, float, float, float]:
+    xs, ys = flat[0::2], flat[1::2]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _best_cam(proj: dict[str, list], idx: int, size: tuple[int, int]) -> tuple[str, list[float]] | None:
+    """Camera thấy hộp rõ nhất: diện tích khung chiếu nằm trong ảnh lớn nhất."""
+    best, area = None, 0.0
+    for cam, rows in (proj or {}).items():
+        for i, flat in rows:
+            if i != idx:
+                continue
+            x0, y0, x1, y1 = _poly_bbox(flat)
+            vis = max(0.0, min(x1, size[0]) - max(x0, 0)) * max(0.0, min(y1, size[1]) - max(y0, 0))
+            full = max(1.0, (x1 - x0) * (y1 - y0))
+            score = vis * (vis / full)  # ưu tiên ảnh thấy trọn vật
+            if score > area:
+                best, area = (cam, flat), score
+    return best
+
+
+def build_cards(record: dict[str, Any], load_diff: Callable[[str], dict | None],
+                scene: dict[str, Any], points: Callable[[str], np.ndarray | None],
+                img_size: tuple[int, int] = (1600, 900)) -> dict[str, Any]:
+    result = record.get("result") or {}
+    overview = load_diff(result.get("overview_id") or "")
+    if not overview:
+        return {"ok": False, "error": "Không tìm thấy bản gộp của lần đồng thuận này."}
+    people = []
+    for r in result.get("ranking") or []:
+        d = load_diff(r.get("diff_id") or "") if r.get("diff_id") else None
+        if d:
+            people.append({"name": r["name"], "selected": r.get("status") == "selected", "diff": d})
+    frames_order = list(overview["frames"])
+    img_base = scene.get("img_base_url", "")
+
+    # 1) Vật của bản gộp: gom theo mã theo dõi, chọn khung các bài lệch nhau nhiều nhất (IoU thấp nhất)
+    tracks: dict[Any, tuple[float, str, int]] = {}
+    for fid, fr in overview["frames"].items():
+        conf = fr.get("conf") or []
+        for i, b in enumerate(fr.get("ref") or []):
+            row = conf[i] if i < len(conf) else None
+            level = row[2] if row else "high"
+            iou = float(row[4]) if row and row[4] is not None else 1.0
+            rank = LEVEL_ORDER.get(level, 3) + iou  # thấp hơn = cần xem trước
+            key = b[1]
+            if key not in tracks or rank < tracks[key][0]:
+                tracks[key] = (rank, fid, i)
+    cards = []
+    for track, (rank, fid, i) in tracks.items():
+        fr = overview["frames"][fid]
+        c = fr["ref"][i]
+        row = (fr.get("conf") or [None] * (i + 1))[i] if i < len(fr.get("conf") or []) else None
+        drawn = []
+        for p in people:
+            pf = p["diff"]["frames"].get(fid) or {}
+            ref = pf.get("ref") or []
+            ci = next((k for k, rb in enumerate(ref) if rb[1] == track), None)
+            mj = next((m[1] for m in (pf.get("matched") or []) if ci is not None and m[0] == ci), None)
+            if mj is None:
+                drawn.append({"who": p["name"], "selected": p["selected"], "missing": True})
+                continue
+            sb = pf["cmp"][mj]
+            drawn.append({"who": p["name"], "selected": p["selected"], **_local(sb, c), "_proj": (pf.get("cmp_proj"), mj)})
+        cards.append(_card(f"t{track}", "consensus", fid, c, row, drawn, fr.get("ref_proj"), i, img_base, img_size,
+                           points))
+    track_frames: dict[Any, int] = {}
+    for fr in overview["frames"].values():
+        for b in fr.get("ref") or []:
+            track_frames[b[1]] = track_frames.get(b[1], 0) + 1
+    for c in cards:
+        c["frames_n"] = track_frames.get(c["track"], 1)
+    # 2) Vật chỉ vài người vẽ (không vào bản gộp): gom cùng một vật xuyên các khung.
+    #    Mỗi người một mã theo dõi; hai người vẽ cùng chỗ trong cùng khung thì nối nhóm.
+    parent: dict[tuple, tuple] = {}
+
+    def find(x):
+        while parent.setdefault(x, x) != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    boxes_at: dict[str, list[tuple[tuple, int, int, list]]] = {}   # fid -> [(node, person, k, box)]
+    minority_at = {fid: fr.get("cmp") or [] for fid, fr in overview["frames"].items()}
+    # Mã theo dõi của người vẽ -> vật của bản gộp (qua các khung đã ghép được). Hộp ít người vẽ thuộc một vật
+    # đã có trong đáp án chỉ là khung bị thiếu của vật đó, không tách thành vật mới.
+    owner: dict[tuple, Any] = {}
+    for pi, p in enumerate(people):
+        for pf in p["diff"]["frames"].values():
+            for ri, ci in pf.get("matched") or []:
+                tr = pf["cmp"][ci][1]
+                if isinstance(tr, int) and tr >= 0:
+                    owner.setdefault((pi, tr), pf["ref"][ri][1])
+    gaps: dict[Any, set] = {}
+    for pi, p in enumerate(people):
+        for fid, pf in p["diff"]["frames"].items():
+            used = {m[1] for m in (pf.get("matched") or [])}
+            anchors = minority_at.get(fid) or []
+            for k, sb in enumerate(pf.get("cmp") or []):
+                # Chỉ lấy hộp trùng chỗ một vật ít người vẽ của bản gộp (không lấy hộp lệch của vật đã có trong đáp án).
+                if k in used or not any(math.hypot(sb[2] - a[2], sb[3] - a[3]) < 1.0 for a in anchors):
+                    continue
+                node = (pi, sb[1]) if isinstance(sb[1], int) and sb[1] >= 0 else (pi, fid, k)
+                if node in owner:
+                    gaps.setdefault(owner[node], set()).add(fid)
+                    continue
+                find(node)
+                boxes_at.setdefault(fid, []).append((node, pi, k, sb))
+    for fid, rows in boxes_at.items():
+        for x in range(len(rows)):
+            for y in range(x + 1, len(rows)):
+                (na, pa, _, ba), (nb, pb, _, bb) = rows[x], rows[y]
+                if pa != pb and math.hypot(ba[2] - bb[2], ba[3] - bb[3]) < 1.5:
+                    parent[find(na)] = find(nb)
+    groups: dict[tuple, dict[str, list]] = {}
+    for fid, rows in boxes_at.items():
+        for node, pi, k, sb in rows:
+            groups.setdefault(find(node), {}).setdefault(fid, []).append((pi, k, sb))
+    for root_node, by_frame in groups.items():
+        fids = sorted(by_frame, key=lambda f: frames_order.index(f) if f in frames_order else 0)
+        most = max(len({pi for pi, _, _ in by_frame[f]}) for f in fids)
+        best = [f for f in fids if len({pi for pi, _, _ in by_frame[f]}) == most]
+        fid = best[len(best) // 2]
+        here = {}
+        for pi, k, sb in by_frame[fid]:
+            here.setdefault(pi, (k, sb))
+        ref_pi = min(here)
+        b = here[ref_pi][1]
+        drawn = []
+        for pi, p in enumerate(people):
+            if pi in here:
+                k, sb = here[pi]
+                pf = p["diff"]["frames"].get(fid) or {}
+                drawn.append({"who": p["name"], "selected": p["selected"], **_local(sb, b), "_proj": (pf.get("cmp_proj"), k)})
+            else:
+                drawn.append({"who": p["name"], "selected": p["selected"], "missing": True})
+        voters = sorted({pi for f in fids for pi, _, _ in by_frame[f]})
+        row = [len(voters), len(people), "minority",
+               f"Chỉ {len(voters)}/{len(people)} người vẽ vật này, chưa vào bản gộp", None]
+        pi0 = root_node[0]
+        tail = abs(root_node[1]) if len(root_node) == 2 else f"{frames_order.index(root_node[1]) if root_node[1] in frames_order else 0}_{root_node[2]}"
+        proj = (people[ref_pi]["diff"]["frames"].get(fid) or {}).get("cmp_proj")
+        card = _card(f"g{pi0}_{tail}", "minority", fid, b, row, drawn, proj, here[ref_pi][0], img_base, img_size,
+                     points, ref_box=False)
+        card["frames_n"] = len(fids)
+        # Hộp gốc của từng người trong nhóm, dùng khi giảng viên chọn "thêm vào đáp án theo người X".
+        card["_src"] = {people[pi]["name"]: {f: sb for f in fids for q, _, sb in by_frame[f] if q == pi} for pi in voters}
+        cards.append(card)
+    for c in cards:
+        if c["kind"] == "consensus" and gaps.get(c["track"]):
+            c["gap_frames"] = sorted(gaps[c["track"]], key=lambda f: frames_order.index(f) if f in frames_order else 0)
+    cards.sort(key=lambda c: (LEVEL_ORDER.get(c["level"], 3), c["iou"] if c["iou"] is not None else 1.0,
+                              frames_order.index(c["frame"]) if c["frame"] in frames_order else 0))
+    return {"ok": True, "review_id": record["id"], "scene_id": record.get("scene_id"), "demo": bool(record.get("demo")),
+            "labels": sorted({c["label"] for c in cards}),
+            "people": [{"name": p["name"], "selected": p["selected"]} for p in people], "cards": cards}
+
+
+def _card(key, kind, fid, c, row, drawn, proj, idx, img_base, img_size, points, ref_box=True):
+    ext = [max([float(c[5])] + [d["L"] + 2 * abs(d["du"]) for d in drawn if not d.get("missing")]) / 2 + 1.2,
+           max([float(c[6])] + [d["W"] + 2 * abs(d["dv"]) for d in drawn if not d.get("missing")]) / 2 + 1.2,
+           max([float(c[7])] + [d["H"] + 2 * abs(d["dz"]) for d in drawn if not d.get("missing")]) / 2 + 0.8]
+    cam = _best_cam(proj, idx, img_size)
+    polys = []
+    if cam:
+        for d in drawn:
+            pr = d.pop("_proj", None)
+            if pr and pr[0]:
+                hit = next((flat for i, flat in (pr[0].get(cam[0]) or []) if i == pr[1]), None)
+                if hit:
+                    polys.append({"who": d["who"], "poly": hit})
+    for d in drawn:
+        d.pop("_proj", None)
+    cam_out = None
+    if cam:
+        x0, y0, x1, y1 = _poly_bbox(cam[1])
+        for p in polys:
+            a = _poly_bbox(p["poly"])
+            x0, y0, x1, y1 = min(x0, a[0]), min(y0, a[1]), max(x1, a[2]), max(y1, a[3])
+        pad = max(24.0, 0.25 * max(x1 - x0, y1 - y0))
+        crop = [max(0, x0 - pad), max(0, y0 - pad), min(img_size[0], x1 + pad), min(img_size[1], y1 + pad)]
+        cam_out = {"url": f"{img_base}/{fid}/{cam[0]}", "cam": Path(cam[0]).stem, "crop": [round(v, 1) for v in crop],
+                   "poly": cam[1] if ref_box else None, "people": polys}
+    return {"key": key, "kind": kind, "frame": fid, "label": c[0], "track": c[1],
+            "level": row[2] if row else "high", "reason": (row[3] if row else "") or "",
+            "votes": [row[0], row[1]] if row else None, "iou": row[4] if row else None,
+            "cons": {"L": float(c[5]), "W": float(c[6]), "H": float(c[7])} if ref_box else None,
+            "drawn": drawn, "half": [round(v, 2) for v in ext], "pts": _crop(points(fid), c, tuple(ext)), "camera": cam_out}
+
+
+class CardDecisions:
+    """Quyết định từng thẻ: {"<key>": {"status": "ok"|"fix", "note": str, "at": iso}}."""
+
+    def __init__(self, root: Path):
+        self.root = Path(root) / "card_reviews"
+        self.lock = threading.Lock()
+
+    def _path(self, review_id: str) -> Path:
+        if not isinstance(review_id, str) or not _ID.fullmatch(review_id):
+            raise ValueError("Mã bản đồng thuận không hợp lệ.")
+        return self.root / f"{review_id}.json"
+
+    def get(self, review_id: str) -> dict[str, Any]:
+        p = self._path(review_id)
+        try:
+            return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+        except (OSError, ValueError):
+            return {}
+
+    def set(self, review_id: str, key: str, status: str, note: str = "") -> dict[str, Any]:
+        if not isinstance(key, str) or not _KEY.fullmatch(key):
+            raise ValueError("Mã thẻ không hợp lệ.")
+        if status not in ("ok", "fix", "clear"):
+            raise ValueError("Quyết định không hợp lệ.")
+        note = str(note or "").strip()[:300]
+        if status == "fix" and not note:
+            raise ValueError("Hãy ghi cần sửa gì.")
+        with self.lock:
+            data = self.get(review_id)
+            if status == "clear":
+                data.pop(key, None)
+            else:
+                data[key] = {"status": status, "note": note, "at": datetime.now(timezone.utc).isoformat()}
+            if len(data) > 5000:
+                raise ValueError("Quá nhiều thẻ.")
+            self.root.mkdir(parents=True, exist_ok=True)
+            p = self._path(review_id)
+            tmp = p.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(p)
+            return data
+
+
+_LABEL = re.compile(r"[a-z][a-z0-9_]{0,31}")
+
+
+def _num(v, lo, hi):
+    if type(v) not in (int, float) or not math.isfinite(v) or not lo <= v <= hi:
+        raise ValueError("Số đo không hợp lệ.")
+    return float(v)
+
+
+def clean_edit(edit: dict[str, Any], card: dict[str, Any]) -> dict[str, Any]:
+    """Kiểm tra một chỗ sửa tay trước khi lưu. Chỉ nhận số do giảng viên nhập hoặc hộp của người vẽ."""
+    op = edit.get("op")
+    out: dict[str, Any] = {"op": op}
+    if card["kind"] == "consensus" and op not in ("set", "delete"):
+        raise ValueError("Thao tác không hợp lệ với vật của bản gộp.")
+    if card["kind"] == "minority" and op != "add":
+        raise ValueError("Vật ít người vẽ chỉ có thể thêm vào đáp án.")
+    if op == "delete":
+        return out
+    if edit.get("size") is not None:
+        size = edit["size"]
+        if not isinstance(size, list) or len(size) != 3:
+            raise ValueError("Kích thước không hợp lệ.")
+        out["size"] = [round(_num(v, 0.05, 30), 3) for v in size]
+    if op == "set":
+        off = edit.get("off") or [0, 0, 0, 0]
+        if not isinstance(off, list) or len(off) != 4:
+            raise ValueError("Độ dời không hợp lệ.")
+        out["off"] = [round(_num(off[0], -10, 10), 3), round(_num(off[1], -10, 10), 3),
+                      round(_num(off[2], -5, 5), 3), round(_num(off[3], -math.pi, math.pi), 4)]
+    if op == "add":
+        who = edit.get("who")
+        if who not in (card.get("_src") or {}):
+            raise ValueError("Chọn một người đã vẽ vật này.")
+        out["who"] = who
+    if edit.get("label") is not None:
+        if not isinstance(edit["label"], str) or not _LABEL.fullmatch(edit["label"]):
+            raise ValueError("Loại vật không hợp lệ.")
+        out["label"] = edit["label"]
+    if op == "set" and not out.get("size") and not any(out["off"]) and not out.get("label"):
+        raise ValueError("Chưa có gì thay đổi.")
+    return out
+
+
+class CardEdits:
+    """Chỗ sửa tay theo từng bản đồng thuận: {"edits": {key: edit}, "log": [{key, prev, at}]}."""
+
+    def __init__(self, root: Path):
+        self.root = Path(root) / "card_edits"
+        self.lock = threading.Lock()
+
+    def _path(self, review_id: str) -> Path:
+        if not isinstance(review_id, str) or not _ID.fullmatch(review_id):
+            raise ValueError("Mã bản đồng thuận không hợp lệ.")
+        return self.root / f"{review_id}.json"
+
+    def get(self, review_id: str) -> dict[str, Any]:
+        p = self._path(review_id)
+        try:
+            data = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+        except (OSError, ValueError):
+            data = {}
+        return {"edits": data.get("edits") or {}, "log": data.get("log") or []}
+
+    def _write(self, review_id: str, data: dict[str, Any]) -> None:
+        self.root.mkdir(parents=True, exist_ok=True)
+        p = self._path(review_id)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(p)
+
+    def set(self, review_id: str, key: str, edit: dict[str, Any] | None) -> dict[str, Any]:
+        if not isinstance(key, str) or not _KEY.fullmatch(key):
+            raise ValueError("Mã thẻ không hợp lệ.")
+        with self.lock:
+            data = self.get(review_id)
+            data["log"].append({"key": key, "prev": data["edits"].get(key), "at": datetime.now(timezone.utc).isoformat()})
+            data["log"] = data["log"][-500:]
+            if edit is None:
+                data["edits"].pop(key, None)
+            else:
+                data["edits"][key] = edit
+            self._write(review_id, data)
+            return data
+
+    def undo(self, review_id: str, key: str) -> dict[str, Any]:
+        with self.lock:
+            data = self.get(review_id)
+            for i in range(len(data["log"]) - 1, -1, -1):
+                if data["log"][i]["key"] == key:
+                    prev = data["log"].pop(i)["prev"]
+                    if prev is None:
+                        data["edits"].pop(key, None)
+                    else:
+                        data["edits"][key] = prev
+                    break
+            else:
+                data["edits"].pop(key, None)
+            self._write(review_id, data)
+            return data
+
+    def copy(self, src: str, dst: str) -> None:
+        with self.lock:
+            self._write(dst, self.get(src))
+
+
+def _shape(ann: dict[str, Any], edit: dict[str, Any], label_id: int | None) -> None:
+    if edit.get("size"):
+        ann["scale"] = list(edit["size"])
+    du, dv, dz, dyaw = edit.get("off") or (0, 0, 0, 0)
+    yaw = float(ann["rotation"][2])
+    pos = ann["position"]
+    ann["position"] = [round(pos[0] + du * math.cos(yaw) - dv * math.sin(yaw), 5),
+                       round(pos[1] + du * math.sin(yaw) + dv * math.cos(yaw), 5), round(pos[2] + dz, 5)]
+    ann["rotation"] = [ann["rotation"][0], ann["rotation"][1], round((yaw + dyaw + math.pi) % (2 * math.pi) - math.pi, 6)]
+    if label_id is not None:
+        ann["label_id"] = label_id
+
+
+def apply_edits(data: dict[str, Any], edits: dict[str, dict], cards: dict[str, dict]) -> int:
+    """Áp các chỗ sửa tay lên đáp án Datumaro (sửa tại chỗ). Trả về số hộp sau khi sửa."""
+    labels = data["categories"]["label"]["labels"]
+
+    def lid(name: str | None) -> int | None:
+        if not name:
+            return None
+        for i, obj in enumerate(labels):
+            if obj["name"] == name:
+                return i
+        labels.append({"name": name, "parent": "", "attributes": []})
+        return len(labels) - 1
+
+    items = {it["id"]: it for it in data["items"]}
+    tids = [a.get("attributes", {}).get("track_id", 0) for it in data["items"] for a in it["annotations"]]
+    next_tid = max([t for t in tids if isinstance(t, int)] + [0]) + 1
+    for key in sorted(edits):
+        edit, card = edits[key], cards.get(key)
+        if not card:
+            continue
+        if card["kind"] == "consensus":
+            tid = card["track"]
+            label_id = lid(edit.get("label"))
+            for it in data["items"]:
+                keep = []
+                for ann in it["annotations"]:
+                    if ann.get("attributes", {}).get("track_id") == tid:
+                        if edit["op"] == "delete":
+                            continue
+                        _shape(ann, edit, label_id)
+                    keep.append(ann)
+                it["annotations"] = keep
+        elif edit["op"] == "add":
+            src = (card.get("_src") or {}).get(edit["who"]) or {}
+            tid, next_tid = next_tid, next_tid + 1
+            for fid, sb in src.items():
+                it = items.get(fid)
+                if it is None:
+                    continue
+                ann = {"id": len(it["annotations"]), "type": "cuboid_3d",
+                       "attributes": {"occluded": False, "track_id": tid, "keyframe": True, "outside": False},
+                       "group": 0, "label_id": lid(edit.get("label") or sb[0]),
+                       "position": [float(sb[2]), float(sb[3]), float(sb[4])],
+                       "rotation": [float(sb[8]), float(sb[9]), float(sb[10])],
+                       "scale": [float(sb[5]), float(sb[6]), float(sb[7])]}
+                _shape(ann, {"size": edit.get("size")}, None)
+                it["annotations"].append(ann)
+    for it in data["items"]:
+        for i, ann in enumerate(it["annotations"]):
+            ann["id"] = i
+    return sum(len(it["annotations"]) for it in data["items"])
+
+
+def copy_decisions(store: CardDecisions, src: str, dst: str) -> None:
+    data = store.get(src)
+    if data:
+        store.root.mkdir(parents=True, exist_ok=True)
+        store._path(dst).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")

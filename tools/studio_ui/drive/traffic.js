@@ -4,8 +4,8 @@ const {trafficModel,animateTraffic}=(()=>{
  const T=THREE, pi=Math.PI, sides=[-1,1]
  const unitBox=new T.BoxGeometry(),unitBall=new T.SphereGeometry(1,10,7)
  const tyre=0x20232a,trim=0x29323b,glass=0x304051,silver=0xa6b3bb,led=0xff2835
- const bodyMaterial=new T.MeshPhongMaterial({vertexColors:true,shininess:40,specular:0x25282f})
- const clothMaterial=new T.MeshLambertMaterial({vertexColors:true})
+ const bodyMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:.32,metalness:.28,envMapIntensity:1.05})
+ const clothMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:.85,metalness:.02})
  const cyl=new T.CylinderGeometry(1,1,1,20),thin=new T.CylinderGeometry(1,1,1,8)
  class Part{
   constructor(){this.xyz=[];this.rgb=[];this.nrm=[];this.idx=[]}
@@ -248,16 +248,79 @@ const {trafficModel,animateTraffic}=(()=>{
   }
   p.mesh(g)
  }
+ function suvVehicle(g,v){
+  const p=new Part()
+  const paint=[0xdbe2ea,0x33475b,0x7d8a96,0x9e3c3c,0x274c5b,0xbfc5cc][v]
+  shadow(g,3.6,6.5)
+  // Higher ground clearance + bold SUV beltline & boxy rear cabin
+  p.shell(paint,[[-2.38,.78,.31,.88],[-2.26,.94,.26,.98],[-2.02,1.02,.25,1.08],[-1.42,1.04,.24,1.14],[-.85,1.03,.24,1.16],[.95,1.03,.25,1.18],[1.62,1.04,.26,1.19],[2.16,.98,.28,1.14],[2.34,.88,.33,1.04]])
+  p.shell(glass,[[-1.24,.91,1.08,1.16],[-.52,.89,1.10,1.68,.92],[.58,.89,1.12,1.72,.92],[1.78,.89,1.12,1.68,.91],[2.18,.89,1.12,1.18]])
+  p.shell(paint,[[-.50,.84,1.66,1.72],[.58,.83,1.69,1.76],[1.80,.83,1.66,1.73]])
+  // Lower black cladding & skid plates
+  p.box(tyre,0,.28,0,1.74,.16,4.54)
+  p.box(trim,0,.46,-2.38,1.38,.28,.04)
+  p.box(silver,0,.30,-2.36,1.04,.11,.05)
+  p.box(trim,0,.42,2.34,1.64,.22,.07)
+  p.box(silver,0,.30,2.36,1.06,.10,.05)
+  // Grille & plates
+  p.box(0x232b34,0,.76,-2.38,.96,.24,.03)
+  p.box(0xe6ecf2,0,.48,-2.40,.42,.11,.015)
+  p.box(0xffecd1,0,.72,2.37,.42,.11,.02)
+  for(const s of sides){
+   // Roof rails
+   p.box(silver,s*.72,1.78,.56,.045,.065,2.32)
+   // Pillars & side cladding
+   p.tube(paint,[s*.88,1.10,-1.20],[s*.80,1.68,-.52],.058,.048)
+   p.tube(paint,[s*.80,1.68,1.76],[s*.88,1.12,2.14],.085,.105)
+   p.box(trim,s*.89,1.38,.12,.03,.54,.11)
+   p.box(trim,s*.89,1.38,1.18,.03,.54,.12)
+   p.box(trim,s*1.02,.30,0,.045,.15,2.46)
+   // Mirrors, headlights & LED taillights
+   p.tube(trim,[s*.92,1.12,-.74],[s*1.08,1.20,-.76],.024)
+   p.oval(paint,s*1.10,1.21,-.76,.11,.07,.085)
+   p.box(0xf4fbff,s*.68,.84,-2.36,.44,.11,.05,0,-s*.20)
+   p.box(0xa01828,s*.70,.94,2.35,.44,.14,.05,0,s*.10)
+   p.box(led,s*.70,.97,2.37,.40,.04,.02,0,s*.10)
+  }
+  p.mesh(g)
+  for(let z of [-1.48,1.48])axle(g,z,.40,1.04,.24,6)
+ }
+ function trafficCone(g){
+  const p=new Part()
+  shadow(g,.85,.85)
+  p.box(tyre,0,.035,0,.46,.07,.46)
+  p.append(new T.CylinderGeometry(.045,.20,.72,14).translate(0,.42,0),0xf25c19)
+  p.append(new T.CylinderGeometry(.088,.138,.15,14).translate(0,.52,0),0xf7f9fb)
+  p.append(new T.CylinderGeometry(.145,.180,.12,14).translate(0,.28,0),0xf7f9fb)
+  p.mesh(g)
+ }
+ function barrierModel(g,v){
+  const p=new Part(),red=v%2===0?0xe84a22:0xe69f1e
+  shadow(g,1.1,2.2)
+  // Jersey / safety barrier with reflective red-white stripes
+  p.box(0x3a424c,0,.09,0,.58,.18,1.86)
+  p.box(red,0,.48,0,.44,.62,1.82)
+  for(let k=-2;k<=2;k++){
+   const c=k%2===0?0xf6f8fa:red
+   p.box(c,0,.64,k*.34,.46,.22,.28)
+  }
+  p.box(0xd7dde4,0,.84,0,.28,.08,1.76)
+  p.mesh(g)
+ }
  function trafficModel(kind,variant=0){
   const g=new T.Group(),v=Math.abs(variant|0)%6
   g.userData.phase=v*1.073
   if(kind==='pedestrian')pedestrian(g,v)
+  else if(kind==='suv')suvVehicle(g,v)
   else if(kind==='car')smallVehicle(g,v)
-  else if(kind==='bus'||kind==='truck')commercial(g,v,kind==='bus')
+  else if(kind==='bus'||kind==='truck'||kind==='trailer'||kind==='construction_vehicle')commercial(g,v,kind==='bus')
+  else if(kind==='traffic_cone'||kind==='cone')trafficCone(g)
+  else if(kind==='barrier'||kind==='movable_object.barrier')barrierModel(g,v)
   else cycle(g,v,kind==='motorcycle')
   return g
  }
  function animateTraffic(obj,kind,distanceMetres=0,speedMetresPerSec=0){
+  if(kind==='traffic_cone'||kind==='cone'||kind==='barrier'||kind==='movable_object.barrier')return
   if(kind!=='pedestrian'){
    for(let child of obj.children)if(child.userData.radius)child.rotation.x=-distanceMetres/child.userData.radius
    return
