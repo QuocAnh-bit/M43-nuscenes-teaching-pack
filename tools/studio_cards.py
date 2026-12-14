@@ -515,12 +515,40 @@ def _ground_ring(p: np.ndarray, c: list[Any]) -> float | None:
     return None
 
 
+def _box_r(p: np.ndarray, c: list[Any]) -> np.ndarray:
+    """Khoảng cách chuẩn hoá của từng điểm tới tâm hộp c: <= 1 là nằm trong hộp (chuẩn max theo nửa kích thước)."""
+    yc = _yaw(c)
+    d = p[:, :3] - np.array([c[2], c[3], c[4]], dtype=float)
+    u = d[:, 0] * math.cos(yc) + d[:, 1] * math.sin(yc)
+    v = -d[:, 0] * math.sin(yc) + d[:, 1] * math.cos(yc)
+    h = [max(float(c[i]) / 2, 0.05) for i in (5, 6, 7)]
+    return np.maximum(np.maximum(np.abs(u) / h[0], np.abs(v) / h[1]), np.abs(d[:, 2]) / h[2])
+
+
+def _drop_neighbours(p: np.ndarray, b: list[Any], others: list[list[Any]], half: tuple[float, float, float]) -> np.ndarray:
+    """Bỏ điểm thuộc vật khác đứng sát (vd hai người đi bộ cạnh nhau): điểm nằm trong hộp đáp án của vật khác ở
+    cùng khung và gần vật đó hơn vật đang xét. Chỉ dùng hộp đã có trong đáp án, không đoán."""
+    yc = _yaw(b)
+    d = p[:, :3] - np.array([b[2], b[3], b[4]], dtype=float)
+    u = d[:, 0] * math.cos(yc) + d[:, 1] * math.sin(yc)
+    v = -d[:, 0] * math.sin(yc) + d[:, 1] * math.cos(yc)
+    near = p[(np.abs(u) < half[0]) & (np.abs(v) < half[1]) & (np.abs(d[:, 2]) < half[2])]
+    if not len(near) or not others:
+        return near
+    mine, drop = _box_r(near, b), np.zeros(len(near), dtype=bool)
+    for o in others:
+        r = _box_r(near, o)
+        drop |= (r <= 1.0) & (r < mine)
+    return near[~drop]
+
+
 def gather_fit_points(overview: dict[str, Any], track: Any, points: Callable[[str], np.ndarray | None],
                       half: tuple[float, float, float],
                       plane: Callable[[np.ndarray], tuple[np.ndarray, float]] | None = None) -> dict[str, Any]:
     """Gom điểm LiDAR của một vật qua nhiều khung, mỗi khung đổi về hệ của hộp đáp án ở chính khung đó.
     Trả {"pts": mảng N×3 (m), "ground": độ cao mặt đất (m, hệ của hộp) hoặc None, "frames": số khung}."""
     seen = [(fid, b) for fid, fr in overview["frames"].items() for b in fr.get("ref") or [] if b[1] == track]
+    others = {fid: [o for o in fr.get("ref") or [] if o[1] != track] for fid, fr in overview["frames"].items()}
     if len(seen) > FIT_FRAMES:
         seen = [seen[i] for i in np.linspace(0, len(seen) - 1, FIT_FRAMES).astype(int)]
     chunks, grounds, views, used = [], [], [], 0
@@ -530,7 +558,8 @@ def gather_fit_points(overview: dict[str, Any], track: Any, points: Callable[[st
             continue
         p = np.asarray(p, dtype=float)
         used += 1
-        loc = np.asarray(_crop(p, b, half), dtype=float).reshape(-1, 3) / 100.0
+        loc = np.asarray(_crop(_drop_neighbours(p, b, others.get(fid) or [], half), b, half),
+                         dtype=float).reshape(-1, 3) / 100.0
         chunks.append(loc)
         # hướng từ vật tới cảm biến LiDAR (gốc của khung), trong hệ của hộp: biết mặt nào bị khuất
         yb, dist = _yaw(b), math.hypot(float(b[2]), float(b[3]))

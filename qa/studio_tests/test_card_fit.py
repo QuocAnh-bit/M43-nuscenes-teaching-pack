@@ -21,6 +21,13 @@ def car_points(cx, cy, yaw, L=4.2, W=1.8, H=1.5, ground=-1.0, n=1500, seed=0, sl
     return np.vstack([car, g])
 
 
+def ped_points(cx, cy, n=400, seed=0, ground=-1.0):
+    """Điểm trên thân một người đi bộ (trụ bán kính ~0.2 m, cao 1.7 m) đứng trên mặt đất."""
+    rng = np.random.default_rng(seed)
+    a, rad = rng.uniform(0, 2 * math.pi, n), rng.uniform(0.15, 0.25, n)
+    return np.c_[cx + rad * np.cos(a), cy + rad * np.sin(a), ground + rng.uniform(0.05, 1.7, n)]
+
+
 def main():
     ok = 0
     # 1) hộp đáp án lệch tâm, quá to, lơ lửng -> ôm sát về đúng xe, giữ hướng, đáy chạm đất
@@ -89,7 +96,29 @@ def main():
     fit9 = fit_box(few, got["ground"], {**box, "H": 1.6, "dz": -0.4})
     assert abs((fit9["dz"] + fit9["H"] / 2) - 0.4) < 0.02 and any("vật xa" in n for n in fit9["notes"]), fit9
     ok += 1
-    print(f"==> {ok}/9 test PASS")
+    # 10) hai người đi bộ đứng sát nhau (tâm cách 0.6 m): không nuốt điểm của người bên cạnh đã có hộp riêng
+    rng = np.random.default_rng(1)
+    gnd = np.c_[rng.uniform(4, 16, 3000), rng.uniform(-6, 6, 3000), -1.0 + rng.normal(0, .01, 3000)]
+    pts10 = np.vstack([ped_points(10, 0, seed=1), ped_points(10, 0.6, seed=2), gnd])
+    a = ["pedestrian", 3, 10.05, 0.05, -0.1, 0.9, 0.9, 1.9, 0, 0, 0.0]
+    b = ["pedestrian", 4, 10.0, 0.62, -0.1, 0.7, 0.7, 1.9, 0, 0, 0.0]
+    ov10 = {"frames": {"f0": {"ref": [a, b]}}}
+    got10 = gather_fit_points(ov10, 3, lambda fid: pts10, (2.0, 2.0, 2.0))
+    fit10 = fit_box(got10["pts"], got10["ground"], {"du": 0, "dv": 0, "dz": 0, "dyaw": 0, "L": 0.9, "W": 0.9, "H": 1.9},
+                    view=got10["view"])
+    assert fit10["W"] < 0.7 and abs(fit10["dv"] - (-0.05)) < 0.12, fit10   # rộng thật 0.5 m, tâm thật lệch -5 cm
+    ok += 1
+    # 11) xe tải 10 m, nửa trước bị xe khác che, cảm biến phía sau: mặt sau áp vào điểm, giữ chiều dài cũ
+    tr = car_points(20, 8, 0.0, L=10, W=2.5, H=3.4, n=4000, seed=5)
+    vis = tr[~((tr[:, 0] > 21) & (tr[:, 2] > -0.99))]
+    t = ["truck", 9, 20.2, 8.1, 0.75, 10.3, 2.7, 3.6, 0, 0, 0.0]
+    got11 = gather_fit_points({"frames": {"f0": {"ref": [t]}}}, 9, lambda fid: vis, (6.5, 3.0, 3.0))
+    fit11 = fit_box(got11["pts"], got11["ground"], {"du": 0, "dv": 0, "dz": 0, "dyaw": 0, "L": 10.3, "W": 2.7, "H": 3.6},
+                    view=got11["view"])
+    assert fit11["L"] > 10.0 and abs((fit11["du"] - fit11["L"] / 2) - (-5.2)) < 0.2, fit11   # mặt sau thật ở -5.2 m
+    assert abs(fit11["W"] - 2.5) < 0.25 and abs(fit11["H"] - 3.4) < 0.25, fit11
+    ok += 1
+    print(f"==> {ok}/11 test PASS")
 
 
 if __name__ == "__main__":

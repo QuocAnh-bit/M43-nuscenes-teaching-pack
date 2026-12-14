@@ -907,6 +907,7 @@ def _card_of(review_id: str, key: str) -> dict[str, Any]:
 
 
 _FIT_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
+_FIT_LOCK = threading.Lock()
 
 
 def _card_fit(review_id: str, key: str, box: Any) -> dict[str, Any]:
@@ -924,7 +925,8 @@ def _card_fit(review_id: str, key: str, box: Any) -> dict[str, Any]:
             raise ValueError("Hộp hiện tại không hợp lệ.")
         clean[k] = float(v)
     ck = (review_id, key)
-    if ck not in _FIT_CACHE:
+    got = _FIT_CACHE.get(ck)   # giữ bản trong biến: luồng khác có dọn bộ nhớ tạm cũng không làm hỏng yêu cầu này
+    if got is None:
         record = REVIEWS.get(review_id)
         zp = _pack_root(record["pack_id"]) / "student" / f"{record['scene_id']}_student.zip"
         if not zp.is_file():
@@ -935,10 +937,11 @@ def _card_fit(review_id: str, key: str, box: Any) -> dict[str, Any]:
             raise ValueError("Không tìm thấy bản gộp của lần đồng thuận này.")
         getter, _ = points_from_student_zip(zp)
         half = tuple(max(float(h), 2.0) for h in card["half"])
-        if len(_FIT_CACHE) > 40:
-            _FIT_CACHE.clear()
-        _FIT_CACHE[ck] = gather_fit_points(overview, card["track"], getter, half, plane=ground_plane)
-    got = _FIT_CACHE[ck]
+        got = gather_fit_points(overview, card["track"], getter, half, plane=ground_plane)
+        with _FIT_LOCK:
+            if len(_FIT_CACHE) >= 40:   # bỏ bản cũ nhất thay vì xoá sạch
+                _FIT_CACHE.pop(next(iter(_FIT_CACHE)), None)
+            _FIT_CACHE[ck] = got
     out = fit_box(got["pts"], got["ground"], clean, view=got.get("view"))
     pts = got["pts"]
     if len(pts) > 3000:  # điểm đã dùng, để giảng viên tự kiểm trên 3 hình
@@ -1262,7 +1265,38 @@ def _job_summary(jobs: list[dict[str, Any]]) -> tuple[str, str]:
     return j.get("state", ""), j.get("stage", "")
 
 
+def _create_loaded_task(client: Any, name: str, labels: list, stu_zip: Path,
+                        assignee: int | None = None) -> tuple[int, dict[str, Any]]:
+    """Tạo task CVAT và tải gói dữ liệu lên. Tải lỗi thì xoá task vừa tạo (không để lại task rỗng trên CVAT,
+    vì task rỗng trùng tên sẽ làm lần giao sau tưởng là đã giao) rồi báo lỗi."""
+    tid = int(client.create_task(name, labels, assignee=assignee)["id"]) if assignee is not None \
+        else int(client.create_task(name, labels)["id"])
+    try:
+        return tid, client.upload_student_zip(tid, stu_zip)
+    except Exception as exc:
+        try:
+            client.delete_task(tid)
+            note = f" Đã xoá task #{tid} vừa tạo."
+        except Exception:
+            note = f" Chưa xoá được task #{tid} vừa tạo, hãy xoá tay trên CVAT."
+        raise RuntimeError(_friendly_cvat_error(exc) + note) from exc
+
+
 LABEL_ASSIGN_MAX = 50
+
+
+def _label_prefix(pack_id: str, scene_id: str) -> str:
+    return f"M43-QA-{pack_id}-{scene_id}-"
+
+
+def _cvat_label_tasks(client: Any, pack_id: str, scene_id: str) -> dict[str, Any]:
+    """Ai đã có task gán nhãn của cảnh này trên CVAT (theo tên task), để giảng viên thấy trước khi giao."""
+    if not client.org:
+        return {"ok": True, "tasks": []}
+    prefix = _label_prefix(pack_id, scene_id)
+    tasks = [{"username": t["name"][len(prefix):], "task_id": int(t["id"]), "size": t["size"], "url": t["url"]}
+             for t in client.find_tasks_by_prefix(prefix)]
+    return {"ok": True, "tasks": [t for t in tasks if t["username"]]}
 
 
 def _cvat_assign_label(client: Any, body: dict[str, Any], labels: list, pack_id: str, scene_id: str,
@@ -1287,17 +1321,23 @@ def _cvat_assign_label(client: Any, body: dict[str, Any], labels: list, pack_id:
         if not member:
             results.append({"user_id": uid, "status": "error", "error": "Không thuộc tổ chức này."})
             continue
-        name = f"M43-QA-{pack_id}-{scene_id}-{member['username']}"
+        name = _label_prefix(pack_id, scene_id) + member["username"]
         row = {"user_id": uid, "username": member["username"]}
         try:
             found = client.find_tasks_by_name(name)
             if found:
-                results.append({**row, "status": "skipped", "task_id": int(found[0]["id"])})
+                old = found[0]
+                if old.get("size", 1) > 0:
+                    results.append({**row, "status": "skipped", "task_id": int(old["id"])})
+                else:  # task cùng tên nhưng chưa có dữ liệu: lần trước tải hỏng hoặc CVAT còn đang xử lý
+                    results.append({**row, "status": "error", "task_id": int(old["id"]),
+                                    "error": f"Đã có task #{old['id']} nhưng task chưa có dữ liệu (lần giao trước tải lỗi "
+                                             "hoặc CVAT còn đang xử lý). Kiểm tra trên CVAT; nếu hỏng thì xoá task rồi giao lại."})
                 continue
-            tid = int(client.create_task(name, labels, assignee=uid)["id"])
-            up = client.upload_student_zip(tid, stu_zip)
+            tid, up = _create_loaded_task(client, name, labels, stu_zip, assignee=uid)
             client.assign_task(tid, uid)
-            results.append({**row, "status": "assigned", "task_id": tid, "url": up.get("url")})
+            results.append({**row, "status": "assigned", "task_id": tid, "url": up.get("url"),
+                            "pending": bool(up.get("pending"))})
         except Exception as exc:  # một người lỗi không chặn những người còn lại
             results.append({**row, "status": "error", "error": _friendly_cvat_error(exc)})
     done = [r for r in results if r["status"] == "assigned"]
@@ -1348,10 +1388,10 @@ def _cvat_assign_batch(client: CVATClient, body: dict[str, Any], labels: list[di
                 results.append(res)
                 continue
             tname = f"M43-{pack_id}-{scene_id}-{uname}"
-            task = client.create_task(tname, labels, assignee=uid)
-            tid = int(task["id"])
+            tid, up = _create_loaded_task(client, tname, labels, stu_zip, assignee=uid)
             res["task_id"] = tid
-            up = client.upload_student_zip(tid, stu_zip)
+            if up.get("pending"):
+                res["note"] = "CVAT còn đang xử lý dữ liệu, mở task sau ít phút."
             info = client.assign_task(tid, uid)   # đảm bảo task + job đều gán đúng người, đọc lại để xác nhận
             state, stage = _job_summary(info["jobs"])
             rec = {"id": uuid.uuid4().hex[:8], "base": base, "org": client.org, "owner": _owner(client), "pack_id": pack_id, "scene_id": scene_id,
@@ -1986,6 +2026,9 @@ class M43Handler(BaseHTTPRequestHandler):
                 raise ValueError("Bộ đề hoặc cảnh không hợp lệ.")
             stu_zip = root / "student" / f"{scene_id}_student.zip"
             tea_zip = _answer(pack_id, scene_id)
+            if path == "/api/cvat/label_tasks":
+                self._send_json(_cvat_label_tasks(client, pack_id, scene_id))
+                return
             if path == "/api/cvat/assign_label":
                 # Separate production task, never added to classroom assignments.
                 self._send_json(_cvat_assign_label(client, body, labels, pack_id, scene_id, stu_zip))
@@ -1999,9 +2042,7 @@ class M43Handler(BaseHTTPRequestHandler):
                     raise FileNotFoundError(f"Không thấy {stu_zip}.")
                 stu_name = str(body.get("student_name", "HocVien")).strip() or "HocVien"
                 tname = f"M43-{pack_id}-{scene_id}-{stu_name}"
-                task = client.create_task(tname, labels)
-                tid = int(task["id"])
-                up = client.upload_student_zip(tid, stu_zip)
+                tid, up = _create_loaded_task(client, tname, labels, stu_zip)
                 self._send_json({"ok": True, "task_id": tid, "task_name": tname, "url": up["url"], "tasks": client.list_tasks()})
                 return
 
@@ -2013,9 +2054,7 @@ class M43Handler(BaseHTTPRequestHandler):
                 created = []
                 for who in (na, nb):
                     tname = f"M43-QA-{pack_id}-{scene_id}-{who}"
-                    task = client.create_task(tname, labels)
-                    tid = int(task["id"])
-                    up = client.upload_student_zip(tid, stu_zip)
+                    tid, up = _create_loaded_task(client, tname, labels, stu_zip)
                     created.append({"who": who, "task_id": tid, "task_name": tname, "url": up["url"]})
                 self._send_json({"ok": True, "created": created, "tasks": client.list_tasks()})
                 return
@@ -2029,9 +2068,7 @@ class M43Handler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True, "existed": True, "task_id": dup["id"], "task_name": tname, "url": dup["url"],
                                      "tasks": client.list_tasks(100)})
                     return
-                task = client.create_task(tname, labels)
-                tid = int(task["id"])
-                up = client.upload_student_zip(tid, stu_zip)
+                tid, up = _create_loaded_task(client, tname, labels, stu_zip)
                 client.upload_teacher_annotations(tid, tea_zip, fmt="Datumaro 3D 1.0")
                 self._send_json({"ok": True, "task_id": tid, "task_name": tname, "url": up["url"], "tasks": client.list_tasks(100)})
                 return
