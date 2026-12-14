@@ -321,8 +321,34 @@ function frameRoad(f){
  }
  f._road.visible=true;frameRoadOn=f._road
 }
+// Dựng cảnh: điểm LiDAR thật của khung đang xem, tô màu bằng 6 camera (không phải nhãn).
+const cloudMat=new T.PointsMaterial({size:.17,vertexColors:true,sizeAttenuation:true})
+const clouds=new Map()
+let cloudOn=null
+function loadCloud(f){
+ if(!f?.cloud||clouds.has(f.id))return
+ const entry={pts:null};clouds.set(f.id,entry)
+ fetch(f.cloud.url).then(r=>r.ok?r.arrayBuffer():null).then(buf=>{
+  if(!buf)return
+  const n=f.cloud.n,q=new Int16Array(buf,0,n*3),c=new Uint8Array(buf,n*6,n*3)
+  const pos=new Float32Array(n*3),col=new Float32Array(n*3)
+  for(let i=0;i<n*3;i++){pos[i]=q[i]/100;col[i]=c[i]/255}
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('color',new T.BufferAttribute(col,3))
+  const pts=new T.Points(g,cloudMat);pts.position.set(f.cloud.origin[0],0,f.cloud.origin[1]);pts.visible=false;pts.frustumCulled=false
+  scene.add(pts);entry.pts=pts
+  if(cloudOn===f.id)pts.visible=true
+ }).catch(()=>{})
+}
+function frameCloud(f,next){
+ if(!f?.cloud)return
+ for(const [id,e] of clouds)if(e.pts)e.pts.visible=id===f.id
+ cloudOn=f.id;loadCloud(f);loadCloud(next)
+ const idx=d.frames.indexOf(f)
+ for(const [id,e] of clouds){const j=d.frames.findIndex(x=>x.id===id);if(Math.abs(j-idx)>3&&e.pts){scene.remove(e.pts);e.pts.geometry.dispose();clouds.delete(id)}}
+}
 function drawWorld(f,next,u,issue,show){
- frameRoad(f)
+ frameRoad(f);frameCloud(f,next)
  const key=show==='student'?'cmp':'ref',focus=key==='cmp'?issue?.cmp_idx:issue?.ref_idx
  const pair=focusPair(f,issue,key)
  inspection.visible=!!pair

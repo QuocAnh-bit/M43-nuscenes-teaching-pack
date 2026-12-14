@@ -240,3 +240,72 @@ def write_scene_geometry(pack_dir: Path, scene_id: str, reuse_poses: bool = Fals
             "icp_fit_min": min(geo["icp_fit"]) if continuous else None,
             "path_m": round(float(sum(np.linalg.norm(np.diff([np.array(T)[:2, 3] for T in geo["poses"]], axis=0), axis=1))), 1)
             if continuous else None}
+
+
+def write_scene_cloud(pack_dir: Path, scene_id: str, voxel: float = 0.14, radius: float = 55.0) -> dict[str, Any]:
+    """Dựng cảnh: điểm LiDAR từng khung, tô màu bằng 6 camera, sẵn ở hệ toạ độ của Mô phỏng 3D.
+
+    Mỗi khung một file <pack>/calib/<scene>_cloud/<frame>.bin:
+      int16[N*3] toạ độ (X, Y = độ cao trên mặt đường, Z) theo cm, tính từ gốc của khung (origin trong json)
+      uint8[N*3]  màu RGB lấy từ pixel camera (điểm ngoài mọi ảnh: tô xám theo độ cao)
+    Chỉ là dữ liệu đo (điểm + ảnh), không có nhãn.
+    """
+    from PIL import Image
+
+    pack_dir = Path(pack_dir)
+    cal = json.loads((pack_dir / "calib" / f"{scene_id}.json").read_text(encoding="utf-8"))["cameras"]
+    gp = pack_dir / "calib" / f"{scene_id}_geometry.json"
+    geo = json.loads(gp.read_text(encoding="utf-8")) if gp.is_file() else {}
+    img_root = pack_dir / "student" / scene_id / "related_images" / "default"
+    out_dir = pack_dir / "calib" / f"{scene_id}_cloud"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    flip = np.diag([1.0, -1.0, 1.0])
+    meta, total = {}, 0
+    with zipfile.ZipFile(pack_dir / "student" / f"{scene_id}_student.zip") as zf:
+        names = sorted(n for n in zf.namelist() if n.startswith("pointcloud/") and n.endswith(".pcd"))
+        for i, n in enumerate(names):
+            fid = Path(n).stem
+            p = read_pcd_bytes(zf.read(n))
+            r = np.hypot(p[:, 0], p[:, 1])
+            p = p[(r < radius) & ~((np.abs(p[:, 0]) < 1.3) & (np.abs(p[:, 1]) < 2.8))]
+            p = _voxel(p, voxel)
+            nrm, d = ground_plane(p)
+            h = p @ nrm + d
+            keep = (h > -0.4) & (h < 12)
+            p, h = p[keep], h[keep]
+            col = np.zeros((len(p), 3), np.uint8)
+            got = np.zeros(len(p), bool)
+            depth_best = np.full(len(p), np.inf)
+            for slot, c in cal.items():
+                f = img_root / fid / f"{slot}.jpg"
+                if not f.is_file():
+                    continue
+                im = np.asarray(Image.open(f).convert("RGB"))
+                pc = p @ np.asarray(c["R"]).T + np.asarray(c["t"])
+                z = pc[:, 2]
+                uv = pc @ np.asarray(c["K"]).T
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    u, v = uv[:, 0] / z, uv[:, 1] / z
+                ok = (z > 0.5) & (u >= 0) & (u < im.shape[1] - 1) & (v >= 0) & (v < im.shape[0] - 1)
+                # điểm gần tâm ảnh hơn thì lấy màu ở camera đó (ít méo, ít lệch giờ chụp)
+                cu = np.abs(u - im.shape[1] / 2) / im.shape[1]
+                better = ok & (cu < depth_best)
+                col[better] = im[v[better].astype(int), u[better].astype(int)]
+                depth_best[better] = cu[better]
+                got |= better
+            g = np.clip(90 + h * 30, 60, 200).astype(np.uint8)
+            col[~got] = np.c_[g, g, g][~got]
+            if geo.get("continuous") and geo.get("frames") and fid in geo["frames"]:
+                T = np.asarray(geo["poses"][geo["frames"].index(fid)], dtype=float)
+                origin, M = flip @ T[:3, 3], flip @ T[:3, :3]
+            else:
+                origin, M = np.zeros(3), flip
+            w = p @ M.T  # quanh gốc khung
+            xyz = np.c_[w[:, 0], h, w[:, 1]]
+            q = np.clip(np.round(xyz * 100), -32767, 32767).astype("<i2")
+            (out_dir / f"{fid}.bin").write_bytes(q.tobytes() + col.tobytes())
+            meta[fid] = {"n": int(len(p)), "origin": [round(float(origin[0]), 3), round(float(origin[1]), 3)]}
+            total += len(p)
+    (out_dir / "index.json").write_text(json.dumps(meta), encoding="utf-8")
+    size = sum(f.stat().st_size for f in out_dir.glob("*.bin"))
+    return {"scene": scene_id, "frames": len(meta), "points": total, "mb": round(size / 1e6, 1)}

@@ -818,7 +818,23 @@ def _render_drive(pack: str, sid: str, diff: dict[str, Any] | None = None) -> di
     cfg = yaml.safe_load((cfg_path if cfg_path.exists() else BASE_CONFIG_PATH).read_text(encoding="utf-8"))
     nusc, tokens = _resolve_nusc_scene(cfg, sid)
     own = _pack_geometry(_pack_root(pack), sid) if not tokens else None
-    return {"ok": True, "drive": build_drive(diff, scene, nusc, tokens, _euler_xyz_matrix, own)}
+    drive = build_drive(diff, scene, nusc, tokens, _euler_xyz_matrix, own)
+    _attach_scene_cloud(drive, _pack_root(pack), sid)
+    return {"ok": True, "drive": drive}
+
+
+def _attach_scene_cloud(drive: dict[str, Any], root: Path, sid: str) -> None:
+    """Gắn đường dẫn điểm LiDAR tô màu (dựng cảnh) cho từng khung, nếu bộ đề đã tính sẵn."""
+    folder = root / "calib" / f"{sid}_cloud"
+    try:
+        index = json.loads((folder / "index.json").read_text(encoding="utf-8"))
+        rel = folder.resolve().relative_to(REPO_ROOT.resolve()).as_posix()
+    except (OSError, ValueError):
+        return
+    for f in drive.get("frames", []):
+        meta = index.get(f.get("id"))
+        if isinstance(meta, dict) and re.fullmatch(r"[A-Za-z0-9_.-]+", str(f.get("id"))):
+            f["cloud"] = {"url": f"/files/{rel}/{f['id']}.bin", "n": int(meta["n"]), "origin": meta["origin"]}
 
 
 def _assignments_for(client: CVATClient) -> list[dict[str, Any]]:
