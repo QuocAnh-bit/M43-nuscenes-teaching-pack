@@ -72,6 +72,7 @@ from tools.studio_security import (  # noqa: E402
     ACCESS_COOKIE, access_cookie_ok, host_allowed, origin_allowed, resolve_public_file,
 )
 from tools.studio_drive import build_drive  # noqa: E402
+from converter.adapters.lidar_geometry import ground_plane  # noqa: E402
 from converter.adapters.scene_reconstructor import (  # noqa: E402
     build_frame_cloud_bytes,
     build_or_load_environment,
@@ -79,7 +80,8 @@ from converter.adapters.scene_reconstructor import (  # noqa: E402
 )
 from tools.studio_state import StudioState  # noqa: E402
 from tools.studio_review import ReviewStore  # noqa: E402
-from tools.studio_cards import CardDecisions, CardEdits, apply_edits, build_cards, clean_edit, copy_decisions  # noqa: E402
+from tools.studio_cards import (CardDecisions, CardEdits, apply_edits, build_cards, clean_edit, copy_decisions,  # noqa: E402
+                                fit_box, gather_fit_points)
 from functools import lru_cache
 
 UI_DIR = REPO_ROOT / "tools" / "studio_ui"
@@ -904,6 +906,48 @@ def _card_of(review_id: str, key: str) -> dict[str, Any]:
     return card
 
 
+_FIT_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
+
+
+def _card_fit(review_id: str, key: str, box: Any) -> dict[str, Any]:
+    """Nút "Ôm sát điểm LiDAR": co hộp đáp án của một vật theo điểm LiDAR gom từ nhiều khung, giữ hướng xe.
+    Chỉ tính hình học trên số đo; kết quả chỉ điền vào bộ sửa, giảng viên vẫn phải bấm lưu."""
+    card = _card_of(review_id, key)
+    if card["kind"] != "consensus" or not card.get("cons"):
+        raise ValueError("Chỉ ôm sát được vật đã có trong đáp án.")
+    if not isinstance(box, dict):
+        raise ValueError("Thiếu hộp hiện tại.")
+    clean = {}
+    for k, lo, hi in (("du", -10, 10), ("dv", -10, 10), ("dz", -5, 5), ("dyaw", -7, 7), ("L", 0.05, 30), ("W", 0.05, 30), ("H", 0.05, 30)):
+        v = box.get(k)
+        if type(v) not in (int, float) or not math.isfinite(v) or not lo <= v <= hi:
+            raise ValueError("Hộp hiện tại không hợp lệ.")
+        clean[k] = float(v)
+    ck = (review_id, key)
+    if ck not in _FIT_CACHE:
+        record = REVIEWS.get(review_id)
+        zp = _pack_root(record["pack_id"]) / "student" / f"{record['scene_id']}_student.zip"
+        if not zp.is_file():
+            raise ValueError("Không tìm thấy gói LiDAR của cảnh này.")
+        oid = (record.get("result") or {}).get("overview_id") or ""
+        overview = (_DIFF_STORE.get(oid) or STATE.load_diff(oid)) if re.fullmatch(r"[a-f0-9]{32}", oid) else None
+        if not overview:
+            raise ValueError("Không tìm thấy bản gộp của lần đồng thuận này.")
+        getter, _ = points_from_student_zip(zp)
+        half = tuple(max(float(h), 2.0) for h in card["half"])
+        if len(_FIT_CACHE) > 40:
+            _FIT_CACHE.clear()
+        _FIT_CACHE[ck] = gather_fit_points(overview, card["track"], getter, half, plane=ground_plane)
+    got = _FIT_CACHE[ck]
+    out = fit_box(got["pts"], got["ground"], clean, view=got.get("view"))
+    pts = got["pts"]
+    if len(pts) > 3000:  # điểm đã dùng, để giảng viên tự kiểm trên 3 hình
+        pts = pts[np.linspace(0, len(pts) - 1, 3000).astype(int)]
+    return {"ok": True, "box": {k: out[k] for k in ("du", "dv", "dz", "dyaw", "L", "W", "H")},
+            "points": out["points"], "frames": got["frames"], "ground": out["ground"], "notes": out["notes"],
+            "pts": np.round(pts * 100).astype(int).tolist()}
+
+
 def _apply_card_edits(review_id: str) -> dict[str, Any]:
     """Tạo bản chờ duyệt mới = bản gộp gốc + các chỗ sửa tay của giảng viên. Phê duyệt vẫn qua hàng đợi như cũ."""
     record = REVIEWS.get(review_id)
@@ -1700,6 +1744,15 @@ class M43Handler(BaseHTTPRequestHandler):
                 else:
                     data = EDITS.set(rid, key, clean_edit(body.get("edit") or {}, card))
                 self._send_json({"ok": True, "edits": data["edits"]})
+            except (ValueError, TypeError, KeyError, OSError, zipfile.BadZipFile) as exc:
+                self._send_json({"ok": False, "error": str(exc)}, 400)
+            return
+        if parsed.path == "/api/consensus/card_fit":
+            try:
+                if not isinstance(body, dict):
+                    raise ValueError("Yêu cầu không hợp lệ.")
+                REVIEWS.get(body.get("review"))
+                self._send_json(_card_fit(body.get("review"), body.get("key"), body.get("box")))
             except (ValueError, TypeError, KeyError, OSError, zipfile.BadZipFile) as exc:
                 self._send_json({"ok": False, "error": str(exc)}, 400)
             return

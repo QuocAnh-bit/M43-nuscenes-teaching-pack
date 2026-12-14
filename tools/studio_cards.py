@@ -464,6 +464,180 @@ def apply_edits(data: dict[str, Any], edits: dict[str, dict], cards: dict[str, d
     return sum(len(it["annotations"]) for it in data["items"])
 
 
+FIT_FRAMES = 30        # số khung tối đa gom điểm cho một vật
+FIT_MAX_POINTS = 12000
+
+
+def _ground_local(p: np.ndarray, c: list[Any], plane: tuple[np.ndarray, float] | None) -> float | None:
+    """Độ cao mặt đất dưới vật, trong hệ của hộp c (0 = tâm hộp). Ưu tiên điểm thấp quanh vật, rồi mới tới mặt đường.
+    Bỏ giá trị vô lý (cao hơn đáy hộp 40 cm hoặc thấp hơn 50 cm): quanh vật có thể không thấy mặt đất mà chỉ thấy
+    xe khác, tường, dải phân cách."""
+    bottom = -float(c[7]) / 2
+
+    def sane(g: float | None) -> float | None:
+        return g if g is not None and bottom - 0.5 < g < bottom + 0.4 else None
+    g = sane(_ground_ring(p, c))
+    if g is not None:
+        return g
+    if plane is not None and abs(float(plane[0][2])) > 0.5:
+        n, off = plane
+        zg = -(float(n[0]) * float(c[2]) + float(n[1]) * float(c[3]) + off) / float(n[2])
+        return sane(zg - float(c[4]))
+    return None
+
+
+def _ground_ring(p: np.ndarray, c: list[Any]) -> float | None:
+    yc = _yaw(c)
+    d = p[:, :3] - np.array([c[2], c[3], c[4]], dtype=float)
+    u = d[:, 0] * math.cos(yc) + d[:, 1] * math.sin(yc)
+    v = -d[:, 0] * math.sin(yc) + d[:, 1] * math.cos(yc)
+    near = (np.abs(u) < float(c[5]) / 2 + 1.5) & (np.abs(v) < float(c[6]) / 2 + 1.5) & (np.abs(d[:, 2]) < float(c[7]) + 1.5)
+    ring = near & ((np.abs(u) > float(c[5]) / 2 + 0.3) | (np.abs(v) > float(c[6]) / 2 + 0.3)) & (d[:, 2] < 0)
+    if int(ring.sum()) >= 20:
+        # Mặt đất quanh vật có thể nghiêng (lề, rãnh): khớp mặt phẳng z = a·u + b·v + c cho lớp điểm thấp,
+        # bỏ điểm lệch, rồi lấy độ cao ngay dưới tâm vật (c).
+        ru, rv, rz = u[ring], v[ring], d[ring, 2]
+        low = rz <= np.percentile(rz, 40)
+        ru, rv, rz = ru[low], rv[low], rz[low]
+        sol = None
+        for _ in range(3):
+            if len(rz) < 12:
+                break
+            A = np.c_[ru, rv, np.ones(len(rz))]
+            sol = np.linalg.lstsq(A, rz, rcond=None)[0]
+            ok = np.abs(A @ sol - rz) < 0.08
+            if ok.all():
+                break
+            ru, rv, rz = ru[ok], rv[ok], rz[ok]
+        if sol is not None and abs(sol[0]) < 0.25 and abs(sol[1]) < 0.25:
+            return float(sol[2])
+        return float(np.median(d[ring, 2][d[ring, 2] <= np.percentile(d[ring, 2], 25)]))
+    return None
+
+
+def gather_fit_points(overview: dict[str, Any], track: Any, points: Callable[[str], np.ndarray | None],
+                      half: tuple[float, float, float],
+                      plane: Callable[[np.ndarray], tuple[np.ndarray, float]] | None = None) -> dict[str, Any]:
+    """Gom điểm LiDAR của một vật qua nhiều khung, mỗi khung đổi về hệ của hộp đáp án ở chính khung đó.
+    Trả {"pts": mảng N×3 (m), "ground": độ cao mặt đất (m, hệ của hộp) hoặc None, "frames": số khung}."""
+    seen = [(fid, b) for fid, fr in overview["frames"].items() for b in fr.get("ref") or [] if b[1] == track]
+    if len(seen) > FIT_FRAMES:
+        seen = [seen[i] for i in np.linspace(0, len(seen) - 1, FIT_FRAMES).astype(int)]
+    chunks, grounds, views, used = [], [], [], 0
+    for fid, b in seen:
+        p = points(fid)
+        if p is None or not len(p):
+            continue
+        p = np.asarray(p, dtype=float)
+        used += 1
+        loc = np.asarray(_crop(p, b, half), dtype=float).reshape(-1, 3) / 100.0
+        chunks.append(loc)
+        # hướng từ vật tới cảm biến LiDAR (gốc của khung), trong hệ của hộp: biết mặt nào bị khuất
+        yb, dist = _yaw(b), math.hypot(float(b[2]), float(b[3]))
+        if dist > 1e-6:
+            sx, sy = -float(b[2]) / dist, -float(b[3]) / dist
+            views.append((sx * math.cos(yb) + sy * math.sin(yb), -sx * math.sin(yb) + sy * math.cos(yb)))
+        pl = None
+        if plane is not None:
+            try:
+                pl = plane(p[:, :3])
+            except (ValueError, IndexError):
+                pl = None
+        g = _ground_local(p, b, pl)
+        if g is not None:
+            grounds.append(g)
+    pts = np.concatenate(chunks) if chunks else np.zeros((0, 3))
+    if len(pts) > FIT_MAX_POINTS:
+        pts = pts[np.linspace(0, len(pts) - 1, FIT_MAX_POINTS).astype(int)]
+    view = None
+    if views:
+        mu, mv = float(np.mean([w[0] for w in views])), float(np.mean([w[1] for w in views]))
+        view = (mu, mv) if math.hypot(mu, mv) > 0.3 else None  # nhìn từ nhiều phía: coi như thấy đủ
+    return {"pts": pts, "ground": float(np.median(grounds)) if grounds else None, "frames": used, "view": view}
+
+
+def fit_box(pts: np.ndarray, ground: float | None, box: dict[str, float], margin: float = 0.25,
+            pad: float = 0.05, min_points: int = 10, partial: float = 0.75,
+            view: tuple[float, float] | None = None) -> dict[str, Any]:
+    """Co hộp cho vừa khít điểm LiDAR bên trong, GIỮ NGUYÊN hướng xe. Chỉ là phép tính trên số đo, không phải AI.
+    box: {du, dv, dz, dyaw, L, W, H} trong hệ của vật (m, rad). Điểm xét: trong hộp hiện tại nới thêm `margin`,
+    cao hơn mặt đất 12 cm. Dài/rộng lấy phân vị 2–98% cộng `pad`; đỉnh lấy điểm cao thứ k (tia trên cao thưa);
+    đáy đặt lên mặt đất nếu đo được.
+    LiDAR chỉ thấy mặt quay về phía cảm biến. Có `view` (hướng từ vật tới cảm biến, hệ của vật): chiều nào cảm biến
+    nhìn dọc theo (trong 60°) thì chỉ áp mặt gần vào điểm đo, mặt xa (bị khuất) giữ chỗ cũ, chỉ nới ra khi điểm vượt
+    quá. Không có `view`: chiều nào điểm phủ chưa tới `partial` kích thước cũ thì giữ kích thước cũ, áp vào cạnh có điểm."""
+    du, dv, dz, yaw = (float(box[k]) for k in ("du", "dv", "dz", "dyaw"))
+    L, W, H = (float(box[k]) for k in ("L", "W", "H"))
+    if not all(math.isfinite(v) for v in (du, dv, dz, yaw, L, W, H)) or min(L, W, H) <= 0:
+        raise ValueError("Hộp hiện tại không hợp lệ.")
+    if ground is not None and not dz - H / 2 - 0.5 < ground < dz - H / 2 + 0.4:
+        ground = None
+    p = np.asarray(pts, dtype=float).reshape(-1, 3)
+    cs, sn = math.cos(yaw), math.sin(yaw)
+    x = (p[:, 0] - du) * cs + (p[:, 1] - dv) * sn
+    y = -(p[:, 0] - du) * sn + (p[:, 1] - dv) * cs
+    z = p[:, 2]
+    floor = ground + 0.12 if ground is not None else dz - H / 2 + 0.1
+    keep = (np.abs(x) < L / 2 + margin) & (np.abs(y) < W / 2 + margin) & (z > floor) & (z < dz + H / 2 + margin)
+    n = int(keep.sum())
+    if n < min_points:
+        raise ValueError(f"Chỉ có {n} điểm LiDAR trong hộp, chưa đủ để ôm sát. Hãy sửa tay.")
+    x, y, z = x[keep], y[keep], z[keep]
+    z0 = float(np.percentile(z, 2))
+    # Tia LiDAR ở trên cao rất thưa (nóc xe buýt, xe tải chỉ có một vài hàng điểm): phân vị 98% sẽ cắt mất nóc.
+    # Đỉnh lấy điểm cao thứ k (k = 0,5% số điểm, ít nhất 3) để vẫn bỏ được vài điểm nhiễu lẻ.
+    z1 = float(np.sort(z)[-max(3, int(0.005 * len(z)))])
+    # không đo được mặt đất: giữ đáy cũ, chỉ hạ xuống nếu có điểm thấp hơn (phần dưới có thể bị che)
+    bottom = (ground if ground < z0 else float(z0) - pad) if ground is not None else min(dz - H / 2, float(z0) - pad)
+    top = float(z1) + pad
+    notes, kept = [], []
+    if n < 40 and top < dz + H / 2:
+        # vật xa, chỉ vài hàng tia quét trúng: không đủ điểm để biết đỉnh, giữ đỉnh cũ
+        top = dz + H / 2
+        notes.append(f"Chỉ có {n} điểm LiDAR (vật xa) nên giữ đỉnh cũ.")
+    if top - bottom < partial * H and ground is not None and z0 > ground + 0.5:
+        # phần dưới bị che (hàng rào, xe khác) nên không tin được phần trên: giữ đỉnh cũ, chỉ đặt đáy lên mặt đất.
+        # Hộp chỉ vẽ quá cao thì vẫn thấy điểm sát đất (bánh xe), nên vẫn co xuống bình thường.
+        top = max(top, dz + H / 2)
+        kept.append("cao")
+    nH = top - bottom
+
+    vu = vv = 0.0
+    if view is not None:
+        n_v = math.hypot(*view) or 1.0
+        a, b = view[0] / n_v, view[1] / n_v
+        vu, vv = a * cs + b * sn, -a * sn + b * cs  # đổi sang hệ của hộp đang sửa
+
+    def axis(vals: np.ndarray, old: float, name: str, look: float) -> tuple[float, float]:
+        lo, hi = (float(v) for v in np.percentile(vals, [2, 98]))
+        if abs(look) > 0.5:
+            kept.append(name)
+            if look < 0:   # cảm biến ở phía âm: mặt âm thấy được, mặt dương bị khuất
+                near, far = lo - pad, max(old / 2, hi + pad)
+            else:
+                near, far = hi + pad, min(-old / 2, lo - pad)
+            return max(abs(far - near), 0.1), (near + far) / 2
+        size = hi - lo + 2 * pad
+        if size >= partial * old:
+            return size, (lo + hi) / 2
+        kept.append(name)
+        # chỉ thấy một phía: giữ kích thước cũ, áp vào cạnh có điểm gần cạnh cũ hơn
+        if abs(hi + pad - old / 2) <= abs(lo - pad + old / 2):
+            return old, hi + pad - old / 2
+        return old, lo - pad + old / 2
+    nL, cx = axis(x, L, "dài", vu)
+    nW, cy = axis(y, W, "rộng", vv)
+    if kept:
+        notes.append(f"LiDAR chỉ thấy một phía theo chiều {' và '.join(kept)}: đã áp mặt thấy được vào điểm đo, "
+                     "mặt bị khuất giữ như cũ. Hãy kiểm lại phía bị khuất.")
+    if ground is None:
+        notes.append("Không đo được mặt đất quanh vật nên giữ đáy cũ.")
+    return {"du": round(du + cx * cs - cy * sn, 3), "dv": round(dv + cx * sn + cy * cs, 3),
+            "dz": round((bottom + top) / 2, 3), "dyaw": round(yaw, 4),
+            "L": round(max(nL, 0.1), 3), "W": round(max(nW, 0.1), 3), "H": round(max(nH, 0.1), 3),
+            "points": n, "ground": ground is not None, "notes": notes}
+
+
 def copy_decisions(store: CardDecisions, src: str, dst: str) -> None:
     data = store.get(src)
     if data:
