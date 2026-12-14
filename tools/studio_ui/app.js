@@ -282,6 +282,8 @@ function selectAdapter(id){
 }
 
 /* Thông tin tóm tắt một bộ đề, chỉ lấy từ dữ liệu /api/status trả về (thư mục + MANIFEST) */
+const PACK_GROUPS = [['nuscenes', 'Bộ đề nuScenes', 'có đáp án gốc'], ['own', 'Bộ của hệ thống', 'dữ liệu riêng, không lấy từ nuScenes']];
+function packGroups(list){ return PACK_GROUPS.map(([k, t, sub]) => ({k, t, sub, items: list.filter(p => (p.source || 'nuscenes') === k)})).filter(g => g.items.length); }
 function packName(p){ return String(p.label || p.id).replace(/^Bộ đề:\s*/, ''); }
 function packScenes(p){ return p.teacher_zips.length ? p.teacher_zips.map(z => z.replace(/_teacher\.zip$/, '')) : p.student_zips.map(z => z.replace(/_student\.zip$/, '')); }
 function packSizeMb(p){
@@ -292,19 +294,19 @@ function packSizeMb(p){
 
 function populatePackSelectors(){
   const sel = document.getElementById('activePackSelect');
-  sel.innerHTML = ALL_PACKS.map(p => `<option value="${esc(p.id)}" ${p.id===ACTIVE_PACK_ID?'selected':''}>${esc(packName(p))} · ${packScenes(p).length} scene</option>`).join('');
+  sel.innerHTML = packGroups(ALL_PACKS).map(g => `<optgroup label="${esc(g.t)}">${g.items.map(p => `<option value="${esc(p.id)}" ${p.id===ACTIVE_PACK_ID?'selected':''}>${esc(packName(p))} · ${packScenes(p).length} scene</option>`).join('')}</optgroup>`).join('');
   document.getElementById('packCount').textContent = ALL_PACKS.length;
 
   const wrap = document.getElementById('allPacksWrap');
   wrap.innerHTML = ALL_PACKS.length ? `<table>
     <thead><tr><th>Bộ đề</th><th class="num">Dung lượng</th><th></th></tr></thead>
-    <tbody>${sortedPacks().map(p => {
+    <tbody>${packGroups(sortedPacks()).map(g => `<tr class="pack-group"><td colspan="3">${esc(g.t)} <span>· ${g.items.length} bộ · ${esc(g.sub)}</span></td></tr>` + g.items.map(p => {
       const on = p.id === ACTIVE_PACK_ID;
       return `<tr class="pack-row ${on ? 'is-active' : ''}" onclick="selectPack('${esc(p.id)}')" title="${esc(p.rel_root)}/">
       <td><div class="pk">${thumbHtml(p)}<div class="pk-txt"><strong>${esc(packName(p))}</strong><div class="cell-sub">${packScenes(p).length} scene · ${p.student_zips.length + p.teacher_zips.length} file ZIP</div></div></div></td>
       <td class="num nowrap">${fmtSize(packSizeMb(p))}</td>
       <td class="num">${on ? `<span class="pill info">${ico('check','ico-sm')}Đang dùng</span>` : `<button class="btn sm soft" onclick="event.stopPropagation(); selectPack('${esc(p.id)}')">Dùng</button>`}</td>
-    </tr>`; }).join('')}</tbody></table>`
+    </tr>`; }).join('')).join('')}</tbody></table>`
     : emptyHtml('box', 'Chưa có bộ đề nào', 'Quét nuScenes-mini và đóng gói bộ đề đầu tiên ở khung bên trái.');
 
   renderActivePackDetails();
@@ -321,11 +323,11 @@ function renderPackMenu(){
   const m = document.getElementById('packMenu');
   if(!m) return;
   m.innerHTML = `<div class="pm-head">Chọn bộ đề <span>Dùng chung cho Giao bài, Chấm bài và Soi 3D</span></div>
-    <div class="pm-list">${sortedPacks().map(p => {
+    <div class="pm-list">${packGroups(sortedPacks()).map(g => `<div class="pm-group">${esc(g.t)} <span>${esc(g.sub)}</span></div>` + g.items.map(p => {
       const on = p.id === ACTIVE_PACK_ID;
       return `<button type="button" role="option" aria-selected="${on}" class="pm-item${on ? ' on' : ''}" onclick="pickPack('${esc(p.id)}')">
         ${thumbHtml(p)}<span class="pm-txt"><b>${esc(packName(p))}</b><small>${packScenes(p).length} scene · ${fmtSize(packSizeMb(p))} · ${esc(packScenes(p).slice(0, 2).join(', '))}</small></span>
-        ${on ? `<span class="pm-check">${ico('check','ico-sm')}</span>` : ''}</button>`; }).join('')}</div>
+        ${on ? `<span class="pm-check">${ico('check','ico-sm')}</span>` : ''}</button>`; }).join('')).join('')}</div>
     <button type="button" class="pm-foot" onclick="togglePackMenu(false); openTab('t-packs')">${ico('box','ico-sm')}Quản lý bộ đề…</button>`;
 }
 function togglePackMenu(open){
@@ -2104,7 +2106,7 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Mô phỏng 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261214-cg3';
+    frame.src = '/ui/drive/index.html?v=20261214-cg5';
     driveStep(3, 'Đang dựng cảnh 3D…');
     frame.classList.add('warming');
     window.addEventListener('message', e => {
@@ -2734,7 +2736,14 @@ function drawViewer(){
     renderIssuePanel();
   } else {
     banner.style.display = 'none';
-    if(hint) hint.style.display = 'flex';
+    if(hint){
+      hint.style.display = 'flex';
+      const noKey = !getActivePack()?.teacher_zips.length;
+      document.getElementById('diffHintTag').textContent = noKey ? 'Chưa có đáp án' : 'Đáp án chuẩn';
+      document.getElementById('diffHintText').textContent = noKey
+        ? 'Bộ này chỉ có dữ liệu (LiDAR + camera). Giao cho nhiều người vẽ trên CVAT, rồi dùng Đáp án đồng thuận để tạo đáp án.'
+        : 'Đang xem đáp án của giảng viên. Chấm một bài để bật Visual Diff (hộp học viên chồng lên đáp án).';
+    }
   }
 
   if(ACTIVE_DIFF) renderIssuePanel();

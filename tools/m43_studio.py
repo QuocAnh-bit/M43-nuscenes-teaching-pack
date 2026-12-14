@@ -122,6 +122,9 @@ def _list_packs() -> list[dict[str, Any]]:
             "student_zips": stu_zips,
             "teacher_zips": tea_zips,
             "manifest": manifest,
+            # "own": bộ của hệ thống (dữ liệu riêng, không lấy từ nuScenes); mặc định là nuScenes
+            "source": "own" if (root / "SOURCE.txt").is_file()
+                      and (root / "SOURCE.txt").read_text(encoding="utf-8").strip().lower() == "own" else "nuscenes",
         })
 
     inspect_pack("default", "Bộ chính thức T19 (1-Cam)", DATA_PACK)
@@ -294,6 +297,22 @@ def _project_boxes_for_cam(
     return out
 
 
+def _pack_calib(root: Path, scene_id: str) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, int, int]]:
+    """Hiệu chuẩn LiDAR -> camera của bộ đề riêng (calib/<scene>.json), dùng khi không có nuScenes."""
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", scene_id or ""):
+        return {}
+    p = root / "calib" / f"{scene_id}.json"
+    if not p.is_file():
+        return {}
+    try:
+        cams = json.loads(p.read_text(encoding="utf-8")).get("cameras", {})
+        return {f"{name}.jpg": (np.asarray(c["R"], dtype=np.float64), np.asarray(c["t"], dtype=np.float64),
+                                np.asarray(c["K"], dtype=np.float64), int(c.get("width", 1600)), int(c.get("height", 900)))
+                for name, c in cams.items()}
+    except (ValueError, KeyError, TypeError, OSError):
+        return {}
+
+
 def _resolve_nusc_scene(cfg: dict[str, Any], scene_id: str) -> tuple[Any, list[str]]:
     nusc_name = None
     for sc in cfg.get("scenes", []):
@@ -353,6 +372,7 @@ def _load_scene_gt(pack_id: str, scene_id: str) -> dict[str, Any]:
 
     cfg = yaml.safe_load(cfg_p.read_text(encoding="utf-8"))
     nusc, sample_tokens = _resolve_nusc_scene(cfg, scene_id)
+    own_calib = _pack_calib(root, scene_id)
 
     cam_order = ["CAM_FRONT_LEFT.jpg", "CAM_FRONT.jpg", "CAM_FRONT_RIGHT.jpg", "CAM_BACK_LEFT.jpg", "CAM_BACK.jpg", "CAM_BACK_RIGHT.jpg"]
     frames = []
@@ -383,6 +403,11 @@ def _load_scene_gt(pack_id: str, scene_id: str) -> dict[str, Any]:
                     cam_sd = nusc.get("sample_data", sample["data"][ch])
                     r_rel, t_rel, k_mat = _lidar_to_cam(nusc, lidar_sd, cam_sd)
                     proj_by_cam[cfile] = _project_boxes_for_cam(boxes, r_rel, t_rel, k_mat)
+        elif own_calib:
+            for cfile in cams:
+                if cfile in own_calib:
+                    r_rel, t_rel, k_mat, w, h = own_calib[cfile]
+                    proj_by_cam[cfile] = _project_boxes_for_cam(boxes, r_rel, t_rel, k_mat, w, h)
 
         frames.append({"id": fid, "cams": cams, "boxes": boxes, "proj": proj_by_cam})
 
@@ -408,6 +433,7 @@ def _store_visual_diff(
     # Use the teacher's order for every projection, including renamed CVAT exports.
     # Never resolve file names supplied by an annotation as camera directories.
     scene = _load_scene_gt(pack_id, scene_id)
+    own_calib = _pack_calib(root, scene_id)
     samples = {frame["id"]: (i, frame["cams"]) for i, frame in enumerate(scene.get("frames", []))}
     enriched: dict[str, Any] = {}
     all_issues: list[dict[str, Any]] = []
@@ -425,6 +451,12 @@ def _store_visual_diff(
                     r_rel, t_rel, k_mat = _lidar_to_cam(nusc, lidar_sd, cam_sd)
                     ref_proj[cfile] = _project_boxes_for_cam(pair["ref"], r_rel, t_rel, k_mat)
                     cmp_proj[cfile] = _project_boxes_for_cam(pair["cmp"], r_rel, t_rel, k_mat)
+        elif own_calib:
+            for cfile in cams:
+                if cfile in own_calib:
+                    r_rel, t_rel, k_mat, w, h = own_calib[cfile]
+                    ref_proj[cfile] = _project_boxes_for_cam(pair["ref"], r_rel, t_rel, k_mat, w, h)
+                    cmp_proj[cfile] = _project_boxes_for_cam(pair["cmp"], r_rel, t_rel, k_mat, w, h)
         enriched[fid] = {"ref": pair["ref"], "cmp": pair["cmp"], "ref_proj": ref_proj, "cmp_proj": cmp_proj,
                          "matched": pair.get("matched"), "graded": pair.get("graded", True),
                          "warnings": pair.get("warnings", []),

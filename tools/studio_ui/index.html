@@ -9,7 +9,7 @@
     /* Đặt theme trước khi vẽ trang để không bị nháy sai màu (cùng khóa m43_theme với app.js) */
     try { if(localStorage.getItem('m43_theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch(_) {}
   </script>
-  <link rel="stylesheet" href="/ui/style.css?v=20261214-cg3" />
+  <link rel="stylesheet" href="/ui/style.css?v=20261214-cg5" />
 </head>
 <body class="role-teacher mode-core">
   <!-- SIDEBAR -->
@@ -703,8 +703,8 @@
           </div>
 
           <div id="diffHintBanner" class="mode-strip ref">
-            <span class="ms-badge"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>Đáp án chuẩn</span>
-            <span class="grow">Đang xem đáp án của giảng viên. Chấm một bài để bật Visual Diff (hộp học viên chồng lên đáp án).</span>
+            <span class="ms-badge"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span id="diffHintTag">Đáp án chuẩn</span></span>
+            <span class="grow" id="diffHintText">Đang xem đáp án của giảng viên. Chấm một bài để bật Visual Diff (hộp học viên chồng lên đáp án).</span>
             <button class="btn sm ghost-d" onclick="openTab('t-grade')">Sang Chấm bài</button>
             <button class="btn sm ghost-d teacher-only" onclick="openTab('t-consensus')">Đáp án đồng thuận</button>
           </div>
@@ -842,6 +842,6 @@
       </div>
     </div>
   </dialog>
-  <script src="/ui/app.js?v=20261214-cg3"></script>
+  <script src="/ui/app.js?v=20261214-cg5"></script>
 </body>
 </html>
