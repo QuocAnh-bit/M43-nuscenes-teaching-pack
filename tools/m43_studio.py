@@ -1652,7 +1652,9 @@ class M43Handler(BaseHTTPRequestHandler):
                 return
             items = [(name, json.dumps(data).encode("utf-8")) for name, data in simulate_annotators(load_datumaro(teacher))]
         elif source == "demo":
-            samples = _demo_samples(scene_id)
+            own = _pack_root(pack_id) / "bai_mau" / Path(scene_id).name
+            samples = (sorted(p for p in own.iterdir() if p.suffix.lower() in (".zip", ".json"))
+                       if re.fullmatch(r"[A-Za-z0-9_-]+", scene_id) and own.is_dir() else _demo_samples(scene_id))
             if len(samples) < 2:
                 self._send_json({"ok": False, "error": f"Không có đủ bài mẫu cho cảnh này trong {DEMO_DIR}."}, 404)
                 return
@@ -1737,11 +1739,14 @@ def _consensus_run(pack_id: str, scene_id: str, items: list[tuple[str, bytes]], 
         p.write_bytes(data)
         paths.append((name, p))
     teacher = root / "teacher" / f"{scene_id}_teacher.zip"
+    # Bộ chưa có đáp án vẫn có thể có nhãn tham chiếu riêng (kiem_chung/) chỉ để kiểm chứng sau khi gộp.
+    reference = root / "kiem_chung" / f"{scene_id}_reference.zip"
+    check = teacher if teacher.exists() else (reference if reference.exists() else None)
     res = run_consensus_gt(paths, run_dir / "ket_qua", _consensus_context(pack_id, scene_id),
-                           min_score=min_score, max_selected=max_sel,
-                           teacher_path=teacher if teacher.exists() else None)
+                           min_score=min_score, max_selected=max_sel, teacher_path=check)
     out = public_summary(res)
     out["source"] = source
+    out["check_source"] = "teacher" if check == teacher else ("reference" if check else None)
     if not res.get("ok"):
         return out
     rel = lambda p: f"/files/{Path(p).relative_to(REPO_ROOT).as_posix()}"  # noqa: E731

@@ -1923,7 +1923,9 @@ function renderConsensusGt(d, scene){
   const copies = (d.copies || []).map(c => `<b>${esc(c.a)}</b> và <b>${esc(c.b)}</b> giống nhau ${c.similarity_pct}%`).join('<br>');
   const c = d.consensus || {};
   const review = (c.low || 0) + (c.review_minority || 0);
-  const simNote = d.source === 'sim' ? noticeHtml('warn', '<b>Bài mô phỏng:</b> 5 bài này được sinh từ đáp án của bộ đề với sai số giống người thật (giỏi, khá, trung bình, ẩu, một bài chép). Chỉ dùng để demo và kiểm chứng phương pháp.') : '';
+  const simNote = d.source === 'demo' && d.check_source === 'reference'
+    ? noticeHtml('warn', '<b>Bài mẫu demo:</b> 5 bài trong thư mục bai_mau của bộ đề, sinh từ nhãn tham chiếu do người sửa trên CVAT với sai số giống người thật (giỏi, khá, trung bình, ẩu, một bài chép). Không phải bài của học viên thật.')
+    : d.source === 'sim' ? noticeHtml('warn', '<b>Bài mô phỏng:</b> 5 bài này được sinh từ đáp án của bộ đề với sai số giống người thật (giỏi, khá, trung bình, ẩu, một bài chép). Chỉ dùng để demo và kiểm chứng phương pháp.') : '';
   const head = d.ok ? `
     <div class="panel">
       <div class="panel-head">
@@ -1943,7 +1945,7 @@ function renderConsensusGt(d, scene){
           <div class="stat"><div class="k">Soi lỗi lần cuối</div><div class="v">${c.final_flags} cờ</div><div class="s">trên đáp án đã gộp</div></div>
         </div>
         ${v ? `<div class="cg-proof">
-          <div class="cg-proof-h">${ico('shield','ico-sm')}Kiểm chứng phương pháp <span class="hint">bộ đề này có sẵn đáp án thật nên Studio so thử; đáp án thật không dùng khi gộp</span></div>
+          <div class="cg-proof-h">${ico('shield','ico-sm')}Kiểm chứng phương pháp <span class="hint">${d.check_source === 'reference' ? 'bộ này không có đáp án, Studio so thử với nhãn tham chiếu cất riêng (kiem_chung/); nhãn này không dùng khi gộp' : 'bộ đề này có sẵn đáp án thật nên Studio so thử; đáp án thật không dùng khi gộp'}</span></div>
           <div class="cg-proof-row">
             <div><b class="score ${scoreTone(v.score_100)}">${v.score_100}/100</b><small>đáp án đồng thuận so với đáp án thật</small></div>
             <div><b>${pct(v.precision)} · ${pct(v.recall)}</b><small>độ chính xác · độ phủ</small></div>
@@ -2106,7 +2108,7 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Mô phỏng 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261214-cg5';
+    frame.src = '/ui/drive/index.html?v=20261214-cg6';
     driveStep(3, 'Đang dựng cảnh 3D…');
     frame.classList.add('warming');
     window.addEventListener('message', e => {

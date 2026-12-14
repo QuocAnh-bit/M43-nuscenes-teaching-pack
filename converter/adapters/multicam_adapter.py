@@ -40,6 +40,14 @@ def _pcd_bytes(pts: np.ndarray) -> bytes:
     return head + pts.astype(np.float32).tobytes()
 
 
+def lidar_rotation(calib: dict[str, Any]) -> np.ndarray:
+    """Ma trận xoay từ hệ LiDAR gốc sang hệ Studio (x phải, y trước, z lên)."""
+    fwd = _forward_axis(calib)
+    yaw = math.atan2(fwd[0], fwd[1])
+    c, s = math.cos(yaw), math.sin(yaw)
+    return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
+
+
 def _forward_axis(calib: dict[str, Any]) -> np.ndarray:
     """Hướng "trước xe" trong hệ LiDAR gốc: hướng nhìn của camera có trục quang gần song song mặt đất nhất
     và nằm giữa các camera (camera trước thường có cặp trái/phải đối xứng hai bên)."""
@@ -78,7 +86,9 @@ def scan_multicam(seq: Path) -> dict[str, Any]:
 
 
 def build_multicam_pack(seq: Path, pack_dir: Path, scene_id: str, max_frames: int = 40, step: int = 1,
-                        img_w: int = 1600, label: str | None = None) -> dict[str, Any]:
+                        img_w: int = 1600, label: str | None = None,
+                        picks: list[tuple[Path, str]] | None = None) -> dict[str, Any]:
+    """picks: chọn khung lẻ [(thư mục chuỗi, mốc thời gian)] thay cho chuỗi liên tục (cùng hiệu chuẩn)."""
     from PIL import Image
 
     seq, pack_dir = Path(seq), Path(pack_dir)
@@ -93,7 +103,10 @@ def build_multicam_pack(seq: Path, pack_dir: Path, scene_id: str, max_frames: in
     rot = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
     slots = _assign_slots(calib, fwd, rot)
 
-    stamps = sorted(p.stem for p in (seq / "lidar").glob("*.bin"))[::max(1, step)][:max_frames]
+    if picks is None:
+        stamps = sorted(p.stem for p in (seq / "lidar").glob("*.bin"))[::max(1, step)][:max_frames]
+        picks = [(seq, ts) for ts in stamps]
+    stamps = [f"{Path(d).name}/{ts}" for d, ts in picks]
     stu = pack_dir / "student"
     work = stu / scene_id
     if work.exists():
@@ -104,13 +117,14 @@ def build_multicam_pack(seq: Path, pack_dir: Path, scene_id: str, max_frames: in
     cams_out: dict[str, Any] = {}
     items = []
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_STORED) as zf:
-        for fi, ts in enumerate(stamps):
+        for fi, (sdir, ts) in enumerate(picks):
+            sdir = Path(sdir)
             fid = f"frame_{fi:06d}"
-            pts = np.fromfile(seq / "lidar" / f"{ts}.bin", dtype=np.float32).reshape(-1, 4).copy()
+            pts = np.fromfile(sdir / "lidar" / f"{ts}.bin", dtype=np.float32).reshape(-1, 4).copy()
             pts[:, :3] = pts[:, :3] @ rot.T.astype(np.float32)
             zf.writestr(f"pointcloud/{fid}.pcd", _pcd_bytes(pts))
             for slot, cam in slots.items():
-                src = seq / "cameras" / cam / f"{ts}.jpg"
+                src = sdir / "cameras" / cam / f"{ts}.jpg"
                 if not src.is_file():
                     continue
                 im = Image.open(src).convert("RGB")
