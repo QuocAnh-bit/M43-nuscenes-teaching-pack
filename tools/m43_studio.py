@@ -801,16 +801,15 @@ def _drive_payload(did: str, client: CVATClient | None = None) -> dict[str, Any]
 def _render_drive(pack: str, sid: str, diff: dict[str, Any] | None = None) -> dict[str, Any]:
     if not all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]+", v) for v in (pack, sid)):
         return {"ok": False, "error": "Bộ đề hoặc cảnh không hợp lệ."}
-    # Bộ của hệ thống chưa có đáp án vẫn xem được hành trình + mặt đường (không có hộp).
-    data_only = diff is None and _pack_geometry(_pack_root(pack), sid) is not None
-    if diff is None and not data_only and not any(p["id"] == pack and sid + "_teacher.zip" in p["teacher_zips"]
-                                                  for p in _list_packs()):
+    # Mô phỏng 3D chỉ để duyệt nhãn: cần đáp án, hoặc một kết quả có hộp (chấm bài, đáp án đồng thuận).
+    if diff is None and not any(p["id"] == pack and sid + "_teacher.zip" in p["teacher_zips"]
+                                for p in _list_packs()):
         return {"ok": False, "error": "Chưa có đáp án cho cảnh đã chọn."}
     scene = _load_scene_gt(pack, sid)
     if "error" in scene:
         return {"ok": False, "error": scene["error"]}
     if diff is None:
-        if "/teacher/" not in scene["img_base_url"] and not data_only:
+        if "/teacher/" not in scene["img_base_url"]:
             return {"ok": False, "error": "Cần dữ liệu đáp án đã giải nén trong bộ đề."}
         diff = {"pack_id": pack, "scene_id": sid, "preview": True, "cmp_label": "Đáp án",
                 "frames": {f["id"]: {"ref": [[*b, "hit"] for b in f["boxes"]],

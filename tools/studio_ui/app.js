@@ -2108,7 +2108,7 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Mô phỏng 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261214-cg7';
+    frame.src = '/ui/drive/index.html?v=20261214-cg8';
     driveStep(3, 'Đang dựng cảnh 3D…');
     frame.classList.add('warming');
     window.addEventListener('message', e => {
@@ -2722,7 +2722,7 @@ function drawViewer(){
 
   const banner = document.getElementById('diffBanner');
   const hint = document.getElementById('diffHintBanner');
-  driveTab.disabled = CURRENT_ROLE !== 'teacher' || !(getActivePack()?.teacher_zips.includes(vData.scene_id + '_teacher.zip') || getActivePack()?.source === 'own') ||
+  driveTab.disabled = CURRENT_ROLE !== 'teacher' || !getActivePack()?.teacher_zips.includes(vData.scene_id + '_teacher.zip') ||
     vData.pack_id !== ACTIVE_PACK_ID || vData.scene_id !== document.getElementById('vScene').value ||
     !!(ACTIVE_DIFF && (ACTIVE_DIFF.ref_label !== 'Teacher GT' || ACTIVE_DIFF.pack_id !== ACTIVE_PACK_ID || ACTIVE_DIFF.scene_id !== vData.scene_id));
   if(ACTIVE_DIFF){
@@ -2743,7 +2743,7 @@ function drawViewer(){
       const noKey = !getActivePack()?.teacher_zips.length;
       document.getElementById('diffHintTag').textContent = noKey ? 'Chưa có đáp án' : 'Đáp án chuẩn';
       document.getElementById('diffHintText').textContent = noKey
-        ? 'Bộ này chỉ có dữ liệu (LiDAR + camera). Giao cho nhiều người vẽ trên CVAT, rồi dùng Đáp án đồng thuận để tạo đáp án.'
+        ? 'Bộ này chỉ có dữ liệu (LiDAR + camera). Giao cho nhiều người vẽ trên CVAT, rồi dùng Đáp án đồng thuận để tạo đáp án; Mô phỏng 3D mở khi đã có hộp để duyệt.'
         : 'Đang xem đáp án của giảng viên. Chấm một bài để bật Visual Diff (hộp học viên chồng lên đáp án).';
     }
   }
