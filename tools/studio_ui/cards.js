@@ -218,7 +218,7 @@
           <button type="button" class="btn sm" id="vcNext" title="Vật sau (J)"${cur < total - 1 ? '' : ' disabled'}>Sau ›</button></div>
       </header>
       <div class="vc-views${editing ? ' editing' : ''}">
-        <figure class="vc-cam"><canvas width="640" height="400"></canvas><figcaption>Ảnh ${esc(c.camera?.cam || '(không camera nào thấy rõ vật)')}${ed || editing ? ' · ảnh hiện hộp trước khi sửa' : ''}</figcaption></figure>
+        <figure class="vc-cam"><canvas width="640" height="400"></canvas><figcaption>Ảnh ${esc(c.camera?.cam || '(không camera nào thấy rõ vật)')}${camNote(c, ed)}</figcaption></figure>
         <div class="vc-three">
           <figure><canvas data-view="top" width="300" height="300"></canvas><figcaption>Từ trên <small>· vạch giữa = đầu xe</small></figcaption></figure>
           <figure><canvas data-view="side" width="300" height="300"></canvas><figcaption>Từ hông <small>· dài, cao</small></figcaption></figure>
@@ -603,6 +603,43 @@
     }
     ctx.restore();
   }
+  /* --- chiếu hộp đã sửa lên ảnh camera: hộp trong hệ của vật -> hệ LiDAR của khung -> ảnh (P = K·[R|t]) --- */
+  const CORNERS = [[.5,.5,-.5],[.5,-.5,-.5],[.5,-.5,.5],[.5,.5,.5],[-.5,.5,-.5],[-.5,-.5,-.5],[-.5,-.5,.5],[-.5,.5,.5]];
+  function euler(rx, ry, rz){   // cùng quy ước _euler_xyz_matrix phía server: Rx·Ry·Rz
+    const [a, b, g] = [rx, ry, rz], ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cg = Math.cos(g), sg = Math.sin(g);
+    return [[cb*cg, -cb*sg, sb], [ca*sg + sa*sb*cg, ca*cg - sa*sb*sg, -sa*cb], [sa*sg - ca*sb*cg, sa*cg + ca*sb*sg, ca*cb]];
+  }
+  function camPoly(c, b){
+    const cam = c.camera;
+    if(!cam?.P || !cam.box || !b) return null;
+    const [x, y, z, rx, ry, rz] = cam.box, cs = Math.cos(rz), sn = Math.sin(rz), P = cam.P;
+    const p = [x + b.du*cs - b.dv*sn, y + b.du*sn + b.dv*cs, z + b.dz], R = euler(rx, ry, rz + b.dyaw), out = [];
+    for(const [cu, cv, cw] of CORNERS){
+      const l = [cu*b.L, cv*b.W, cw*b.H];
+      const q = [0, 1, 2].map(i => R[i][0]*l[0] + R[i][1]*l[1] + R[i][2]*l[2] + p[i]);
+      const r = [0, 1, 2].map(i => P[i][0]*q[0] + P[i][1]*q[1] + P[i][2]*q[2] + P[i][3]);
+      if(r[2] <= 0.15) return null;   // góc hộp ra sau camera: không vẽ được
+      out.push(r[0] / r[2], r[1] / r[2]);
+    }
+    return out;
+  }
+  // Hộp hiệu lực cần vẽ màu sửa trên ảnh (null = không có chỗ sửa nào)
+  function camEditBox(c){
+    if(editing?.key === c.key) return editing;
+    const ed = editOf(c);
+    if(ed?.op === 'set' && baseBox(c)) return effBox(c);
+    if(ed?.op === 'add'){
+      const d = c.drawn.find(x => x.who === ed.who);
+      return d ? (ed.size ? {...d, L: ed.size[0], W: ed.size[1], H: ed.size[2]} : d) : null;
+    }
+    return null;
+  }
+  function camNote(c, ed){
+    if(!c.camera) return '';
+    if(ed?.op === 'delete' && !editing) return ' · nét đỏ = vật đã bỏ khỏi đáp án';
+    if(!(ed || editing?.key === c.key)) return '';
+    return c.camera.P ? ' · vàng = hộp sau khi sửa, nét đứt = hộp cũ' : ' · ảnh hiện hộp trước khi sửa (cảnh chưa có hiệu chuẩn camera)';
+  }
   async function drawCamera(cv, c){
     if(!cv) return;
     const ctx = cv.getContext('2d');
@@ -611,20 +648,34 @@
     const im = await img(c.camera.url);
     if(!im || !cv.isConnected) return;
     let [x0, y0, x1, y1] = c.camera.crop;
+    const edPoly = camPoly(c, camEditBox(c));
+    if(edPoly){   // nới khung cắt cho đủ hộp mới (không thu nhỏ, để ảnh không nhảy khi kéo)
+      const [iw, ih] = c.camera.size || [1600, 900], xs = edPoly.filter((_, i) => i % 2 === 0), ys = edPoly.filter((_, i) => i % 2 === 1);
+      x0 = Math.max(0, Math.min(x0, Math.min(...xs) - 16)); y0 = Math.max(0, Math.min(y0, Math.min(...ys) - 16));
+      x1 = Math.min(iw, Math.max(x1, Math.max(...xs) + 16)); y1 = Math.min(ih, Math.max(y1, Math.max(...ys) + 16));
+    }
     const want = cv.width / cv.height, have = (x1 - x0) / (y1 - y0);
     if(have > want){ const h = (x1 - x0) / want, cy = (y0 + y1) / 2; y0 = cy - h/2; y1 = cy + h/2; }
     else { const w = (y1 - y0) * want, cx = (x0 + x1) / 2; x0 = cx - w/2; x1 = cx + w/2; }
     const k = cv.width / (x1 - x0), sx = im.naturalWidth / 1600;
     ctx.drawImage(im, x0 * sx, y0 * sx, (x1 - x0) * sx, (y1 - y0) * sx, 0, 0, cv.width, cv.height);
     const EDGES = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
-    const poly = (flat, color, width) => {
+    const poly = (flat, color, width, dash) => {
+      ctx.setLineDash(dash || []);
       ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
       for(const [a, b] of EDGES){ ctx.moveTo((flat[2*a] - x0) * k, (flat[2*a+1] - y0) * k); ctx.lineTo((flat[2*b] - x0) * k, (flat[2*b+1] - y0) * k); }
       ctx.stroke();
     };
     const show = new Set(shownPeople(c).map(d => d.who));
     (c.camera.people || []).filter(p => show.has(p.who)).forEach(p => poly(p.poly, colors[p.who], 2));
-    if(c.camera.poly) poly(c.camera.poly, '#ffffff', 3);
+    const ed = editOf(c), isEditing = editing?.key === c.key;
+    if(c.camera.poly){
+      if(edPoly) poly(c.camera.poly, '#ffffff', 1.5, [6, 4]);
+      else if(ed?.op === 'delete' && !isEditing) poly(c.camera.poly, '#ef4444', 2.5, [6, 4]);
+      else poly(c.camera.poly, '#ffffff', 3);
+    }
+    if(edPoly) poly(edPoly, EDIT_COLOR, 3);
+    ctx.setLineDash([]);
   }
 
   Object.assign(window, {renderConsensusCards});

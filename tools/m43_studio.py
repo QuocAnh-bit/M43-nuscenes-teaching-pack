@@ -867,6 +867,19 @@ def _attach_drive_ids(out: dict[str, Any], items: list[tuple[str, Path]], teache
 _CARDS_CACHE: dict[str, dict[str, Any]] = {}
 
 
+def _attach_card_cameras(built: dict[str, Any], calib: dict[str, tuple]) -> None:
+    """Gắn ma trận chiếu P = K·[R|t] (LiDAR -> ảnh) của camera đang hiện trên thẻ, để trình duyệt chiếu lại hộp
+    giảng viên đang sửa lên ảnh. Không có hiệu chuẩn (calib/<cảnh>.json) thì để trống: ảnh giữ hộp cũ như trước."""
+    for card in built.get("cards") or []:
+        cam = card.get("camera") or {}
+        cal = calib.get(cam.get("file") or "")
+        if not cal:
+            continue
+        r_rel, t_rel, k_mat, w, h = cal
+        cam["P"] = np.round(k_mat @ np.c_[r_rel, t_rel], 6).tolist()
+        cam["size"] = [w, h]
+
+
 def _consensus_cards(review_id: str) -> dict[str, Any]:
     """Thẻ từng vật (3 góc chiếu) của một bản đồng thuận đã lưu."""
     if not isinstance(review_id, str) or not re.fullmatch(r"[a-f0-9]{32}", review_id):
@@ -886,7 +899,9 @@ def _consensus_cards(review_id: str) -> dict[str, Any]:
             return _DIFF_STORE.get(did) or STATE.load_diff(did)
         if len(_CARDS_CACHE) > 6:
             _CARDS_CACHE.clear()
-        _CARDS_CACHE[review_id] = build_cards(record, load, scene, getter)
+        built = build_cards(record, load, scene, getter)
+        _attach_card_cameras(built, _pack_calib(root, record["scene_id"]))
+        _CARDS_CACHE[review_id] = built
     out = dict(_CARDS_CACHE[review_id])
     if out.get("cards"):
         out["cards"] = [{k: v for k, v in c.items() if k != "_src"} for c in out["cards"]]

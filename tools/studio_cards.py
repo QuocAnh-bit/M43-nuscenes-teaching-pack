@@ -241,7 +241,9 @@ def _card(key, kind, fid, c, row, drawn, proj, idx, img_base, img_size, points, 
         pad = max(24.0, 0.25 * max(x1 - x0, y1 - y0))
         crop = [max(0, x0 - pad), max(0, y0 - pad), min(img_size[0], x1 + pad), min(img_size[1], y1 + pad)]
         cam_out = {"url": f"{img_base}/{fid}/{cam[0]}", "cam": Path(cam[0]).stem, "crop": [round(v, 1) for v in crop],
-                   "poly": cam[1] if ref_box else None, "people": polys}
+                   "poly": cam[1] if ref_box else None, "people": polys, "file": cam[0],
+                   # hộp mốc của thẻ ở khung này (x y z rx ry yaw): trình duyệt chiếu lại hộp đã sửa lên ảnh
+                   "box": [round(float(v), 5) for v in (c[2], c[3], c[4], c[8], c[9], c[10])]}
     return {"key": key, "kind": kind, "frame": fid, "label": c[0], "track": c[1],
             "level": row[2] if row else "high", "reason": (row[3] if row else "") or "",
             "votes": [row[0], row[1]] if row else None, "iou": row[4] if row else None,
