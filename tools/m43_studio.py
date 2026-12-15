@@ -80,8 +80,9 @@ from converter.adapters.scene_reconstructor import (  # noqa: E402
 )
 from tools.studio_state import StudioState  # noqa: E402
 from tools.studio_review import ReviewStore  # noqa: E402
-from tools.studio_cards import (CardDecisions, CardEdits, apply_edits, build_cards, clean_edit, copy_decisions, improve_card_cameras,  # noqa: E402
-                                fit_box, gather_fit_points)
+from tools.studio_cards import (CardDecisions, CardEdits, apply_edits, build_cards, carry_over, clean_audit,  # noqa: E402
+                                clean_edit, copy_decisions, fit_box, gather_fit_points, improve_card_cameras,
+                                kept_decisions, match_tracks, return_fixes)
 from functools import lru_cache
 
 UI_DIR = REPO_ROOT / "tools" / "studio_ui"
@@ -945,14 +946,63 @@ def _consensus_cards(review_id: str) -> dict[str, Any]:
         _attach_card_cameras(built, base, per, f_index)
         _CARDS_CACHE[review_id] = built
     out = dict(_CARDS_CACHE[review_id])
+    carry = _card_carry(review_id, record, out) if out.get("ok") else {}
     if out.get("cards"):
         out["cards"] = [{k: v for k, v in c.items() if k != "_src"} for c in out["cards"]]
+    out["carry"] = carry
     out["decisions"] = CARDS.get(review_id)
     out["edits"] = EDITS.get(review_id)["edits"]
     applied = (REVIEWS.get(review_id).get("result") or {}).get("edits_applied") or {}
     out["edits_pending"] = out["edits"] != applied
     out["edited_from"] = (REVIEWS.get(review_id).get("result") or {}).get("edited_from")
     return out
+
+
+def _load_overview(record: dict[str, Any]) -> dict[str, Any] | None:
+    oid = (record.get("result") or {}).get("overview_id") or ""
+    return (_DIFF_STORE.get(oid) or STATE.load_diff(oid)) if re.fullmatch(r"[a-f0-9]{32}", oid) else None
+
+
+def _card_carry(review_id: str, record: dict[str, Any], built: dict[str, Any]) -> dict[str, Any]:
+    """Bản gộp lại sau khi trả lại: so từng vật với lần trước. Vật đã "Đạt" mà không đổi thì giữ quyết định,
+    vật lần trước cần sửa thì đưa lên kèm ghi chú cũ. Tính một lần, lưu cạnh quyết định của bản mới."""
+    prev = (record.get("result") or {}).get("prev_review")
+    if not isinstance(prev, str) or not re.fullmatch(r"[a-f0-9]{32}", prev) or prev == review_id:
+        return {}
+    path = CARDS.root / f"{review_id}.carry.json"
+    try:
+        if path.is_file():
+            return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    try:
+        old_rec = REVIEWS.get(prev)
+        old_ov, new_ov = _load_overview(old_rec), _load_overview(record)
+        old = _consensus_cards(prev)
+        if not old_ov or not new_ov or not old.get("ok"):
+            return {}
+        carry = carry_over(old["cards"], built["cards"], match_tracks(old_ov, new_ov), CARDS.get(prev))
+    except (ValueError, KeyError, OSError, zipfile.BadZipFile):
+        return {}
+    CARDS.root.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(carry, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+    CARDS.seed(review_id, kept_decisions(carry))
+    return carry
+
+
+def _review_extra(record: dict[str, Any], action: str, audit: Any) -> dict[str, Any]:
+    """Phê duyệt: lưu hồ sơ tự duyệt. Trả lại: lưu danh sách vật cần sửa kèm lỗi của từng người vẽ."""
+    try:
+        built = _consensus_cards(record["id"]) if (record.get("result") or {}).get("overview_id") else {}
+    except (ValueError, KeyError, OSError, zipfile.BadZipFile):
+        built = {}   # không dựng được thẻ thì vẫn cho quyết định, chỉ thiếu hồ sơ chi tiết
+    cards = built.get("cards") or []
+    decisions, edits = CARDS.get(record["id"]), EDITS.get(record["id"])["edits"]
+    if action == "approve":
+        return {"audit": clean_audit(audit, cards, decisions, edits)}
+    return {"fixes": return_fixes(cards, decisions, edits)}
 
 
 def _card_of(review_id: str, key: str) -> dict[str, Any]:
@@ -1663,6 +1713,10 @@ class M43Handler(BaseHTTPRequestHandler):
             ctype = "text/css; charset=utf-8"
         elif target.suffix == ".html":
             ctype = "text/html; charset=utf-8"
+        elif target.suffix == ".svg":
+            ctype = "image/svg+xml"
+        elif target.suffix == ".ico":
+            ctype = "image/x-icon"
         elif target.suffix in (".md", ".csv", ".txt", ".json"):
             ctype = {".md": "text/plain", ".csv": "text/csv", ".txt": "text/plain", ".json": "application/json"}[target.suffix] + "; charset=utf-8"
         data = target.read_bytes()
@@ -1755,6 +1809,9 @@ class M43Handler(BaseHTTPRequestHandler):
             return
         if parsed.path in ("/", "/index.html"):
             self._send_file(UI_DIR / "index.html", "text/html; charset=utf-8")
+            return
+        if parsed.path == "/favicon.ico":
+            self._send_file(UI_DIR / "favicon.ico")
             return
         if parsed.path.startswith("/ui/"):
             rel = parsed.path[len("/ui/"):]
@@ -1880,8 +1937,10 @@ class M43Handler(BaseHTTPRequestHandler):
                 if not isinstance(body, dict):
                     raise ValueError("Yêu cầu không hợp lệ.")
                 record = REVIEWS.get(body.get("id"))
+                extra = _review_extra(record, body.get("action"), body.get("audit")) \
+                    if body.get("action") in ("approve", "return") and record.get("status") == "pending" else None
                 row = REVIEWS.decide(record["id"], body.get("action"), body.get("note", ""),
-                                     _pack_root(record["pack_id"]))
+                                     _pack_root(record["pack_id"]), extra=extra)
                 _SCENE_GT_CACHE.pop((row["pack_id"], row["scene_id"]), None)
                 self._send_json({"ok": True, "status": row["status"], "version": row["version"]})
             except (ValueError, TypeError, KeyError, OSError) as exc:
@@ -1914,6 +1973,36 @@ class M43Handler(BaseHTTPRequestHandler):
                     raise ValueError("Yêu cầu không hợp lệ.")
                 REVIEWS.get(body.get("review"))
                 self._send_json(_card_fit(body.get("review"), body.get("key"), body.get("box")))
+            except (ValueError, TypeError, KeyError, OSError, zipfile.BadZipFile) as exc:
+                self._send_json({"ok": False, "error": str(exc)}, 400)
+            return
+        if parsed.path == "/api/consensus/card_batch":
+            try:
+                if not isinstance(body, dict):
+                    raise ValueError("Yêu cầu không hợp lệ.")
+                rid = body.get("review")
+                REVIEWS.get(rid)
+                if isinstance(body.get("edits"), list):
+                    # "Lấy hộp của người X" cho cả nhóm: kiểm từng chỗ sửa như khi sửa từng thẻ, chỗ nào không hợp lệ thì bỏ qua
+                    items, skipped = {}, 0
+                    for row in body["edits"][:5000]:
+                        try:
+                            key = row["key"]
+                            items[key] = clean_edit(row.get("edit") or {}, _card_of(rid, key))
+                        except (ValueError, TypeError, KeyError):
+                            skipped += 1
+                    if not items:
+                        raise ValueError("Không có vật nào sửa được theo cách này.")
+                    data = EDITS.set_many(rid, items)
+                    self._send_json({"ok": True, "edits": data["edits"], "done": len(items), "skipped": skipped})
+                else:
+                    keys = body.get("keys")
+                    if not isinstance(keys, list):
+                        raise ValueError("Chưa chọn vật nào.")
+                    for key in keys:
+                        _card_of(rid, key)
+                    data = CARDS.set_many(rid, keys, body.get("status"), body.get("note", ""))
+                    self._send_json({"ok": True, "decisions": data, "done": len(keys)})
             except (ValueError, TypeError, KeyError, OSError, zipfile.BadZipFile) as exc:
                 self._send_json({"ok": False, "error": str(exc)}, 400)
             return
@@ -2460,6 +2549,10 @@ def _consensus_run(pack_id: str, scene_id: str, items: list[tuple[str, bytes]], 
                                                  kind="consensus", mode="flags", demo=demo)
         except (ValueError, KeyError, OSError, IndexError) as exc:
             row["drive_error"] = str(exc)[:200]
+    last = next((r for r in REVIEWS.list() if r["pack_id"] == pack_id and r["scene_id"] == scene_id
+                 and r.get("status") != "demo"), None)
+    if last and last.get("status") == "returned":
+        out["prev_review"] = last["id"]
     record = REVIEWS.register(pack_id, scene_id, source, demo, out, cons, Path(res["consensus_zip"]), root)
     out["review_id"] = record["id"]
     return out

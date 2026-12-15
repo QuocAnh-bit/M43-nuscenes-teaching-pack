@@ -237,7 +237,7 @@ class ReviewStore:
             raise ValueError("Tệp đáp án đã bị thay đổi hoặc không còn tồn tại.")
         return path
 
-    def decide(self, id, action, note, root: Path) -> dict:
+    def decide(self, id, action, note, root: Path, extra: dict | None = None) -> dict:
         if action not in ("approve", "return") or not isinstance(note, str):
             raise ValueError("Quyết định duyệt không hợp lệ.")
         note = note.strip()
@@ -260,6 +260,9 @@ class ReviewStore:
             else:
                 row.update(status="returned")
             row.update(decided_at=_now(), note=note)
+            if extra:
+                # hồ sơ tự duyệt (khi phê duyệt) hoặc danh sách vật cần sửa (khi trả lại)
+                row.update({k: v for k, v in extra.items() if k in ("audit", "fixes")})
             self._save(rows)
             return _public(row)
 
