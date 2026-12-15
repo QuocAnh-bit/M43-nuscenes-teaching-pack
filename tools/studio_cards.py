@@ -80,6 +80,165 @@ def _best_cam(proj: dict[str, list], idx: int, size: tuple[int, int]) -> tuple[s
     return best
 
 
+def project_points(pts: np.ndarray | None, r_rel: np.ndarray, t_rel: np.ndarray, k_mat: np.ndarray):
+    """(u, v, độ sâu) của mọi điểm LiDAR phía trước camera; dùng lại cho mọi vật cùng khung, cùng camera."""
+    if pts is None or not len(pts):
+        return None
+    pc = pts[:, :3] @ r_rel.T + t_rel
+    pc = pc[pc[:, 2] > 0.5]
+    pp = pc @ k_mat.T
+    return pp[:, 0] / pp[:, 2], pp[:, 1] / pp[:, 2], pc[:, 2]
+
+
+def cam_occlusion(pts: np.ndarray | None, box: list[Any], r_rel: np.ndarray, t_rel: np.ndarray, k_mat: np.ndarray,
+                  size: tuple[int, int], proj: Any = False) -> tuple[float, float]:
+    """Mức vật bị che trong ảnh một camera, đo bằng LiDAR cùng khung: chiếu mọi điểm lên ảnh, lấy phần giữa khung
+    chữ nhật của hộp, đếm tỉ lệ điểm nằm GẦN camera hơn hẳn vật (tường, cổng, xe đỗ phía trước). Chỉ là phép chiếu
+    hình học. Trả (tỉ lệ bị che 0..1, diện tích khung chiếu); 1.0 khi vật sau camera hoặc ra ngoài mép ảnh."""
+    x, y, z, l, w, h, yaw = (float(box[i]) for i in (2, 3, 4, 5, 6, 7, 10))
+    ctr = r_rel @ np.array([x, y, z]) + t_rel
+    if ctr[2] <= 1.0:
+        return 1.0, 0.0
+    c, sn = math.cos(yaw), math.sin(yaw)
+    corners = np.array([[x + c * a * l / 2 - sn * b * w / 2, y + sn * a * l / 2 + c * b * w / 2, z + e * h / 2]
+                        for a in (-1, 1) for b in (-1, 1) for e in (-1, 1)])
+    cc = corners @ r_rel.T + t_rel
+    if (cc[:, 2] <= 0.3).any():
+        return 1.0, 0.0
+    uv = cc @ k_mat.T
+    uv = uv[:, :2] / uv[:, 2:3]
+    u0, v0 = uv.min(0)
+    u1, v1 = uv.max(0)
+    full = max(1.0, (u1 - u0) * (v1 - v0))
+    inside = max(0.0, min(u1, size[0]) - max(u0, 0)) * max(0.0, min(v1, size[1]) - max(v0, 0))
+    if inside < 0.6 * full:
+        return 1.0, inside
+    if proj is False:
+        proj = project_points(pts, r_rel, t_rel, k_mat)
+    if proj is None:
+        return 0.0, full
+    pu, pv, pz = proj
+    mu, mv = 0.15 * (u1 - u0), 0.15 * (v1 - v0)
+    sel = (pu > u0 + mu) & (pu < u1 - mu) & (pv > v0 + mv) & (pv < v1 - mv)
+    depth = pz[sel]
+    if len(depth) < 8:
+        return 0.0, full
+    return float(np.mean(depth < ctr[2] - max(l, w) / 2 - 1.0)), full
+
+
+OCC_OK, OCC_HEAVY = 0.35, 0.8
+
+
+def improve_card_cameras(built: dict[str, Any], overview: dict[str, Any] | None, calib_at: Callable[[str], dict],
+                         points: Callable[[str], np.ndarray | None], frames_order: list[str], img_base: str,
+                         img_size: tuple[int, int] = (1600, 900)) -> None:
+    """Ảnh camera trên thẻ phải THẤY vật. Với mỗi vật của đáp án, mỗi camera nhìn thấy nó: tìm khung ít bị che nhất
+    (đo bằng LiDAR, xem cam_occlusion) -> danh sách "alts" để giảng viên bấm đổi camera trên thẻ. Ảnh mặc định bị che
+    nhiều thì tự đổi sang ảnh ít bị che nhất; vẫn bị che thì ghi rõ để xem theo 3 hình LiDAR.
+    Chỉ đổi ẢNH minh hoạ: không đổi hộp, không đổi đáp án."""
+    frames = (overview or {}).get("frames") or {}
+    pos = {f: i for i, f in enumerate(frames_order)}
+    proj_cache: dict[tuple[str, str], Any] = {}
+
+    def occ_of(f: str, cfile: str, box: list[Any]) -> tuple[float, float]:
+        cal = calib_at(f).get(cfile)
+        if not cal:
+            return 1.0, 0.0
+        r, t, k, w, h = cal
+        if (f, cfile) not in proj_cache:
+            proj_cache[(f, cfile)] = project_points(points(f), r, t, k)
+        return cam_occlusion(None, box, r, t, k, (w, h), proj_cache[(f, cfile)])
+
+    def view(f: str, b: list[Any], cfile: str, flat: list[float], occ: float) -> dict[str, Any]:
+        x0, y0, x1, y1 = _poly_bbox(flat)
+        pad = max(24.0, 0.25 * max(x1 - x0, y1 - y0))
+        return {"url": f"{img_base}/{f}/{cfile}", "cam": Path(cfile).stem, "file": cfile, "frame": f,
+                "crop": [round(v, 1) for v in (max(0, x0 - pad), max(0, y0 - pad), min(img_size[0], x1 + pad),
+                                               min(img_size[1], y1 + pad))],
+                "poly": flat, "people": [], "occ": round(occ, 2),
+                "box": [round(float(v), 5) for v in (b[2], b[3], b[4], b[8], b[9], b[10])]}
+
+    def note_for(occ: float) -> str:
+        if occ >= OCC_HEAVY:
+            return "vật bị che phần lớn trong ảnh, xem theo 3 hình LiDAR"
+        return "vật bị che một phần trong ảnh" if occ >= OCC_OK else ""
+
+    def fill_all(card: dict[str, Any], alts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Đủ mọi camera của cảnh: camera không thấy vật vẫn có nút, mở ảnh gốc ở khung của thẻ (không vẽ hộp)."""
+        fid = card.get("frame")
+        have = {a["file"] for a in alts}
+        cur = card.get("camera")
+        if cur and cur.get("file") not in have and not cur.get("frame"):
+            alts.append({k: v for k, v in cur.items() if k not in ("alts", "orig", "note", "P", "size")}
+                        | {"frame": fid, "occ": cur.get("occ", 0.0)})
+            have.add(cur["file"])
+        for cfile, (_, _, _, w, h) in sorted(calib_at(fid).items()):
+            if cfile not in have:
+                alts.append({"url": f"{img_base}/{fid}/{cfile}", "cam": Path(cfile).stem, "file": cfile, "frame": fid,
+                             "crop": [0, 0, w, h], "poly": None, "people": [], "occ": None, "none": True})
+        return alts
+
+    for card in built.get("cards") or []:
+        cam, fid = card.get("camera"), card.get("frame")
+        if card.get("kind") != "consensus":
+            alts = fill_all(card, [])
+            if cam:
+                cam["alts"] = alts
+            elif alts:
+                card["camera"] = dict(alts[0]) | {"note": "không camera nào thấy vật ở khung này", "alts": alts}
+            if cam:   # vật ít người vẽ: chỉ có ảnh ở khung của thẻ, ghi chú nếu bị che
+                d0 = next((d for d in card.get("drawn") or [] if not d.get("missing")), None)
+                bx = cam.get("box")
+                if d0 and bx:
+                    box = [card["label"], card["track"], bx[0], bx[1], bx[2], d0["L"], d0["W"], d0["H"], bx[3], bx[4], bx[5]]
+                    note = note_for(occ_of(fid, cam.get("file") or "", box)[0])
+                    if note:
+                        cam["note"] = note
+            continue
+        # mọi (khung, camera) thấy vật -> mỗi camera giữ khung ít bị che nhất, gần khung thẻ nhất
+        per_cam: dict[str, tuple] = {}
+        here = None
+        for f2, row in frames.items():
+            idx = next((i for i, b in enumerate(row.get("ref") or []) if b[1] == card.get("track")), None)
+            if idx is None:
+                continue
+            b2 = row["ref"][idx]
+            for cfile, rows in (row.get("ref_proj") or {}).items():
+                flat = next((fl for i, fl in rows if i == idx), None)
+                if not flat:
+                    continue
+                o2, area = occ_of(f2, cfile, b2)
+                if o2 >= 1.0:
+                    continue
+                key = (round(o2, 1), abs(pos.get(f2, 0) - pos.get(fid, 0)) // 5, -area)
+                if f2 == fid and cam and cfile == cam.get("file"):
+                    here = o2
+                if cfile not in per_cam or key < per_cam[cfile][0]:
+                    per_cam[cfile] = (key, o2, f2, b2, flat)
+        alts = [view(f2, b2, cfile, flat, o2) for cfile, (_, o2, f2, b2, flat) in per_cam.items()]
+        alts.sort(key=lambda v: (v["occ"], v["cam"]))
+        occ = here if here is not None else 1.0
+        if cam:
+            cam["occ"] = round(occ, 2)
+            if note_for(occ):
+                cam["note"] = note_for(occ)
+        best = alts[0] if alts else None
+        if best and best["occ"] < min(OCC_OK, occ - 0.15):
+            swap = dict(best)
+            swap["note"] = f"ảnh lấy ở {best['frame']} vì ở khung này xe bị che; chỉ vẽ hộp đáp án"
+            if cam:
+                swap["orig"] = {k: v for k, v in cam.items() if k != "alts"}
+            card["camera"] = swap
+        alts = fill_all(card, alts)
+        if card.get("camera") is None and alts:
+            card["camera"] = dict(alts[0]) | {"note": "không camera nào thấy vật"}
+        if card.get("camera") is not None:
+            card["camera"]["alts"] = alts
+        # không camera nào thấy rõ ở bất kỳ khung nào: loại vật chỉ dựa vào LiDAR -> không cho tự duyệt
+        seen = [a["occ"] for a in alts if not a.get("none") and a.get("occ") is not None]
+        card["lidar_only"] = not seen or min(seen) >= OCC_HEAVY
+
+
 def build_cards(record: dict[str, Any], load_diff: Callable[[str], dict | None],
                 scene: dict[str, Any], points: Callable[[str], np.ndarray | None],
                 img_size: tuple[int, int] = (1600, 900)) -> dict[str, Any]:

@@ -80,7 +80,7 @@ from converter.adapters.scene_reconstructor import (  # noqa: E402
 )
 from tools.studio_state import StudioState  # noqa: E402
 from tools.studio_review import ReviewStore  # noqa: E402
-from tools.studio_cards import (CardDecisions, CardEdits, apply_edits, build_cards, clean_edit, copy_decisions,  # noqa: E402
+from tools.studio_cards import (CardDecisions, CardEdits, apply_edits, build_cards, clean_edit, copy_decisions, improve_card_cameras,  # noqa: E402
                                 fit_box, gather_fit_points)
 from functools import lru_cache
 
@@ -356,18 +356,42 @@ def _project_boxes_for_cam(
 
 def _pack_calib(root: Path, scene_id: str) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, int, int]]:
     """Hiệu chuẩn LiDAR -> camera của bộ đề riêng (calib/<scene>.json), dùng khi không có nuScenes."""
+    return _pack_calib_all(root, scene_id)[0]
+
+
+def _pack_calib_all(root: Path, scene_id: str) -> tuple[dict[str, tuple], list[dict[str, tuple]]]:
+    """(hiệu chuẩn chung, hiệu chuẩn riêng từng khung). Khoá "frames" (nếu có) giữ R, t của từng camera ở từng
+    khung, vì camera chụp lệch thời điểm với LiDAR khi xe chạy; K và cỡ ảnh dùng chung."""
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", scene_id or ""):
-        return {}
+        return {}, []
     p = root / "calib" / f"{scene_id}.json"
     if not p.is_file():
-        return {}
+        return {}, []
     try:
-        cams = json.loads(p.read_text(encoding="utf-8")).get("cameras", {})
-        return {f"{name}.jpg": (np.asarray(c["R"], dtype=np.float64), np.asarray(c["t"], dtype=np.float64),
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        cams = raw.get("cameras", {})
+        base = {f"{name}.jpg": (np.asarray(c["R"], dtype=np.float64), np.asarray(c["t"], dtype=np.float64),
                                 np.asarray(c["K"], dtype=np.float64), int(c.get("width", 1600)), int(c.get("height", 900)))
                 for name, c in cams.items()}
     except (ValueError, KeyError, TypeError, OSError):
-        return {}
+        return {}, []
+    per: list[dict[str, tuple]] = []
+    try:
+        for row in raw.get("frames") or []:
+            cal = dict(base)
+            for name, c in row.items():
+                key = f"{name}.jpg"
+                if key in base:
+                    _, _, k_mat, w, h = base[key]
+                    cal[key] = (np.asarray(c["R"], dtype=np.float64), np.asarray(c["t"], dtype=np.float64), k_mat, w, h)
+            per.append(cal)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        per = []   # khoá frames hỏng: quay về hiệu chuẩn chung như trước
+    return base, per
+
+
+def _calib_at(base: dict[str, tuple], per: list[dict[str, tuple]], f_idx: int) -> dict[str, tuple]:
+    return per[f_idx] if 0 <= f_idx < len(per) else base
 
 
 def _pack_geometry(root: Path, scene_id: str) -> dict[str, Any] | None:
@@ -437,7 +461,9 @@ def _load_scene_gt(pack_id: str, scene_id: str) -> dict[str, Any]:
     if not cfg_p.exists():
         cfg_p = BASE_CONFIG_PATH
     # A pack may have been regenerated under the same name.
-    stamp = (role, str(ann_path), ann_path.stat().st_mtime_ns, cfg_p.stat().st_mtime_ns)
+    cal_p = root / "calib" / f"{scene_id}.json"
+    stamp = (role, str(ann_path), ann_path.stat().st_mtime_ns, cfg_p.stat().st_mtime_ns,
+             cal_p.stat().st_mtime_ns if cal_p.is_file() else 0)
     cached = _SCENE_GT_CACHE.get(cache_key)
     if cached and cached["stamp"] == stamp:
         return cached["scene"]
@@ -456,7 +482,7 @@ def _load_scene_gt(pack_id: str, scene_id: str) -> dict[str, Any]:
 
     cfg = yaml.safe_load(cfg_p.read_text(encoding="utf-8"))
     nusc, sample_tokens = (None, []) if custom else _resolve_nusc_scene(cfg, scene_id)
-    own_calib = _pack_calib(root, scene_id)
+    own_calib, own_frames = _pack_calib_all(root, scene_id)
 
     cam_order = ["CAM_FRONT_LEFT.jpg", "CAM_FRONT.jpg", "CAM_FRONT_RIGHT.jpg", "CAM_BACK_LEFT.jpg", "CAM_BACK.jpg", "CAM_BACK_RIGHT.jpg"]
     frames = []
@@ -488,9 +514,10 @@ def _load_scene_gt(pack_id: str, scene_id: str) -> dict[str, Any]:
                     r_rel, t_rel, k_mat = _lidar_to_cam(nusc, lidar_sd, cam_sd)
                     proj_by_cam[cfile] = _project_boxes_for_cam(boxes, r_rel, t_rel, k_mat)
         elif own_calib:
+            cal_f = _calib_at(own_calib, own_frames, f_idx)
             for cfile in cams:
-                if cfile in own_calib:
-                    r_rel, t_rel, k_mat, w, h = own_calib[cfile]
+                if cfile in cal_f:
+                    r_rel, t_rel, k_mat, w, h = cal_f[cfile]
                     proj_by_cam[cfile] = _project_boxes_for_cam(boxes, r_rel, t_rel, k_mat, w, h)
 
         frames.append({"id": fid, "cams": cams, "boxes": boxes, "proj": proj_by_cam})
@@ -520,7 +547,7 @@ def _store_visual_diff(
     # Use the teacher's order for every projection, including renamed CVAT exports.
     # Never resolve file names supplied by an annotation as camera directories.
     scene = _load_scene_gt(pack_id, scene_id)
-    own_calib = _pack_calib(root, scene_id)
+    own_calib, own_frames = _pack_calib_all(root, scene_id)
     samples = {frame["id"]: (i, frame["cams"]) for i, frame in enumerate(scene.get("frames", []))}
     enriched: dict[str, Any] = {}
     all_issues: list[dict[str, Any]] = []
@@ -539,9 +566,10 @@ def _store_visual_diff(
                     ref_proj[cfile] = _project_boxes_for_cam(pair["ref"], r_rel, t_rel, k_mat)
                     cmp_proj[cfile] = _project_boxes_for_cam(pair["cmp"], r_rel, t_rel, k_mat)
         elif own_calib:
+            cal_f = _calib_at(own_calib, own_frames, f_idx)
             for cfile in cams:
-                if cfile in own_calib:
-                    r_rel, t_rel, k_mat, w, h = own_calib[cfile]
+                if cfile in cal_f:
+                    r_rel, t_rel, k_mat, w, h = cal_f[cfile]
                     ref_proj[cfile] = _project_boxes_for_cam(pair["ref"], r_rel, t_rel, k_mat, w, h)
                     cmp_proj[cfile] = _project_boxes_for_cam(pair["cmp"], r_rel, t_rel, k_mat, w, h)
         enriched[fid] = {"ref": pair["ref"], "cmp": pair["cmp"], "ref_proj": ref_proj, "cmp_proj": cmp_proj,
@@ -867,12 +895,17 @@ def _attach_drive_ids(out: dict[str, Any], items: list[tuple[str, Path]], teache
 _CARDS_CACHE: dict[str, dict[str, Any]] = {}
 
 
-def _attach_card_cameras(built: dict[str, Any], calib: dict[str, tuple]) -> None:
+def _attach_card_cameras(built: dict[str, Any], calib: dict[str, tuple],
+                         per_frame: list[dict[str, tuple]] | None = None, frame_index: dict[str, int] | None = None) -> None:
     """Gắn ma trận chiếu P = K·[R|t] (LiDAR -> ảnh) của camera đang hiện trên thẻ, để trình duyệt chiếu lại hộp
-    giảng viên đang sửa lên ảnh. Không có hiệu chuẩn (calib/<cảnh>.json) thì để trống: ảnh giữ hộp cũ như trước."""
+    giảng viên đang sửa lên ảnh. Có hiệu chuẩn riêng từng khung thì dùng đúng khung của thẻ.
+    Không có hiệu chuẩn (calib/<cảnh>.json) thì để trống: ảnh giữ hộp cũ như trước."""
     for card in built.get("cards") or []:
         cam = card.get("camera") or {}
-        cal = calib.get(cam.get("file") or "")
+        if cam.get("frame") and cam["frame"] != card.get("frame"):
+            continue   # ảnh mượn từ khung khác: hộp đang sửa (toạ độ khung thẻ) không chiếu đúng lên ảnh này
+        f_idx = (frame_index or {}).get(card.get("frame"), -1)
+        cal = _calib_at(calib, per_frame or [], f_idx).get(cam.get("file") or "")
         if not cal:
             continue
         r_rel, t_rel, k_mat, w, h = cal
@@ -900,7 +933,16 @@ def _consensus_cards(review_id: str) -> dict[str, Any]:
         if len(_CARDS_CACHE) > 6:
             _CARDS_CACHE.clear()
         built = build_cards(record, load, scene, getter)
-        _attach_card_cameras(built, _pack_calib(root, record["scene_id"]))
+        base, per = _pack_calib_all(root, record["scene_id"])
+        f_index = {f["id"]: i for i, f in enumerate(scene.get("frames") or [])}
+        if base and built.get("cards"):
+            oid = (record.get("result") or {}).get("overview_id") or ""
+            try:
+                improve_card_cameras(built, load(oid), lambda fid: _calib_at(base, per, f_index.get(fid, -1)), getter,
+                                     [f["id"] for f in scene.get("frames") or []], scene.get("img_base_url", ""))
+            except (ValueError, KeyError, IndexError, TypeError) as exc:   # ảnh minh hoạ hỏng không được chặn cả màn duyệt
+                print(f"[cards] bỏ qua chọn lại camera: {exc}")
+        _attach_card_cameras(built, base, per, f_index)
         _CARDS_CACHE[review_id] = built
     out = dict(_CARDS_CACHE[review_id])
     if out.get("cards"):
@@ -2271,6 +2313,10 @@ class M43Handler(BaseHTTPRequestHandler):
             if len(items) > 30:
                 self._send_json({"ok": False, "error": "Tối đa 30 bài mỗi lần."}, 400)
                 return
+        gold = [data for key, _, data in files if key == "gold"]
+        if gold:
+            fields = dict(fields)
+            fields["_gold_bytes"] = gold[0]
         try:
             self._send_json(_consensus_run(pack_id, scene_id, items, fields, source))
         except (ValueError, KeyError, OSError, IndexError, zipfile.BadZipFile) as exc:
@@ -2352,8 +2398,27 @@ def _consensus_run(pack_id: str, scene_id: str, items: list[tuple[str, bytes]], 
     reference = root / "kiem_chung" / f"{scene_id}_reference.zip"
     check = teacher or (reference if reference.exists() else None)
     demo = source in ("demo", "sim") or _demo_scene(root, scene_id)
+    # Cảnh bẫy: giảng viên nộp đáp án đã biết của vài khung (gold). Bản DEMO lấy 4 khung cách đều từ nhãn tham chiếu
+    # để minh hoạ, ghi rõ là DEMO; khi đó điểm kiểm chứng không còn hoàn toàn độc lập ở 4 khung này.
+    gold_path, gold_frames, gold_src = None, None, None
+    try:
+        gold_min = min(100.0, max(0.0, float(params.get("gold_min") or 70)))
+    except ValueError:
+        return {"ok": False, "error": "Tham số không hợp lệ."}
+    if params.get("_gold_bytes"):
+        gp = run_dir / ("gold.zip" if params["_gold_bytes"][:2] == b"PK" else "gold.json")
+        gp.write_bytes(params["_gold_bytes"])
+        gold_path, gold_src = gp, "upload"
+    elif params.get("gold") == "demo" and demo and check:
+        ctx_frames = _consensus_context(pack_id, scene_id).frames or []
+        if len(ctx_frames) >= 8:
+            k = max(1, len(ctx_frames) // 4)
+            gold_path, gold_frames, gold_src = check, ctx_frames[k // 2::k][:4], "demo"
     res = run_consensus_gt(paths, run_dir / "ket_qua", _consensus_context(pack_id, scene_id),
-                           min_score=min_score, max_selected=max_sel, teacher_path=check)
+                           min_score=min_score, max_selected=max_sel, teacher_path=check,
+                           gold_path=gold_path, gold_frames=gold_frames, gold_min=gold_min)
+    if res.get("gold"):
+        res["gold"]["source"] = gold_src
     out = public_summary(res)
     out["source"] = source
     out["demo"] = demo

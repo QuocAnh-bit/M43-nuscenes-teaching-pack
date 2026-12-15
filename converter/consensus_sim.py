@@ -19,6 +19,18 @@ PROFILES: list[tuple[str, dict[str, float]]] = [
     ("Trung bình", dict(pos=0.28, size=0.10, yaw=6.0, miss_track=0.10, miss=0.10, fp=0.05, flip=0.04, resize=0.08, cls=0.06)),
     ("Ẩu", dict(pos=0.55, size=0.18, yaw=12.0, miss_track=0.25, miss=0.20, fp=0.12, flip=0.10, resize=0.22, cls=0.12)),
 ]
+# Bộ bài mẫu để TRÌNH DIỄN: sai số nhỏ (dưới ngưỡng gộp) như người vẽ cẩn thận, còn lỗi thì có chủ đích, theo
+# CẢ TRACK như người thật (ngược đầu 180° cả đường đi, sai hẳn kích thước, nhầm loại, bỏ sót cả vật), nên mỗi
+# thẻ cần duyệt đều chỉ ra một lỗi nhìn thấy rõ. Bài "Ẩu" giữ nhiều lỗi để thấy rõ khi xếp hạng (không được gộp).
+DEMO_CLEAR_PROFILES: list[tuple[str, dict[str, float]]] = [
+    ("Giỏi", dict(pos=0.03, size=0.015, yaw=0.8, miss_track=0.0, miss=0.0, fp=0.0, flip=0.0, resize=0.0, cls=0.0)),
+    ("Khá", dict(pos=0.05, size=0.025, yaw=1.5, miss_track=0.03, miss=0.0, fp=0.0, flip=0.0, resize=0.0, cls=0.0,
+                 cls_track=0.03)),
+    ("Trung bình", dict(pos=0.08, size=0.035, yaw=2.5, miss_track=0.05, miss=0.0, fp=0.0, flip=0.0, resize=0.0, cls=0.0,
+                        flip_track=0.08, resize_track=0.06)),
+    # rõ ràng dưới ngưỡng chọn bài mặc định (60 điểm) ở mọi cảnh, để thấy bài ẩu bị loại khỏi bản gộp
+    ("Ẩu", dict(pos=0.8, size=0.25, yaw=18.0, miss_track=0.35, miss=0.25, fp=0.15, flip=0.15, resize=0.3, cls=0.15)),
+]
 CONFUSE = {"car": "truck", "truck": "car", "bus": "truck", "bicycle": "motorcycle", "motorcycle": "bicycle",
            "pedestrian": "pedestrian"}
 
@@ -34,9 +46,12 @@ def _perturb(data: dict[str, Any], prof: dict[str, float], rng: np.random.Genera
             tracks[tid] = {
                 "skip": rng.random() < prof["miss_track"],
                 "size": 1 + rng.normal(0, prof["size"], 3),
-                "label": CONFUSE.get(label, label) if rng.random() < prof["cls"] else label,
-                "flip": rng.random() < prof["flip"] * 0.5,  # cả track bị quay ngược
+                "label": CONFUSE.get(label, label) if rng.random() < prof["cls"] + prof.get("cls_track", 0.0) else label,
+                # cả track bị quay ngược
+                "flip": rng.random() < prof["flip"] * 0.5 + prof.get("flip_track", 0.0),
             }
+            if rng.random() < prof.get("resize_track", 0.0):   # cả track sai hẳn kích thước (to hoặc nhỏ ~30%)
+                tracks[tid]["size"] = tracks[tid]["size"] * (1.3 if rng.random() < 0.5 else 0.72)
         return tracks[tid]
 
     for item in out["items"]:
@@ -81,11 +96,12 @@ def _perturb(data: dict[str, Any], prof: dict[str, float], rng: np.random.Genera
     return out
 
 
-def simulate_annotators(teacher: dict[str, Any], seed: int = 7, with_copy: bool = True) -> list[tuple[str, dict[str, Any]]]:
+def simulate_annotators(teacher: dict[str, Any], seed: int = 7, with_copy: bool = True,
+                        profiles: list[tuple[str, dict[str, float]]] | None = None) -> list[tuple[str, dict[str, Any]]]:
     """Trả về [(tên, dữ liệu Datumaro)] cho 4 mức tay nghề và (tùy chọn) một bài chép."""
     rng = np.random.default_rng(seed)
     subs = []
-    for k, (level, prof) in enumerate(PROFILES):
+    for k, (level, prof) in enumerate(profiles or PROFILES):
         subs.append((f"Mô phỏng {k + 1} · {level}", _perturb(teacher, prof, rng, 100 * (k + 1))))
     if with_copy:
         subs.append((f"Mô phỏng {len(subs) + 1} · Chép bài 1", copy.deepcopy(subs[0][1])))

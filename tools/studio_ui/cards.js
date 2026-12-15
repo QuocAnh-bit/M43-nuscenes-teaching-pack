@@ -11,7 +11,7 @@
     trailer: 'Rơ-moóc', construction_vehicle: 'Xe công trình', barrier: 'Rào chắn', traffic_cone: 'Cọc giao thông'};
   // Ngưỡng hiển thị "lệch" trong bảng so (mét / độ)
   const TOL = {L: 0.3, W: 0.2, H: 0.2, pos: 0.4, z: 0.25, yaw: 10};
-  const AUTO_DEFAULT = {on: true, pos: 0.3, size: 10, yaw: 10, sample: 5};
+  const AUTO_DEFAULT = {on: true, pos: 0.3, size: 10, yaw: 10, aql: true};
   let auto = {...AUTO_DEFAULT};
   try { Object.assign(auto, JSON.parse(localStorage.getItem('m43_auto_review') || '{}')); } catch(_) {}
   let data = null, reviewId = '', cur = 0, showAll = false, showAuto = false, busy = false, seq = 0, colors = {};
@@ -73,22 +73,49 @@
   // Lý do tự duyệt, hoặc '' nếu cần người xem
   function autoReason(c){
     if(!auto.on || editOf(c)) return '';
-    const n = c.drawn.length, need = Math.floor(n / 2) + 1;
-    if(c.kind === 'minority')
-      return c.votes?.[0] === 1 && n >= 3 ? `Chỉ 1/${n} người vẽ, các người khác đều không thấy vật này` : '';
+    // Chỉ đếm phiếu của các bài ĐƯỢC GỘP: bài chép (trùng hệt bài gốc) và bài điểm thấp không được tính là
+    // một người đồng ý độc lập, nếu không bài chép sẽ tự "bỏ phiếu" cho bài nó chép.
+    const pool = c.drawn.some(d => d.selected) ? c.drawn.filter(d => d.selected) : c.drawn;
+    const n = pool.length, need = Math.floor(n / 2) + 1;
+    if(c.kind === 'minority'){
+      const has = pool.filter(d => !d.missing).length;
+      if(n < 3 || has > 1) return '';
+      return has ? `Chỉ 1/${n} bài được gộp có vật này, các bài khác đều không thấy` : 'Chỉ bài không được gộp có vật này';
+    }
     if(c.level === 'low') return '';
-    const agree = c.drawn.filter(d => !d.missing && d.label === c.label && Math.hypot(d.du, d.dv) < auto.pos &&
+    // không camera nào nhìn rõ vật ở bất kỳ khung nào: loại vật chưa kiểm được bằng ảnh, giảng viên phải xem
+    if(c.lidar_only) return '';
+    const agree = pool.filter(d => !d.missing && d.label === c.label && Math.hypot(d.du, d.dv) < auto.pos &&
       Math.abs(d.dyaw) * 180 / Math.PI < auto.yaw &&
       ['L','W','H'].every(k => Math.abs(d[k] - c.cons[k]) / c.cons[k] * 100 < auto.size)).length;
     if(agree < need) return '';
     if(ptsInside(c) < 5) return '';
     return `${agree}/${n} người khớp nhau trong ngưỡng, hộp có ${ptsInside(c)} điểm LiDAR`;
   }
-  const isSample = c => hash(reviewId + c.key) < auto.sample;
-  // Mẫu kiểm bị đánh "cần sửa" hoặc bị sửa tay: tự duyệt mất tin cậy, đưa hết về duyệt tay
-  function autoBroken(){
-    return (data?.cards || []).some(c => autoReasonRaw(c) && isSample(c) && (decisionOf(c)?.status === 'fix' || editOf(c)));
+  /* Nghiệm thu lô tự duyệt theo ISO 2859-1, lấy mẫu một lần, kiểm tra thường, mức kiểm tra chung II, AQL 2,5.
+     Lô = các vật đủ điều kiện tự duyệt. Cỡ lô -> cỡ mẫu n và số lỗi được chấp nhận Ac (Re = Ac + 1).
+     Lô nhỏ (≤ 25 vật) dùng phương án n = 5, Ac = 0 theo mũi tên của bảng; lô nhỏ hơn 5 thì kiểm hết. */
+  const AQL_PLAN = [[25, 'C', 5, 0], [50, 'D', 8, 0], [90, 'E', 13, 1], [150, 'F', 20, 1], [280, 'G', 32, 2],
+    [500, 'H', 50, 3], [1200, 'J', 80, 5], [3200, 'K', 125, 7], [Infinity, 'L', 200, 10]];
+  function aqlPlan(lot){
+    const [, letter, n, ac] = AQL_PLAN.find(r => lot <= r[0]);
+    return {lot, letter, n: Math.min(n, lot), ac, re: ac + 1};
   }
+  let sampleMemo = {key: '', set: new Set(), plan: aqlPlan(0)};
+  function sampling(){
+    const key = reviewId + JSON.stringify(auto) + (data?.cards || []).length;
+    if(sampleMemo.key === key) return sampleMemo;
+    const lot = (data?.cards || []).filter(c => autoReasonRaw(c));
+    const plan = aqlPlan(lot.length);
+    // Mẫu ngẫu nhiên nhưng cố định theo lần gộp: n vật có mã băm nhỏ nhất
+    const pick = auto.aql ? lot.slice().sort((a, b) => hash(reviewId + a.key) - hash(reviewId + b.key) || (a.key < b.key ? -1 : 1)).slice(0, plan.n) : [];
+    sampleMemo = {key, set: new Set(pick.map(c => c.key)), plan: auto.aql ? plan : {...plan, n: 0}};
+    return sampleMemo;
+  }
+  const isSample = c => sampling().set.has(c.key);
+  // Số mẫu bị đánh "cần sửa" hoặc phải sửa tay >= Re: lô không đạt, tự duyệt mất tin cậy, đưa hết về duyệt tay
+  function sampleDefects(){ return (data?.cards || []).filter(c => isSample(c) && (decisionOf(c)?.status === 'fix' || editOf(c))).length; }
+  function autoBroken(){ const {plan} = sampling(); return plan.n > 0 && sampleDefects() >= plan.re; }
   function autoReasonRaw(c){ const e = data.edits; data.edits = {}; const r = autoReason(c); data.edits = e; return r; }
   function bucket(){
     const broken = autoBroken(), need = [], autos = [];
@@ -138,18 +165,24 @@
     document.querySelectorAll('[data-need-count]').forEach(n => { n.textContent = `${need.length} vật`; });
     const fixes = data.cards.filter(x => decisionOf(x)?.status === 'fix' && !editOf(x));
     const samples = need.filter(x => !broken && autoReason(x) && isSample(x));
+    const {plan} = sampling(), defects = sampleDefects(), checked = samples.filter(reviewed).length;
+    const aqlLine = !auto.on || !auto.aql || !plan.n ? '' : broken
+      ? ''
+      : checked < samples.length
+        ? ` Nghiệm thu AQL 2,5: kiểm ${plan.n}/${plan.lot} vật mẫu, đạt nếu ≤ ${plan.ac} mẫu phải sửa (đã xem ${checked}/${samples.length}, ${defects} phải sửa).`
+        : ` <b class="vc-okt">Lô tự duyệt đạt AQL 2,5:</b> ${defects}/${plan.n} mẫu phải sửa, ngưỡng ${plan.ac}.`;
     host.innerHTML = `
       <div class="vc-auto">
         <div class="vc-auto-sum">${auto.on && !broken
-          ? `<b>${autos.length}</b> vật tự duyệt (mọi người khớp nhau, hoặc chỉ 1 người vẽ). Còn <b>${need.length}</b> vật cần xem, trong đó ${samples.length} vật là mẫu kiểm ngẫu nhiên.`
-          : broken ? `<b class="vc-fix">Tự duyệt đã tắt:</b> một mẫu kiểm ngẫu nhiên bị đánh cần sửa hoặc phải sửa tay, nên mọi vật phải duyệt tay.`
+          ? `<b>${autos.length}</b> vật tự duyệt (mọi người khớp nhau, hoặc chỉ 1 người vẽ). Còn <b>${need.length}</b> vật cần xem, trong đó ${samples.length} vật là mẫu nghiệm thu.${aqlLine}`
+          : broken ? `<b class="vc-fix">Lô tự duyệt không đạt AQL 2,5:</b> ${defects}/${plan.n} mẫu phải sửa (cho phép ${plan.ac}), nên mọi vật phải duyệt tay.`
           : `Tự duyệt đang tắt: mọi vật phải duyệt tay.`}</div>
         <details class="vc-auto-cfg"><summary>Ngưỡng tự duyệt</summary>
           <label><input type="checkbox" id="vcAutoOn"${auto.on ? ' checked' : ''}/> Bật tự duyệt</label>
           <label>Tâm lệch dưới <input type="number" id="vcAutoPos" min="0.05" max="1" step="0.05" value="${auto.pos}"/> m</label>
           <label>Kích thước lệch dưới <input type="number" id="vcAutoSize" min="2" max="30" step="1" value="${auto.size}"/> %</label>
           <label>Hướng lệch dưới <input type="number" id="vcAutoYaw" min="2" max="30" step="1" value="${auto.yaw}"/> °</label>
-          <label>Kiểm ngẫu nhiên <input type="number" id="vcAutoSample" min="0" max="100" step="1" value="${auto.sample}"/> %</label>
+          <label title="ISO 2859-1, lấy mẫu một lần, kiểm tra thường, mức II. Cỡ mẫu theo số vật tự duyệt."><input type="checkbox" id="vcAutoSample"${auto.aql ? ' checked' : ''}/> Nghiệm thu lô theo AQL 2,5 (mẫu ${plan.n}/${plan.lot}, chữ mã ${plan.letter})</label>
         </details>
       </div>
       <div class="vc-main">
@@ -164,9 +197,9 @@
       ${finalHtml(need.length, seen, fixes)}`;
     host.querySelectorAll('.vc-row').forEach(r => r.onclick = () => { cur = +r.dataset.i; curKey = null; editing = null; paint(); });
     if(el('vcAutoList')) el('vcAutoList').onclick = () => { showAuto = !showAuto; paint(); };
-    const cfg = {vcAutoOn: 'on', vcAutoPos: 'pos', vcAutoSize: 'size', vcAutoYaw: 'yaw', vcAutoSample: 'sample'};
+    const cfg = {vcAutoOn: 'on', vcAutoPos: 'pos', vcAutoSize: 'size', vcAutoYaw: 'yaw', vcAutoSample: 'aql'};
     for(const [id, k] of Object.entries(cfg)) el(id).onchange = e => {
-      auto[k] = k === 'on' ? e.target.checked : Math.max(0, Number(e.target.value) || 0);
+      auto[k] = k === 'on' || k === 'aql' ? e.target.checked : Math.max(0, Number(e.target.value) || 0);
       try { localStorage.setItem('m43_auto_review', JSON.stringify(auto)); } catch(_) {}
       const open = host.querySelector('.vc-auto-cfg').open;
       paint(); host.querySelector('.vc-auto-cfg').open = open;
@@ -189,7 +222,7 @@
     if(c.kind === 'minority') return `Chỉ ${c.votes?.[0]}/${c.votes?.[1]} người vẽ`;
     const bad = c.drawn.filter(d => diffs(d, c).some(x => x.k !== 'miss')).length;
     const miss = c.drawn.filter(d => d.missing).length;
-    return [bad ? `${bad} người lệch` : '', miss ? `${miss} người không vẽ` : ''].filter(Boolean).join(' · ') || 'Mọi người khớp';
+    return [c.lidar_only ? 'Chỉ thấy bằng LiDAR' : '', bad ? `${bad} người lệch` : '', miss ? `${miss} người không vẽ` : ''].filter(Boolean).join(' · ') || 'Mọi người khớp';
   }
 
   function detailHtml(c, total, isAuto){
@@ -214,6 +247,7 @@
     return `<header class="vc-dhead">
         <div><h3>${esc(name(c))} <span class="pill ${tone}">${lvl}</span>${isAuto ? ' <span class="pill ok">Tự duyệt</span>' : why && isSample(c) ? ' <span class="pill info">Mẫu kiểm ngẫu nhiên</span>' : ''}</h3>
           <small class="vc-line" title="${esc(c.frame)} · ${minority ? 'Chưa có trong đáp án. Hãy quyết định đây có phải vật thật không.' : esc(c.reason || 'Mọi người vẽ gần như trùng nhau')}">${esc(c.frame)} · ${minority ? 'Chưa có trong đáp án. Hãy quyết định đây có phải vật thật không.' : esc(c.reason || 'Mọi người vẽ gần như trùng nhau')}</small>
+          ${c.lidar_only ? '<small class="vc-why vc-line" title="Không camera nào nhìn rõ vật này ở bất kỳ khung nào, nên chưa kiểm được loại vật bằng ảnh. Hãy xem đám điểm ở 3 hình LiDAR.">Chỉ thấy bằng LiDAR: không camera nào nhìn rõ vật này, nên không tự duyệt.</small>' : ''}
           ${why ? `<small class="vc-why vc-line" title="Điều kiện tự duyệt: ${esc(why)}.">Điều kiện tự duyệt: ${esc(why)}.</small>` : ''}
           ${span || gaps ? `<small class="vc-why vc-line" title="${esc(String(span + gaps).replace(/<[^>]*>/g, ''))}">${span}${gaps}</small>` : ''}</div>
         <div class="vc-nav"><button type="button" class="btn sm" id="vcPrev" title="Vật trước (K)"${cur ? '' : ' disabled'}>‹ Trước</button>
@@ -221,7 +255,7 @@
           <button type="button" class="btn sm" id="vcNext" title="Vật sau (J)"${cur < total - 1 ? '' : ' disabled'}>Sau ›</button></div>
       </header>
       <div class="vc-views${editing ? ' editing' : ''}">
-        <figure class="vc-cam"><canvas width="640" height="400"></canvas><figcaption>Ảnh ${esc(c.camera?.cam || '(không camera nào thấy rõ vật)')}${camNote(c, ed)}</figcaption></figure>
+        <figure class="vc-cam"><canvas width="640" height="400"></canvas><figcaption>Ảnh ${esc(c.camera?.cam || '(không camera nào thấy rõ vật)')}${camNote(c, ed)}</figcaption>${camPicker(c)}</figure>
         <div class="vc-side">
         ${r && canEdit && !editing && ed?.op !== 'delete' ? `<div class="vc-tools"><span class="vc-tools-k">Hộp đáp án</span>
           <button type="button" class="btn sm" id="vcEdit">Sửa hộp</button>
@@ -291,6 +325,7 @@
       decide(c, 'fix', note);
     };
     if(el('vcNote')) el('vcNote').onkeydown = e => { if(e.key === 'Enter') el('vcFix').click(); };
+    el('consensusCards').querySelectorAll('[data-camv]').forEach(b => { b.onclick = () => pickCam(c, +b.dataset.camv); });
     if(el('vcEdit')) el('vcEdit').onclick = () => { editing = {key: c.key, ...effBox(c)}; paint(); };
     if(el('vcDelete')) el('vcDelete').onclick = () => saveEdit(c, {op: 'delete'});
     if(el('vcFit')) el('vcFit').onclick = () => fitCall(c);
@@ -397,20 +432,21 @@
     // trục dọc thân (x) và ngang (y) của hộp; ở hình hông/trước coi hướng xoay nhỏ
     const dx = view === 'top' ? da * cs + db * sn : view === 'side' ? da : 0;
     const dy = view === 'top' ? -da * sn + db * cs : view === 'front' ? da : 0;
+    // kéo cạnh dương (+d) hay cạnh âm (−d) thì cạnh đó dời đúng d, cạnh đối diện đứng yên; trả độ dời thực của cạnh
     const grow = (k, sign, d) => { const v = Math.max(0.1, e[k] + sign * d); const used = (v - e[k]) * sign; e[k] = v; return used; };
     if(mode.includes('xp') || mode.includes('xn')){
       const used = grow('L', mode.includes('xp') ? 1 : -1, dx);
-      const sh = mode.includes('xp') ? used / 2 : -used / 2;
+      const sh = used / 2;   // used = phần cạnh đang kéo đã đi theo con trỏ: tâm luôn theo nửa đó, cạnh đối diện đứng yên
       if(view === 'top'){ e.du += cs * sh; e.dv += sn * sh; } else e.du += sh;
     }
     if(mode.includes('yp') || mode.includes('yn')){
       const used = grow('W', mode.includes('yp') ? 1 : -1, dy);
-      const sh = mode.includes('yp') ? used / 2 : -used / 2;
+      const sh = used / 2;
       if(view === 'top'){ e.du += -sn * sh; e.dv += cs * sh; } else e.dv += sh;
     }
     if(mode.includes('zp') || mode.includes('zn')){
       const used = grow('H', mode.includes('zp') ? 1 : -1, db);
-      e.dz += mode.includes('zp') ? used / 2 : -used / 2;
+      e.dz += used / 2;
     }
   }
   function bindDrag(cv, c){
@@ -687,11 +723,55 @@
     }
     return null;
   }
+  /* Chọn camera khác: mỗi camera thấy vật, ở khung nó ít bị che nhất (đo bằng LiDAR phía máy chủ). Chỉ đổi ảnh. */
+  /* Đủ 6 camera, thứ tự cố định. Mỗi camera mở ở khung nó thấy vật rõ nhất (đo bằng LiDAR phía máy chủ);
+     camera không thấy vật vẫn mở được ảnh gốc ở khung của thẻ. Chỉ đổi ảnh minh hoạ, không đổi hộp. */
+  const CAM_ORDER = ['FRONT_LEFT', 'FRONT', 'FRONT_RIGHT', 'BACK_LEFT', 'BACK', 'BACK_RIGHT'];
+  const CAM_VI = {FRONT: 'Trước', FRONT_LEFT: 'Trước trái', FRONT_RIGHT: 'Trước phải', BACK: 'Sau', BACK_LEFT: 'Sau trái', BACK_RIGHT: 'Sau phải'};
+  const camKey = v => String(v.cam || '').replace(/^CAM_/, '');
+  function camViews(c){
+    const base = c._cam0 || c.camera; if(!base) return [];
+    const by = new Map();
+    for(const v of base.alts || []) if(!by.has(v.file)) by.set(v.file, v);
+    const rank = v => { const i = CAM_ORDER.indexOf(camKey(v)); return i < 0 ? 99 : i; };
+    return [...by.values()].sort((a, b) => rank(a) - rank(b) || camKey(a).localeCompare(camKey(b)));
+  }
+  function camState(v){
+    if(v.none) return ['none', 'không thấy vật'];
+    const o = v.occ ?? 0;
+    return o >= 0.8 ? ['bad', 'bị che'] : o >= 0.35 ? ['mid', 'che một phần'] : ['ok', 'nhìn rõ'];
+  }
+  function camPicker(c){
+    const vs = camViews(c);
+    if(vs.length < 2) return '';
+    const on = c.camera?.file;
+    return `<div class="vc-campick" role="group" aria-label="Chọn camera">${vs.map((v, i) => {
+      const [st, txt] = camState(v), f = v.frame || c.frame, act = v.file === on;
+      const name = CAM_VI[camKey(v)] || camKey(v);
+      return `<button type="button" class="vc-camb ${st}${act ? ' on' : ''}" data-camv="${i}" aria-pressed="${act}" title="${esc(v.cam)} · ${txt}${f !== c.frame ? ` · ảnh ở ${esc(f)}` : ''}"><i></i>${esc(name)}</button>`;
+    }).join('')}</div>`;
+  }
+  function pickCam(c, i){
+    const v = camViews(c)[i];
+    if(!v) return;
+    if(!c._cam0) c._cam0 = c.camera;
+    const base = c._cam0, f = v.frame || c.frame;
+    if(v.file === base.file && f === (base.frame || c.frame)) c.camera = base;
+    else c.camera = { ...v, alts: base.alts,
+      note: v.none ? 'camera này không thấy vật, ảnh gốc ở khung của thẻ' : (f !== c.frame ? `ảnh ở ${f}; chỉ vẽ hộp đáp án` : camState(v)[0] === 'ok' ? '' : `vật ${camState(v)[1]}`) };
+    const fig = el('consensusCards').querySelector('.vc-cam');
+    if(fig){
+      fig.querySelector('figcaption').innerHTML = `Ảnh ${esc(c.camera.cam)}${camNote(c, null)}`;
+      fig.querySelectorAll('[data-camv]').forEach(b => { const a = +b.dataset.camv === i; b.classList.toggle('on', a); b.setAttribute('aria-pressed', a); });
+      drawCamera(fig.querySelector('canvas'), c);
+    }
+  }
   function camNote(c, ed){
     if(!c.camera) return '';
+    if(c.camera.note && !(ed || editing?.key === c.key)) return ` · ${esc(c.camera.note)}`;
     if(ed?.op === 'delete' && !editing) return ' · nét đỏ = vật đã bỏ khỏi đáp án';
     if(!(ed || editing?.key === c.key)) return '';
-    if(!c.camera.P) return ' · ảnh hiện hộp trước khi sửa (cảnh chưa có hiệu chuẩn camera)';
+    if(!c.camera.P) return c.camera.frame ? ` · ảnh của ${esc(c.camera.frame)}, hiện hộp trước khi sửa` : ' · ảnh hiện hộp trước khi sửa (cảnh chưa có hiệu chuẩn camera)';
     return editing?.key === c.key ? ' · vàng = hộp đang sửa, nét đứt = hộp cũ' : ' · vàng = đáp án đã sửa';
   }
   async function drawCamera(cv, c){

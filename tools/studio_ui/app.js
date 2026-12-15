@@ -2166,6 +2166,10 @@ async function runConsensusGt(source){
     fd.append('min_score', document.getElementById('cgMin').value);
     fd.append('max_selected', document.getElementById('cgMax').value);
     if(source === 'upload') files.forEach(f => fd.append('files', f));
+    const gold = document.getElementById('cgGold')?.files?.[0];
+    fd.append('gold_min', document.getElementById('cgGoldMin')?.value || '70');
+    if(gold) fd.append('gold', gold);
+    else if(source !== 'upload' && document.getElementById('cgGoldDemo')?.checked) fd.append('gold', 'demo');
     const d = await (await fetch('/api/consensus_gt', {method:'POST', body:fd})).json();
     await reviewAfterRun(d,pack,scene);
   } catch(e){ await reviewAfterRun({ok:false,error:String(e)},pack,scene); }
@@ -2175,7 +2179,7 @@ function renderConsensusGt(d, scene){
   const wrap = document.getElementById('cgResult');
   if(!d.ok && !d.ranking){ wrap.innerHTML = noticeHtml('err', esc(d.error || 'Không gộp được đáp án.')); return; }
   const flagChips = f => Object.entries(f || {}).map(([k, n]) => `<span class="pill sq cg-flag" title="${esc(CG_RULES[k] || k)}">${esc(CG_RULES[k] || k)} <b>${n}</b></span>`).join('') || '<span class="muted">Không có</span>';
-  const v = d.validation;
+  const v = d.validation, g = d.gold;
   const rows = (d.ranking || []).map(r => `<tr class="${r.status === 'selected' ? 'cg-sel' : 'cg-out'}">
       <td class="num">${r.rank}</td>
       <td><b>${esc(r.name)}</b><div class="cell-sub">${r.boxes} hộp${r.flag_boxes ? ` · ${r.flag_boxes} hộp bị gắn cờ` : ''}</div></td>
@@ -2184,20 +2188,23 @@ function renderConsensusGt(d, scene){
       <td class="num"><span class="score ${scoreTone(r.score)}" style="font-size:16px;">${r.score}</span></td>
       <td><div class="cg-flags">${flagChips(r.flags)}</div>${Object.keys(r.shared_flags || {}).length ? `<div class="cell-sub" title="Đa số người khác vẽ vật đó cũng bị cùng cờ: đặc điểm của dữ liệu, không trừ điểm người vẽ">+ ${Object.values(r.shared_flags).reduce((a, b) => a + b, 0)} cờ chung cả nhóm (không trừ điểm)</div>` : ''}</td>
       <td>${r.status === 'selected' ? `<span class="pill ok">Được chọn</span>` : `<span class="pill ${r.duplicate_of ? 'red' : 'amber'}">${esc(r.reason)}</span>`}</td>
+      ${g ? `<td class="num"><span class="score ${r.gold == null ? '' : r.gold < g.min ? 'err' : scoreTone(r.gold)}">${r.gold ?? '—'}</span></td>` : ''}
       ${v ? `<td class="num"><span class="score ${scoreTone(r.true_score)}">${r.true_score ?? '—'}</span></td>` : ''}
     </tr>`).join('');
   const copies = (d.copies || []).map(c => `<b>${esc(c.a)}</b> và <b>${esc(c.b)}</b> giống nhau ${c.similarity_pct}%`).join('<br>');
   const c = d.consensus || {};
   // Một khối duy nhất: dòng tóm tắt luôn hiện; số liệu chi tiết và bảng điểm người vẽ gập lại, bấm mới mở
-  const demoLine = d.source === 'demo' && d.check_source === 'reference'
+  const demoLine = (d.source === 'demo' && d.check_source === 'reference'
     ? '<span class="pill">DEMO</span> 5 bài mẫu sinh tự động từ nhãn tham chiếu, không phải bài học viên.'
-    : d.source === 'sim' ? '<span class="pill">DEMO</span> 5 bài mô phỏng sinh từ đáp án của bộ đề, chỉ để thử quy trình.' : '';
+    : d.source === 'sim' ? '<span class="pill">DEMO</span> 5 bài mô phỏng sinh từ đáp án của bộ đề, chỉ để thử quy trình.' : '')
+    + (g?.source === 'demo' ? ` Khung bẫy (${g.frames.map(f => esc(f.replace(/^frame_0*/, 'k'))).join(', ')}) lấy từ nhãn tham chiếu, nên điểm kiểm chứng không còn độc lập hoàn toàn ở các khung này.` : '');
   const nCopies = (d.copies || []).length;
   const facts = d.ok ? [
     `Gộp từ <b>${d.selected.length}</b> bài`,
     `<b>${c.boxes}</b> hộp · ${c.tracks} vật`,
     `<b class="cg-need" data-need-count>—</b> cần giảng viên xem`,
     nCopies ? `<b class="cg-copy">${nCopies}</b> cặp bài chép nhau` : '',
+    g ? `cảnh bẫy <b>${g.frames.length}</b> khung${g.source === 'demo' ? ' (DEMO)' : ''}, loại <b>${(d.ranking || []).filter(r => r.gold != null && r.gold < g.min).length}</b> bài` : '',
     v ? `kiểm chứng <b class="score ${scoreTone(v.score_100)}">${v.score_100}/100</b>` : '',
   ].filter(Boolean).map(t => `<span>${t}</span>`).join('<span class="cg-sep">·</span>') : '';
   const detail = d.ok ? `
@@ -2237,7 +2244,7 @@ function renderConsensusGt(d, scene){
           <div class="tbl-frame"><table class="cg-table"><thead><tr>
             <th class="num">Hạng</th><th>Người vẽ</th><th class="num" title="Phần trăm hộp không vi phạm quy luật vật lý">Hợp lý vật lý</th>
             <th class="num" title="Phần trăm vật thể mà bài này và các bài khác cùng vẽ">Đồng ý với người khác</th><th class="num">Tổng</th>
-            <th>Lỗi vật lý</th><th>Trạng thái</th>${v ? '<th class="num" title="Chỉ để kiểm chứng: điểm khi chấm với đáp án thật">Điểm thật</th>' : ''}
+            <th>Lỗi vật lý</th><th>Trạng thái</th>${g ? `<th class="num" title="Điểm trên ${g.frames.length} khung bẫy đã biết đáp án (${g.boxes} hộp); dưới ${g.min} thì không được gộp">Cảnh bẫy</th>` : ''}${v ? '<th class="num" title="Chỉ để kiểm chứng: điểm khi chấm với đáp án thật">Điểm thật</th>' : ''}
           </tr></thead><tbody>${rows}</tbody></table></div>
         </details>
       </div>
@@ -2398,7 +2405,7 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Mô phỏng 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261215-ux38';
+    frame.src = '/ui/drive/index.html?v=20261215-ux45';
     driveStep(3, 'Đang dựng cảnh 3D…');
     frame.classList.add('warming');
     window.addEventListener('message', e => {
@@ -3687,7 +3694,7 @@ async function openConsensusInspector(id, fid, issue){
     consensusFrame?.remove();
     const frame = document.createElement('iframe');
     frame.id = 'consensusFrame'; frame.title = 'Bàn so sánh đồng thuận 3D'; frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261215-ux38';
+    frame.src = '/ui/drive/index.html?v=20261215-ux45';
     frame.addEventListener('load', () => {
       if(signal.aborted) return;
       try { frame.contentWindow.postMessage({type:'m43-drive', drive, frame:fid, issue:issue || undefined}, location.origin); }

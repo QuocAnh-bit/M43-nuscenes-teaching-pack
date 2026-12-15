@@ -82,7 +82,8 @@ def stage_sequence(seq: Path, out: Path, start: int = 0, count: int = 40) -> dic
     calib = {}
     for c in cams:
         k = json.loads((seq / "camera" / c / "intrinsics.json").read_text())
-        # camera gắn cứng trên xe: lấy trung bình phép biến đổi camera -> LiDAR qua các khung đã chọn
+        # ma trận chung lấy ở khung giữa (dùng để xác định hướng xe và gán vị trí camera); hiệu chuẩn riêng
+        # từng khung được thêm sau bằng converter/pandaset_frame_calib.py
         rel = [np.linalg.inv(lid_poses[i]) @ cam_poses[c][i] for i in idx]
         T = rel[len(rel) // 2]
         calib[c] = {"cam_to_velo": T.round(8).tolist(),

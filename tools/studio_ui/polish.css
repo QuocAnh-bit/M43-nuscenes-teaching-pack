@@ -431,3 +431,16 @@ input[type=password]:hover:not(:focus), select:hover:not(:focus), textarea:hover
 .vc-views .vc-cam canvas, .vc-views.editing .vc-cam canvas { height: clamp(200px, calc(100dvh - 450px), 360px); width: auto; max-width: 100%; aspect-ratio: 16 / 9; display: block; margin: 0 auto; }
 /* Nút Đạt / Trả lại luôn thấy ở đáy cột phải, kể cả khi danh sách người vẽ dài */
 .vc-views > .vc-side > .vc-act { position: sticky; bottom: 0; z-index: 2; background: var(--surface); padding-top: 8px; box-shadow: 0 -8px 12px -8px rgba(0,0,0,.12); }
+
+/* Chọn camera trên thẻ: 6 nút gọn một hàng, chấm màu = mức nhìn thấy vật */
+.vc-campick { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; margin: 6px auto 0; max-width: 640px;
+  padding: 2px; border-radius: 8px; background: var(--surface-2, rgba(127,127,127,.12)); }
+.vc-camb { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 30px; padding: 0 6px; border: 0;
+  border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 12px; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; cursor: pointer; opacity: .85; transition: background .15s, opacity .15s; }
+.vc-camb:hover { background: rgba(127,127,127,.15); opacity: 1; }
+.vc-camb:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 1px; }
+.vc-camb.on { background: var(--accent, #3b82f6); color: #fff; opacity: 1; font-weight: 600; }
+.vc-camb i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #9ca3af; }
+.vc-camb.ok i { background: #22c55e; } .vc-camb.mid i { background: #f59e0b; } .vc-camb.bad i { background: #ef4444; }
+.vc-camb.none { opacity: .55; } .vc-camb.none i { background: transparent; border: 1px solid currentColor; }

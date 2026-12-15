@@ -369,8 +369,15 @@ def run_consensus_gt(
     max_selected: int = 5,
     min_selected: int = 2,
     teacher_path: Path | None = None,
+    gold_path: Path | None = None,
+    gold_frames: list[str] | None = None,
+    gold_min: float = 70.0,
 ) -> dict[str, Any]:
-    """Toàn bộ quy trình. `teacher_path` (tùy chọn) chỉ dùng để KIỂM CHỨNG sau khi gộp, không ảnh hưởng kết quả."""
+    """Toàn bộ quy trình. `teacher_path` (tùy chọn) chỉ dùng để KIỂM CHỨNG sau khi gộp, không ảnh hưởng kết quả.
+
+    Cảnh bẫy (tùy chọn): `gold_path` là đáp án đã biết của MỘT VÀI khung (giảng viên tự vẽ, hoặc khung lấy từ đề có
+    đáp án), `gold_frames` giới hạn các khung bẫy. Mỗi bài được chấm riêng trên các khung đó bằng bộ chấm thường; bài
+    dưới `gold_min` điểm không được gộp, kể cả khi điểm đồng thuận cao (số đông cùng sai vẫn bị bắt)."""
     ctx = ctx or SceneContext()
     if len(items) < 2:
         return {"ok": False, "error": "Cần ít nhất 2 bài vẽ của cùng một cảnh (nên từ 3 bài)."}
@@ -426,6 +433,19 @@ def run_consensus_gt(
             "duplicate_of": dup_of.get(s.name),
         })
 
+    # Bước 2b: cảnh bẫy (khung đã biết đáp án) ------------------------------------------
+    gold_info: dict[str, Any] | None = None
+    if gold_path is not None:
+        g_frames = _aligned(load_datumaro(gold_path), canon)
+        g_ids = [f for f in canon if g_frames.get(f) and (not gold_frames or f in set(gold_frames))]
+        if g_ids:
+            g_norm = _datumaro(g_frames, g_ids)
+            for r in rows:
+                s = next(x for x in subs if x.name == r["name"])
+                g = grade(g_norm, _datumaro(s.frames, g_ids), tracking="off")
+                r["gold"] = round(float(g["score_100"] or 0.0), 1)
+            gold_info = {"frames": g_ids, "boxes": sum(len(g_frames[f]) for f in g_ids), "min": gold_min}
+
     # Bước 3: chọn bài tốt nhất ---------------------------------------------------------
     ranked = sorted(rows, key=lambda r: (-r["score"], r["name"]))
     selected: list[str] = []
@@ -434,6 +454,8 @@ def run_consensus_gt(
             r["status"], r["reason"] = "excluded", f"Trùng bài với {r['duplicate_of']}"
         elif not r["boxes"]:
             r["status"], r["reason"] = "excluded", "Bài trống"
+        elif r.get("gold") is not None and r["gold"] < gold_min:
+            r["status"], r["reason"] = "excluded", f"Sai cảnh bẫy ({r['gold']:g}/100, cần {gold_min:g})"
         elif r["score"] < min_score:
             r["status"], r["reason"] = "excluded", f"Điểm dưới {min_score:g}"
         elif len(selected) >= max_selected:
@@ -446,7 +468,7 @@ def run_consensus_gt(
     if len(selected) < min_selected:
         return {"ok": False, "error": f"Chỉ có {len(selected)} bài đạt từ {min_score:g} điểm. Cần ít nhất {min_selected} bài "
                                        "để gộp đáp án: giao thêm cho người khác hoặc để giảng viên duyệt tay.",
-                "ranking": ranked, "copies": copies}
+                "ranking": ranked, "copies": copies, "gold": gold_info}
 
     sel = [next(s for s in subs if s.name == n) for n in selected]
     weight = {r["name"]: max(r["score"], 1.0) for r in rows}
@@ -598,6 +620,7 @@ def run_consensus_gt(
         "copies": copies,
         "selected": selected,
         "need_votes": need,
+        "gold": gold_info,
         "consensus": {
             "boxes": n_boxes, "tracks": len(comp_track),
             "high": conf_counts["high"], "medium": conf_counts["medium"], "low": conf_counts["low"],
