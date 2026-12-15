@@ -371,7 +371,7 @@ def run_consensus_gt(
     teacher_path: Path | None = None,
     gold_path: Path | None = None,
     gold_frames: list[str] | None = None,
-    gold_min: float = 70.0,
+    gold_min: float = 80.0,
 ) -> dict[str, Any]:
     """Toàn bộ quy trình. `teacher_path` (tùy chọn) chỉ dùng để KIỂM CHỨNG sau khi gộp, không ảnh hưởng kết quả.
 

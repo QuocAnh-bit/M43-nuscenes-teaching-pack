@@ -12,9 +12,9 @@
   <link rel="icon" href="/ui/favicon-32.png?v=1" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/ui/apple-touch-icon.png?v=1" />
   <meta name="theme-color" content="#2563EB" />
-  <link rel="stylesheet" href="/ui/style.css?v=20261215-ux46" />
-  <link rel="stylesheet" href="/ui/review.css?v=20261215-ux46" />
-  <link rel="stylesheet" href="/ui/polish.css?v=20261215-ux46" />
+  <link rel="stylesheet" href="/ui/style.css?v=20261216-ux47" />
+  <link rel="stylesheet" href="/ui/review.css?v=20261216-ux47" />
+  <link rel="stylesheet" href="/ui/polish.css?v=20261216-ux47" />
 </head>
 <body class="role-teacher mode-core">
   <!-- SIDEBAR -->
@@ -688,8 +688,8 @@
                 <label class="field"><span>Số bài gộp tối đa</span><input type="number" id="cgMax" value="5" min="2" max="9" style="width:92px;" /></label>
               </div>
               <div class="row cg-gold" style="align-items:flex-end; gap:14px; flex-wrap:wrap; margin-top:12px;">
-                <label class="field grow" style="min-width:260px;"><span>Cảnh bẫy <span class="hint">(tuỳ chọn) đáp án bạn đã biết của vài khung, bài nào sai bẫy sẽ không được gộp</span></span><span class="file-pick"><input type="file" id="cgGold" accept=".zip,.json" hidden onchange="this.nextElementSibling.textContent = this.files.length ? this.files[0].name : 'Chưa chọn tệp'" /><span class="file-pick-name">Chưa chọn tệp</span><button type="button" class="btn sm" onclick="document.getElementById('cgGold').click()">Chọn tệp…</button></span></label>
-                <label class="field"><span>Điểm bẫy tối thiểu</span><input type="number" id="cgGoldMin" value="70" min="0" max="100" step="5" style="width:92px;" /></label>
+                <label class="field grow" style="min-width:260px;"><span>Cảnh bẫy <span class="hint">(tuỳ chọn) đáp án bạn đã biết của vài khung, bài nào sai bẫy sẽ không được gộp. Tệp thử: <code>canh_bay/bài nào sai bẫy sẽ không được gộp</span></span>lt;cảnhbài nào sai bẫy sẽ không được gộp</span></span>gt;_canh_bay.zip</code> trong gói PandaSet</span></span><span class="file-pick"><input type="file" id="cgGold" accept=".zip,.json" hidden onchange="this.nextElementSibling.textContent = this.files.length ? this.files[0].name : 'Chưa chọn tệp'" /><span class="file-pick-name">Chưa chọn tệp</span><button type="button" class="btn sm" onclick="document.getElementById('cgGold').click()">Chọn tệp…</button></span></label>
+                <label class="field"><span>Điểm bẫy tối thiểu</span><input type="number" id="cgGoldMin" value="80" min="0" max="100" step="5" style="width:92px;" /></label>
                 <label class="field" style="flex-direction:row; align-items:center; gap:6px;" title="Khi thử với bài mẫu hoặc bài mô phỏng: lấy 4 khung cách đều từ nhãn tham chiếu làm khung bẫy (DEMO)"><input type="checkbox" id="cgGoldDemo" checked /> <span>Bản thử: dùng 4 khung bẫy mẫu</span></label>
               </div>
               <div class="row" style="margin-top:14px; gap:10px; flex-wrap:wrap;">
@@ -923,8 +923,8 @@
       </div>
     </div>
   </dialog>
-  <script src="/ui/cards.js?v=20261215-ux46"></script>
-  <script src="/ui/review.js?v=20261215-ux46"></script>
-  <script src="/ui/app.js?v=20261215-ux46"></script>
+  <script src="/ui/cards.js?v=20261216-ux47"></script>
+  <script src="/ui/review.js?v=20261216-ux47"></script>
+  <script src="/ui/app.js?v=20261216-ux47"></script>
 </body>
 </html>

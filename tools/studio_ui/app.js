@@ -2167,7 +2167,7 @@ async function runConsensusGt(source){
     fd.append('max_selected', document.getElementById('cgMax').value);
     if(source === 'upload') files.forEach(f => fd.append('files', f));
     const gold = document.getElementById('cgGold')?.files?.[0];
-    fd.append('gold_min', document.getElementById('cgGoldMin')?.value || '70');
+    fd.append('gold_min', document.getElementById('cgGoldMin')?.value || '80');
     if(gold) fd.append('gold', gold);
     else if(source !== 'upload' && document.getElementById('cgGoldDemo')?.checked) fd.append('gold', 'demo');
     const d = await (await fetch('/api/consensus_gt', {method:'POST', body:fd})).json();
@@ -2195,7 +2195,7 @@ function renderConsensusGt(d, scene){
   const c = d.consensus || {};
   // Một khối duy nhất: dòng tóm tắt luôn hiện; số liệu chi tiết và bảng điểm người vẽ gập lại, bấm mới mở
   const demoLine = (d.source === 'demo' && d.check_source === 'reference'
-    ? '<span class="pill">DEMO</span> 5 bài mẫu sinh tự động từ nhãn tham chiếu, không phải bài học viên.'
+    ? '<span class="pill">DEMO</span> Bài mẫu sinh tự động từ nhãn tham chiếu, không phải bài học viên. Bài "Lệch hệ thống" vẽ sai đều tay (ngược đầu xe, hộp to) nên chỉ cảnh bẫy bắt được.'
     : d.source === 'sim' ? '<span class="pill">DEMO</span> 5 bài mô phỏng sinh từ đáp án của bộ đề, chỉ để thử quy trình.' : '')
     + (g?.source === 'demo' ? ` Khung bẫy (${g.frames.map(f => esc(f.replace(/^frame_0*/, 'k'))).join(', ')}) lấy từ nhãn tham chiếu, nên điểm kiểm chứng không còn độc lập hoàn toàn ở các khung này.` : '');
   const nCopies = (d.copies || []).length;
@@ -2405,7 +2405,7 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Mô phỏng 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261215-ux46';
+    frame.src = '/ui/drive/index.html?v=20261216-ux47';
     driveStep(3, 'Đang dựng cảnh 3D…');
     frame.classList.add('warming');
     window.addEventListener('message', e => {
@@ -3694,7 +3694,7 @@ async function openConsensusInspector(id, fid, issue){
     consensusFrame?.remove();
     const frame = document.createElement('iframe');
     frame.id = 'consensusFrame'; frame.title = 'Bàn so sánh đồng thuận 3D'; frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261215-ux46';
+    frame.src = '/ui/drive/index.html?v=20261216-ux47';
     frame.addEventListener('load', () => {
       if(signal.aborted) return;
       try { frame.contentWindow.postMessage({type:'m43-drive', drive, frame:fid, issue:issue || undefined}, location.origin); }

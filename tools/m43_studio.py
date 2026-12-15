@@ -2491,7 +2491,7 @@ def _consensus_run(pack_id: str, scene_id: str, items: list[tuple[str, bytes]], 
     # để minh hoạ, ghi rõ là DEMO; khi đó điểm kiểm chứng không còn hoàn toàn độc lập ở 4 khung này.
     gold_path, gold_frames, gold_src = None, None, None
     try:
-        gold_min = min(100.0, max(0.0, float(params.get("gold_min") or 70)))
+        gold_min = min(100.0, max(0.0, float(params.get("gold_min") or 80)))
     except ValueError:
         return {"ok": False, "error": "Tham số không hợp lệ."}
     if params.get("_gold_bytes"):
