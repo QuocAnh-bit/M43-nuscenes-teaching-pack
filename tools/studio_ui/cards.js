@@ -16,6 +16,7 @@
   try { Object.assign(auto, JSON.parse(localStorage.getItem('m43_auto_review') || '{}')); } catch(_) {}
   let data = null, reviewId = '', cur = 0, showAll = false, showAuto = false, busy = false, seq = 0, colors = {};
   let editing = null, curKey = null, drawQueued = false;
+  const batch = {label: '', issue: '', who: '', take: '', open: false};   // bộ lọc + duyệt hàng loạt
   const fitCache = new Map();   // key -> {pts, frames}: điểm LiDAR gom nhiều khung, giữ lại sau khi lưu   // curKey: giữ đúng vật đang xem khi danh sách đổi thứ tự   // {key, L, W, H, du, dv, dz, dyaw, label}
   const images = new Map();
 
@@ -33,9 +34,18 @@
 
   /* --- hộp đáp án hiệu lực (sau sửa tay) trong hệ của vật --- */
   function baseBox(c){ return c.cons ? {du:0, dv:0, dz:0, dyaw:0, L:c.cons.L, W:c.cons.W, H:c.cons.H, label:c.label} : null; }
+  // Vật ít người vẽ đã thêm vào đáp án: hộp của người được chọn, cộng độ dời/xoay theo hướng hộp đó
+  function addBox(c, e){
+    const d = c.drawn.find(x => x.who === e.who && !x.missing);
+    if(!d) return null;
+    const [ou, ov, oz, oy] = e.off || [0,0,0,0], cs = Math.cos(d.dyaw), sn = Math.sin(d.dyaw);
+    return {du: d.du + ou*cs - ov*sn, dv: d.dv + ou*sn + ov*cs, dz: d.dz + oz, dyaw: d.dyaw + oy,
+      L: e.size?.[0] ?? d.L, W: e.size?.[1] ?? d.W, H: e.size?.[2] ?? d.H, label: e.label || d.label};
+  }
   function effBox(c){
     const b = baseBox(c), e = editOf(c);
-    if(!b || !e || e.op !== 'set') return b;
+    if(!b) return e?.op === 'add' ? addBox(c, e) : null;
+    if(!e || e.op !== 'set') return b;
     const [du, dv, dz, dyaw] = e.off || [0,0,0,0];
     return {du, dv, dz, dyaw, L: e.size?.[0] ?? b.L, W: e.size?.[1] ?? b.W, H: e.size?.[2] ?? b.H, label: e.label || b.label};
   }
@@ -90,15 +100,28 @@
     return (data?.cards || []).some(c => autoReasonRaw(c) && isSample(c) && (decisionOf(c)?.status === 'fix' || editOf(c)));
   }
   function autoReasonRaw(c){ const e = data.edits; data.edits = {}; const r = autoReason(c); data.edits = e; return r; }
+  const kept = c => !!decisionOf(c)?.kept && !editOf(c);
   function bucket(){
-    const broken = autoBroken(), need = [], autos = [];
+    const broken = autoBroken(), need = [], autos = [], keep = [];
     for(const c of data.cards){
       const r = broken ? '' : autoReason(c);
-      if(r && !isSample(c)) autos.push(c); else need.push(c);
+      if(kept(c)) keep.push(c);
+      else if(r && !isSample(c)) autos.push(c); else need.push(c);
     }
-    return {need, autos, broken};
+    return {need, autos, kept: keep, broken};
   }
-  const order = () => { const b = bucket(); return showAuto ? [...b.need, ...b.autos] : b.need; };
+  /* --- lọc theo loại vật / kiểu lệch / người vẽ (cũng là nhóm để duyệt hàng loạt) --- */
+  const filtering = () => !!(batch.label || batch.issue || batch.who);
+  function matches(c){
+    if(batch.label && c.label !== batch.label) return false;
+    if(batch.issue === 'minority') return c.kind === 'minority' && (!batch.who || c.drawn.some(d => d.who === batch.who && !d.missing));
+    const ppl = c.drawn.filter(d => !batch.who || d.who === batch.who);
+    if(batch.issue) return c.kind === 'consensus' && ppl.some(d => diffs(d, c).some(x => x.k === batch.issue));
+    if(batch.who) return c.kind === 'minority' ? ppl.some(d => !d.missing) : ppl.some(d => diffs(d, c).length);
+    return true;
+  }
+  const filtered = list => filtering() ? list.filter(matches) : list;
+  const order = () => { const b = bucket(); return filtered(showAuto ? [...b.need, ...b.autos, ...b.kept] : b.need); };
 
   async function renderConsensusCards(rec){
     const host = el('consensusCards');
@@ -127,8 +150,9 @@
   const reviewed = c => !!(decisionOf(c) || editOf(c));
   function paint(){
     const host = el('consensusCards');
-    const {need, autos, broken} = bucket();
-    const list = showAuto ? [...need, ...autos] : need;
+    const {need, autos, kept: keep, broken} = bucket();
+    const list = filtered(showAuto ? [...need, ...autos, ...keep] : need);
+    const shownNeed = filtered(need).length;
     if(curKey){ const i = list.findIndex(x => x.key === curKey); if(i >= 0) cur = i; }
     cur = Math.max(0, Math.min(cur, list.length - 1));
     const c = list[cur];
@@ -141,7 +165,7 @@
     host.innerHTML = `
       <div class="vc-auto">
         <div class="vc-auto-sum">${auto.on && !broken
-          ? `<b>${autos.length}</b> vật tự duyệt (mọi người khớp nhau, hoặc chỉ 1 người vẽ). Còn <b>${need.length}</b> vật cần xem, trong đó ${samples.length} vật là mẫu kiểm ngẫu nhiên.`
+          ? `<b>${autos.length}</b> vật tự duyệt (mọi người khớp nhau, hoặc chỉ 1 người vẽ).${keep.length ? ` <b>${keep.length}</b> vật giữ "Đạt" từ lần duyệt trước vì không đổi.` : ''} Còn <b>${need.length}</b> vật cần xem, trong đó ${samples.length} vật là mẫu kiểm ngẫu nhiên.`
           : broken ? `<b class="vc-fix">Tự duyệt đã tắt:</b> một mẫu kiểm ngẫu nhiên bị đánh cần sửa hoặc phải sửa tay, nên mọi vật phải duyệt tay.`
           : `Tự duyệt đang tắt: mọi vật phải duyệt tay.`}</div>
         <details class="vc-auto-cfg"><summary>Ngưỡng tự duyệt</summary>
@@ -151,18 +175,21 @@
           <label>Hướng lệch dưới <input type="number" id="vcAutoYaw" min="2" max="30" step="1" value="${auto.yaw}"/> °</label>
           <label>Kiểm ngẫu nhiên <input type="number" id="vcAutoSample" min="0" max="100" step="1" value="${auto.sample}"/> %</label>
         </details>
+        ${batchHtml(need)}
       </div>
       <div class="vc-main">
         <aside class="vc-list" aria-label="Danh sách vật">
           <div class="vc-list-head"><b>${seen}/${need.length}</b> vật cần xem đã duyệt${data.demo ? ' <span class="pill warn">DEMO</span>' : ''}
+            ${filtering() ? `<small class="vc-filter-on">Đang lọc: ${shownNeed}/${need.length} vật cần xem</small>` : ''}
             <div class="vc-bar"><i style="width:${need.length ? 100 * seen / need.length : 100}%"></i></div></div>
-          <div class="vc-rows" role="listbox">${list.map((x, i) => rowHtml(x, i, i >= need.length)).join('')}</div>
-          ${autos.length ? `<button type="button" class="vc-toggle-high" id="vcAutoList">${showAuto ? 'Ẩn' : 'Xem'} ${autos.length} vật tự duyệt</button>` : ''}
+          <div class="vc-rows" role="listbox">${list.map((x, i) => rowHtml(x, i, !need.includes(x))).join('')}</div>
+          ${autos.length + keep.length ? `<button type="button" class="vc-toggle-high" id="vcAutoList">${showAuto ? 'Ẩn' : 'Xem'} ${autos.length + keep.length} vật ${keep.length ? (autos.length ? 'tự duyệt / giữ từ lần trước' : 'giữ từ lần trước') : 'tự duyệt'}</button>` : ''}
         </aside>
-        <section class="vc-detail">${c ? detailHtml(c, list.length, cur >= need.length) : '<div class="muted vc-empty">Không còn vật nào cần xem.</div>'}</section>
+        <section class="vc-detail">${c ? detailHtml(c, list.length, !need.includes(c)) : `<div class="muted vc-empty">${filtering() ? 'Không có vật nào khớp bộ lọc.' : 'Không còn vật nào cần xem.'}</div>`}</section>
       </div>
       ${finalHtml(need.length, seen, fixes)}`;
     host.querySelectorAll('.vc-row').forEach(r => r.onclick = () => { cur = +r.dataset.i; curKey = null; editing = null; paint(); });
+    bindBatch(need);
     if(el('vcAutoList')) el('vcAutoList').onclick = () => { showAuto = !showAuto; paint(); };
     const cfg = {vcAutoOn: 'on', vcAutoPos: 'pos', vcAutoSize: 'size', vcAutoYaw: 'yaw', vcAutoSample: 'sample'};
     for(const [id, k] of Object.entries(cfg)) el(id).onchange = e => {
@@ -177,10 +204,106 @@
     bindFinal(fixes);
   }
 
+  /* Gộp lại sau khi trả lại: cho biết lần trước quyết định gì và vật có đổi không */
+  function prevHtml(c, dec){
+    const p = data.carry?.[c.key];
+    if(!p) return '';
+    if(dec?.kept) return `<div class="vc-prev">↺ Giữ "Đạt" từ lần duyệt trước vì hộp đáp án không đổi. Bấm Hoàn tác để xem lại.</div>`;
+    if(p.status === 'fix') return `<div class="vc-prev fix">↺ <b>Lần trước cần sửa:</b> ${esc(p.note)} · ${p.same
+      ? 'Hộp đáp án <b>chưa thay đổi</b> so với lần trước.' : 'Hộp đáp án <b>đã thay đổi</b> sau khi người vẽ sửa.'}</div>`;
+    if(p.status === 'ok' && !p.same) return `<div class="vc-prev">↺ Lần trước "Đạt", nay hộp đáp án đã thay đổi nên cần xem lại.</div>`;
+    return '';
+  }
+
+  /* --- Lọc & duyệt hàng loạt: chọn một nhóm vật theo loại / kiểu lệch / người vẽ rồi áp một quyết định --- */
+  const ISSUES = [['yaw', 'Lệch hướng, ngược đầu'], ['L', 'Dài / ngắn'], ['W', 'Rộng / hẹp'], ['H', 'Cao / thấp'],
+    ['pos', 'Tâm lệch'], ['z', 'Đáy lệch'], ['cls', 'Sai loại'], ['miss', 'Có người không vẽ'], ['minority', 'Ít người vẽ']];
+  const batchTargets = need => filtered(need).filter(c => !reviewed(c));
+  function takeEdit(c, who){
+    const d = c.drawn.find(x => x.who === who && !x.missing);
+    if(!d) return null;
+    if(c.kind === 'minority') return {op: 'add', who};
+    const b = baseBox(c), sizeChanged = ['L','W','H'].some(k => Math.abs(d[k] - b[k]) > 0.004);
+    return {op: 'set', size: sizeChanged ? [d.L, d.W, d.H] : null, off: [d.du, d.dv, d.dz, d.dyaw], label: d.label !== c.label ? d.label : null};
+  }
+  function batchHtml(need){
+    const teacher = CURRENT_ROLE === 'teacher', on = filtering();
+    const labels = [...new Set(need.map(c => c.label))].sort();
+    const opt = (pairs, v, all) => `<option value="">${all}</option>` + pairs.map(([k, t]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('');
+    const people = data.people.map(p => [p.name, p.name]);
+    const targets = batchTargets(need), takeN = batch.take ? targets.filter(c => takeEdit(c, batch.take)).length : 0;
+    return `<details class="vc-batch" id="vcBatch"${batch.open ? ' open' : ''}><summary>Lọc &amp; duyệt hàng loạt${on ? ' <span class="pill info">đang lọc</span>' : ''}</summary>
+      <div class="vc-batch-row">
+        <label>Loại vật <select id="vbLabel">${opt(labels.map(l => [l, LABEL[l] || l]), batch.label, 'Mọi loại')}</select></label>
+        <label>Kiểu lệch <select id="vbIssue">${opt(ISSUES, batch.issue, 'Mọi kiểu')}</select></label>
+        <label>Người vẽ <select id="vbWho">${opt(people, batch.who, 'Mọi người')}</select></label>
+        ${on ? '<button type="button" class="btn sm ghost" id="vbClear">Bỏ lọc</button>' : ''}
+      </div>
+      ${teacher && on ? `<div class="vc-batch-row vc-batch-act">
+        <span><b>${targets.length}</b> vật cần xem chưa duyệt khớp bộ lọc</span>
+        <button type="button" class="btn sm" id="vbOk"${targets.length ? '' : ' disabled'}>Đạt ${targets.length} vật</button>
+        <input type="text" id="vbNote" maxlength="300" placeholder="Lỗi chung để trả lại người vẽ"/>
+        <button type="button" class="btn sm" id="vbFix"${targets.length ? '' : ' disabled'}>Trả lại ${targets.length} vật</button>
+        <label>Lấy hộp của <select id="vbTake">${opt(people, batch.take, 'chọn người')}</select></label>
+        <button type="button" class="btn sm" id="vbTakeBtn"${takeN ? '' : ' disabled'}>Áp cho ${takeN} vật</button>
+      </div>` : on ? '' : '<small class="muted">Chọn loại vật, kiểu lệch hoặc người vẽ để lọc danh sách, rồi duyệt cả nhóm một lần.</small>'}
+    </details>`;
+  }
+  function bindBatch(need){
+    const box = el('vcBatch');
+    if(!box) return;
+    box.ontoggle = () => { batch.open = box.open; };
+    const pick = (id, k) => { if(el(id)) el(id).onchange = e => { batch[k] = e.target.value; cur = 0; curKey = null; editing = null; paint(); }; };
+    pick('vbLabel', 'label'); pick('vbIssue', 'issue'); pick('vbWho', 'who'); pick('vbTake', 'take');
+    if(el('vbClear')) el('vbClear').onclick = () => { Object.assign(batch, {label: '', issue: '', who: ''}); paint(); };
+    const targets = batchTargets(need);
+    if(el('vbOk')) el('vbOk').onclick = () => batchCall(`Đánh "Đạt" cho ${targets.length} vật?`, targets,
+      {keys: targets.map(c => c.key), status: 'ok'});
+    if(el('vbFix')) el('vbFix').onclick = () => {
+      const note = el('vbNote').value.trim();
+      if(!note){ el('vbNote').focus(); toast('Ghi ngắn lỗi chung của nhóm này rồi bấm lại.', 'warn'); return; }
+      batchCall(`Trả lại ${targets.length} vật cho người vẽ sửa?`, targets, {keys: targets.map(c => c.key), status: 'fix', note});
+    };
+    if(el('vbTakeBtn')) el('vbTakeBtn').onclick = () => {
+      const group = targets.filter(c => takeEdit(c, batch.take));
+      const rows = group.map(c => ({key: c.key, edit: takeEdit(c, batch.take)}));
+      const nMin = group.filter(c => c.kind === 'minority').length;
+      batchCall(`Đặt hộp đáp án theo hộp của ${batch.take} cho ${rows.length} vật?`, group, {edits: rows},
+        (nMin ? `${nMin} vật ít người vẽ sẽ được thêm vào đáp án theo hộp của người này. ` : '') + 'Mỗi vật vẫn hoàn tác riêng được.');
+    };
+  }
+  async function batchCall(title, cards, body, note){
+    if(busy || CURRENT_ROLE !== 'teacher' || !cards.length) return;
+    const ok = await m43Confirm({title, message: 'Áp cùng một quyết định cho cả nhóm vật đang lọc.',
+      items: cards.slice(0, 8).map(c => `${name(c)} · ${c.frame}`).concat(cards.length > 8 ? [`… và ${cards.length - 8} vật khác`] : []),
+      note: note || 'Mỗi vật vẫn hoàn tác riêng được trên thẻ của nó.', confirmText: 'Áp dụng', tone: 'warn'});
+    if(!ok || busy) return;
+    busy = true;
+    try {
+      const d = await (await fetch('/api/consensus/card_batch', {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({review: reviewId, ...body})})).json();
+      if(!d.ok) throw new Error(d.error || 'Không lưu được.');
+      if(d.decisions) data.decisions = d.decisions;
+      if(d.edits){ data.edits = d.edits; data.edits_pending = true; }
+      toast(`Đã áp cho ${d.done} vật` + (d.skipped ? `, bỏ qua ${d.skipped} vật không đổi gì` : '') + '.', 'ok');
+    } catch(err){ toast(err.message, 'err'); }
+    finally { busy = false; paint(); }
+  }
+
+  /* Hồ sơ tự duyệt gửi kèm khi phê duyệt: ngưỡng đã dùng, vật tự duyệt, mẫu kiểm ngẫu nhiên */
+  function consensusAudit(id){
+    if(!data || id !== reviewId) return null;
+    const {autos, broken} = bucket();
+    return {auto: {...auto}, broken, auto_keys: autos.map(c => c.key),
+      sample_keys: data.cards.filter(c => autoReasonRaw(c) && isSample(c)).map(c => c.key)};
+  }
+
   function rowHtml(c, i, isAuto){
     const dec = decisionOf(c), ed = editOf(c);
     const [, tone] = LEVEL[c.level] || LEVEL.high;
-    const mark = ed ? '<span class="vc-mark edit">✎ sửa</span>' : dec ? (dec.status === 'ok' ? '<span class="vc-mark ok">✓</span>' : '<span class="vc-mark fix">!</span>') :
+    const prevFix = data.carry?.[c.key]?.status === 'fix' && !dec && !ed ? '<span class="vc-mark fix" title="Lần trước cần sửa">↺</span>' : '';
+    const mark = ed ? '<span class="vc-mark edit">✎ sửa</span>' : dec?.kept ? '<span class="vc-mark auto" title="Giữ Đạt từ lần trước">cũ</span>' :
+      dec ? (dec.status === 'ok' ? '<span class="vc-mark ok">✓</span>' : '<span class="vc-mark fix">!</span>') : prevFix ||
       isAuto ? '<span class="vc-mark auto">tự</span>' : (auto.on && autoReason(c) && isSample(c) ? '<span class="vc-mark sample">mẫu</span>' : '');
     return `<button type="button" role="option" class="vc-row${i === cur ? ' active' : ''}${dec || ed || isAuto ? ' done' : ''}" data-i="${i}" aria-selected="${i === cur}">
       <i class="vc-dot ${tone}"></i><span class="vc-row-t"><b>${esc(name(c))}</b><small>${esc(shortReason(c))}</small></span>${mark}</button>`;
@@ -209,7 +332,8 @@
     }).join('');
     const hidden = c.drawn.filter(d => !d.missing).length - shownPeople(c).length;
     const why = autoReason(c);
-    const span = c.frames_n > 1 ? `Có ở ${c.frames_n} khung, sửa một lần áp cho cả ${c.frames_n} khung.` : '';
+    const span = c.frames_n > 1 ? `Có ở ${c.frames_n} khung, sửa một lần áp cho cả ${c.frames_n} khung${minority ? '' : ' (hoặc chọn chỉ sửa khung này)'}.` : '';
+    const prev = prevHtml(c, dec);
     const gaps = c.gap_frames?.length ? ` Ở ${c.gap_frames.length} khung chỉ ít người vẽ vật này (${esc(c.gap_frames.slice(0, 3).join(', '))}${c.gap_frames.length > 3 ? '…' : ''}).` : '';
     return `<header class="vc-dhead">
         <div><h3>${esc(name(c))} <span class="pill ${tone}">${lvl}</span>${isAuto ? ' <span class="pill ok">Tự duyệt</span>' : why && isSample(c) ? ' <span class="pill info">Mẫu kiểm ngẫu nhiên</span>' : ''}</h3>
@@ -223,11 +347,12 @@
       <div class="vc-views${editing ? ' editing' : ''}">
         <figure class="vc-cam"><canvas width="640" height="400"></canvas><figcaption>Ảnh ${esc(c.camera?.cam || '(không camera nào thấy rõ vật)')}${camNote(c, ed)}</figcaption></figure>
         <div class="vc-side">
+        ${prev}
         ${r && canEdit && !editing && ed?.op !== 'delete' ? `<div class="vc-tools"><span class="vc-tools-k">Hộp đáp án</span>
-          <button type="button" class="btn sm" id="vcEdit">Sửa hộp</button>
-          <button type="button" class="btn sm" id="vcFit" title="Co hộp cho vừa khít điểm LiDAR (giữ hướng xe, đáy chạm mặt đất). Chỉ điền sẵn vào bộ sửa.">Ôm sát LiDAR</button>
-          <button type="button" class="btn sm ghost danger-text" id="vcDelete" title="Bỏ vật này khỏi đáp án ở mọi khung">Xoá vật</button></div>` : ''}
-      ${editing ? editorHtml() : ''}
+          <button type="button" class="btn sm" id="vcEdit">${minority ? 'Dời, xoay hộp' : 'Sửa hộp'}</button>
+          ${minority ? '' : `<button type="button" class="btn sm" id="vcFit" title="Co hộp cho vừa khít điểm LiDAR (giữ hướng xe, đáy chạm mặt đất). Chỉ điền sẵn vào bộ sửa.">Ôm sát LiDAR</button>
+          <button type="button" class="btn sm ghost danger-text" id="vcDelete" title="Bỏ vật này khỏi đáp án ở mọi khung">Xoá vật</button>`}</div>` : ''}
+      ${editing ? editorHtml(c) : ''}
       ${ed ? `<div class="vc-edited">✎ <b>Đã sửa tay:</b> ${esc(describeEdit(c, ed))}
         <span class="spacer"></span><button type="button" class="btn sm ghost" id="vcEditUndo">Hoàn tác</button></div>` : ''}
       <table class="vc-table"><thead><tr><th>Người vẽ</th><th>Dài × Rộng × Cao (m)</th><th>So với đáp án</th><th></th></tr></thead><tbody>
@@ -251,19 +376,29 @@
       </div>`;
   }
   function describeEdit(c, e){
-    if(e.op === 'delete') return 'xoá vật này khỏi đáp án ở mọi khung';
-    if(e.op === 'add') return `thêm vào đáp án theo hộp của ${e.who}` + (e.label ? `, loại ${LABEL[e.label] || e.label}` : '');
-    const b = baseBox(c), parts = [];
+    if(e.op === 'delete') return e.frame ? `xoá hộp ở khung ${e.frame}, các khung khác giữ nguyên` : 'xoá vật này khỏi đáp án ở mọi khung';
+    const parts = [];
+    if(e.op === 'add'){
+      const d = c.drawn.find(x => x.who === e.who) || {};
+      const [du, dv, dz, dyaw] = e.off || [0,0,0,0];
+      if(e.size && d.L) parts.push(`kích thước ${e.size.map(v => v.toFixed(2)).join('×')} m`);
+      if(Math.hypot(du, dv) > 0.005) parts.push(`dời tâm ${Math.round(Math.hypot(du, dv) * 100)} cm`);
+      if(Math.abs(dz) > 0.005) parts.push(`${dz > 0 ? 'nâng' : 'hạ'} ${Math.round(Math.abs(dz) * 100)} cm`);
+      if(Math.abs(dyaw) > 0.001) parts.push(`xoay ${(dyaw * 180 / Math.PI).toFixed(1).replace(".0", "")}°`);
+      if(e.label) parts.push(`loại ${LABEL[e.label] || e.label}`);
+      return `thêm vào đáp án theo hộp của ${e.who}` + (parts.length ? ', ' + parts.join(', ') : '');
+    }
+    const b = baseBox(c);
     if(e.size) parts.push(`kích thước ${b.L.toFixed(2)}×${b.W.toFixed(2)}×${b.H.toFixed(2)} → ${e.size.map(v => v.toFixed(2)).join('×')} m`);
     const [du, dv, dz, dyaw] = e.off || [0,0,0,0];
     if(Math.hypot(du, dv) > 0.005) parts.push(`dời tâm ${Math.round(Math.hypot(du, dv) * 100)} cm`);
     if(Math.abs(dz) > 0.005) parts.push(`${dz > 0 ? 'nâng' : 'hạ'} ${Math.round(Math.abs(dz) * 100)} cm`);
     if(Math.abs(dyaw) > 0.001) parts.push(`xoay ${(dyaw * 180 / Math.PI).toFixed(1).replace(".0", "")}°`);
     if(e.label) parts.push(`loại ${LABEL[e.label] || e.label}`);
-    return parts.join(', ') + (c.frames_n > 1 ? ` (áp cho ${c.frames_n} khung)` : '');
+    return parts.join(', ') + (e.frame ? ` (chỉ khung ${e.frame})` : c.frames_n > 1 ? ` (áp cho ${c.frames_n} khung)` : '');
   }
-  function editorHtml(){
-    const e = editing, labels = [...new Set([...(data.labels || []), ...Object.keys(LABEL)])];
+  function editorHtml(c){
+    const e = editing, minority = c.kind === 'minority', labels = [...new Set([...(data.labels || []), ...Object.keys(LABEL)])];
     const f = (id, label, v, step) => `<label><span>${label}</span><input type="number" data-ed="${id}" step="${step}" value="${v}"/></label>`;
     return `<div class="vc-editor">
       <div class="vc-ed-top"><b>Đang sửa hộp</b><span>Kéo trên 3 hình LiDAR: thân = dời, ô vuông = kích thước, núm tròn = xoay. Giữ Shift để chỉnh tinh.</span></div>
@@ -273,8 +408,10 @@
         <fieldset><legend>Hướng &amp; loại</legend>${f('dyaw','Xoay °',(e.dyaw * 180 / Math.PI).toFixed(1),1,'')}
           <label><span>Loại</span><select data-ed="label">${labels.map(l => `<option value="${esc(l)}"${l === e.label ? ' selected' : ''}>${esc(LABEL[l] || l)}</option>`).join('')}</select></label></fieldset>
       </div>
+      ${!minority && c.frames_n > 1 ? `<label class="vc-only"><input type="checkbox" id="vcEdOnly"${e.only ? ' checked' : ''}/> Chỉ sửa khung này (${esc(c.frame)}), ${c.frames_n - 1} khung còn lại giữ nguyên</label>` : ''}
+      ${minority ? `<p class="vc-fit-note">Dời, xoay hộp của ${esc(e.who)} trước khi thêm vào đáp án. Áp cho mọi khung người này vẽ.</p>` : ''}
       ${e.fit ? `<p class="vc-fit-note">${esc(e.fit)}</p>` : ''}
-      <div class="vc-ed-act"><button type="button" class="btn primary" id="vcEdSave">Lưu chỗ sửa <kbd>Enter</kbd></button><button type="button" class="btn" id="vcEdFit" title="Co hộp cho vừa khít điểm LiDAR gom từ nhiều khung, giữ hướng xe, đáy chạm mặt đất">Ôm sát LiDAR</button><button type="button" class="btn ghost" id="vcEdCancel">Huỷ <kbd>Esc</kbd></button>
+      <div class="vc-ed-act"><button type="button" class="btn primary" id="vcEdSave">Lưu chỗ sửa <kbd>Enter</kbd></button>${minority ? '' : '<button type="button" class="btn" id="vcEdFit" title="Co hộp cho vừa khít điểm LiDAR gom từ nhiều khung, giữ hướng xe, đáy chạm mặt đất">Ôm sát LiDAR</button>'}${e.only ? '<button type="button" class="btn ghost danger-text" id="vcEdDelFrame" title="Bỏ hộp của vật này chỉ ở khung đang xem">Xoá hộp ở khung này</button>' : ''}<button type="button" class="btn ghost" id="vcEdCancel">Huỷ <kbd>Esc</kbd></button>
         <details class="vc-keys"><summary>Phím tắt</summary><span>Mũi tên: dời 2 cm (Shift 10 cm) · Q/E: xoay 0,5° (Shift 2°) · PageUp/PageDown: nâng hạ 2 cm</span></details></div>
     </div>`;
   }
@@ -291,7 +428,10 @@
       decide(c, 'fix', note);
     };
     if(el('vcNote')) el('vcNote').onkeydown = e => { if(e.key === 'Enter') el('vcFix').click(); };
-    if(el('vcEdit')) el('vcEdit').onclick = () => { editing = {key: c.key, ...effBox(c)}; paint(); };
+    if(el('vcEdit')) el('vcEdit').onclick = () => {
+      const ed = editOf(c);
+      editing = {key: c.key, ...effBox(c), only: !!ed?.frame, who: ed?.op === 'add' ? ed.who : undefined}; paint();
+    };
     if(el('vcDelete')) el('vcDelete').onclick = () => saveEdit(c, {op: 'delete'});
     if(el('vcFit')) el('vcFit').onclick = () => fitCall(c);
     if(el('vcEdFit')) el('vcEdFit').onclick = () => fitCall(c);
@@ -314,14 +454,24 @@
         redraw(c);
       });
       el('vcEdSave').onclick = () => {
-        const b = baseBox(c), e = editing;
+        const e = editing;
+        if(c.kind === 'minority'){   // thêm vật ít người vẽ: độ dời/xoay tính theo hộp của người được chọn
+          const d = c.drawn.find(x => x.who === e.who && !x.missing);
+          if(!d) return;
+          const o = rel(e, d), sizeChanged = ['L','W','H'].some(k => Math.abs(e[k] - d[k]) > 0.004);
+          return saveEdit(c, {op: 'add', who: e.who, size: sizeChanged ? [e.L, e.W, e.H] : null,
+            off: [o.du, o.dv, o.dz, o.dyaw], label: e.label !== d.label ? e.label : null});
+        }
+        const b = baseBox(c);
         const sizeChanged = ['L','W','H'].some(k => Math.abs(e[k] - b[k]) > 0.004);
         saveEdit(c, {op: 'set', size: sizeChanged ? [e.L, e.W, e.H] : null, off: [e.du, e.dv, e.dz, e.dyaw],
-          label: e.label !== c.label ? e.label : null});
+          label: e.label !== c.label ? e.label : null, frame: e.only ? c.frame : null});
       };
+      if(el('vcEdOnly')) el('vcEdOnly').onchange = ev => { editing.only = ev.target.checked; paint(); };
+      if(el('vcEdDelFrame')) el('vcEdDelFrame').onclick = () => saveEdit(c, {op: 'delete', frame: c.frame});
       el('vcEdCancel').onclick = () => { editing = null; paint(); };
     }
-    if(CURRENT_ROLE === 'teacher' && c.cons && editOf(c)?.op !== 'delete')
+    if(CURRENT_ROLE === 'teacher' && (c.cons || editOf(c)?.op === 'add') && editOf(c)?.op !== 'delete')
       host.querySelectorAll('canvas[data-view]').forEach(cv => bindDrag(cv, c));
     redraw(c);
     loadFitPoints(c);
@@ -428,7 +578,7 @@
       if(!mode) return;
       e.preventDefault();
       const opened = !editing || editing.key !== c.key;
-      if(opened) editing = {key: c.key, ...effBox(c)};
+      if(opened){ const ed = editOf(c); editing = {key: c.key, ...effBox(c), only: !!ed?.frame, who: ed?.op === 'add' ? ed.who : undefined}; }
       const canvas = () => el('consensusCards').querySelector(`canvas[data-view="${view}"]`);
       const move = m => {
         const cvs = canvas(); if(!cvs) return;
@@ -632,10 +782,7 @@
     } else if(b && ed){
       rect(effBox(c), EDIT_COLOR, 3.2);
     } else if(b) rect(b, '#ffffff', 3.2);
-    else if(ed?.op === 'add'){
-      const d = c.drawn.find(x => x.who === ed.who);
-      if(d) rect(ed.size ? {...d, L: ed.size[0], W: ed.size[1], H: ed.size[2]} : d, EDIT_COLOR, 3.2);
-    }
+    else if(ed?.op === 'add'){ const a = effBox(c); if(a) rect(a, EDIT_COLOR, 3.2); }
     ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.5; ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(10, H - 10); ctx.lineTo(10 + s, H - 10); ctx.stroke();
     ctx.fillStyle = '#cbd5e1'; ctx.font = '12px system-ui'; ctx.fillText('1 m', 12, H - 15);
   }
@@ -681,10 +828,7 @@
     if(editing?.key === c.key) return editing;
     const ed = editOf(c);
     if(ed?.op === 'set' && baseBox(c)) return effBox(c);
-    if(ed?.op === 'add'){
-      const d = c.drawn.find(x => x.who === ed.who);
-      return d ? (ed.size ? {...d, L: ed.size[0], W: ed.size[1], H: ed.size[2]} : d) : null;
-    }
+    if(ed?.op === 'add') return effBox(c);
     return null;
   }
   function camNote(c, ed){
@@ -740,5 +884,5 @@
     ctx.setLineDash([]);
   }
 
-  Object.assign(window, {renderConsensusCards});
+  Object.assign(window, {renderConsensusCards, consensusAudit});
 })();

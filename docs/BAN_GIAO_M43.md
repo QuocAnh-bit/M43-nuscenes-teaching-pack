@@ -23,8 +23,8 @@ Nguyên tắc cốt lõi: **đáp án luôn do người vẽ và người duyệ
 | Mục | Giá trị |
 |---|---|
 | Thư mục repo | `M43-nuscenes-teaching-pack` |
-| Nhánh đang làm | `feat/review-lidar-fit`, tách từ `feat/consensus-gt`, **chưa push**. Mọi việc mới làm tiếp trên nhánh này, không tạo thêm nhánh cho từng tính năng |
-| Nhánh gốc | `feat/consensus-gt` (đã push lên GitHub, **chưa merge vào `main`**) |
+| Nhánh đang làm | `feat/integrate-consensus-review`, tạo ngày 15/12/2026 từ `feat/consensus-gt` (`6109ab4`, đã chứa trọn `feat/review-lidar-fit`), đã lấy thêm favicon và logo của `main` (chép tay, không merge). **Chưa push.** Mọi việc mới làm tiếp trên nhánh này, không tạo thêm nhánh cho từng tính năng |
+| Nhánh gốc | `feat/consensus-gt` (đã push lên GitHub, **chưa merge vào `main`**). Gộp vào `main` chỉ còn 1 xung đột: dòng `style.css` trong `<head>` của `tools/studio_ui/index.html`, chọn bản của nhánh này |
 | Bản sao lưu đã push | nhánh `backup/pre-consensus-20261214`, tag `v-bao-ve-20261213` |
 | Chạy Studio | `python tools\m43_studio.py --port 8765 --no-browser`, rồi mở http://127.0.0.1:8765 |
 | Python có pandas (PandaSet) | chạy bằng `python -P` (không dùng `-I`, vì pandas nằm trong user site-packages) |
@@ -92,6 +92,8 @@ python qa/studio_tests/test_card_edits.py        # 4/4
 python qa/studio_tests/test_card_fit.py          # 11/11  Ôm sát điểm LiDAR
 python qa/studio_tests/test_label_assign.py      # 11/11  giao nhiệm vụ gán nhãn trên CVAT (CVAT giả)
 python qa/studio_tests/test_card_camera.py       # 5/5    chiếu hộp đã sửa lên ảnh (cần node trong PATH)
+python qa/studio_tests/test_review_flow.py       # 7/7    chỉ sửa khung này, dời/xoay vật ít người vẽ, duyệt hàng loạt,
+                                                 #        hồ sơ tự duyệt, trả lại đúng chỗ sai, gộp lại chỉ duyệt vật đã đổi
 ```
 
 Chạy tất cả một lượt (Git Bash): `export PYTHONUTF8=1; for t in qa/studio_tests/test_*.py; do echo "$t: $(python $t 2>&1 | tail -1)"; done`
@@ -216,6 +218,20 @@ File chính: `tools/studio_ui/index.html` (khối `#t-consensus`), `tools/studio
 - Tải dữ liệu lên CVAT lỗi thì **báo lỗi và xoá task vừa tạo** (`_create_loaded_task`, dùng chung cho cả tab Giao bài). Trước đây lỗi tải lên bị nuốt và Studio vẫn báo thành công. CVAT còn đang xử lý gói lớn sau 120 giây thì vẫn tính là đã giao, có ghi chú "đang xử lý".
 - Cần kết nối CVAT bằng **tổ chức**. **Chưa thử với CVAT thật có tổ chức**, mới thử bằng CVAT giả trong test và trên trình duyệt.
 
+### 5.11 Phần duyệt làm thêm ngày 15/12/2026 (mục 6.3, 6.4 và phần còn lại của 6.5 cũ)
+
+- **Chỉ sửa khung này.** Trong bộ sửa hộp của vật có ở nhiều khung có ô "Chỉ sửa khung này (frame_X)". Tích ô thì chỗ sửa chỉ áp cho khung đang xem, khung khác giữ nguyên; có thêm nút "Xoá hộp ở khung này". Chỗ sửa lưu trường `frame` (`clean_edit`, `apply_edits` trong `tools/studio_cards.py`). Chưa có đặt mốc ở vài khung rồi nội suy.
+- **Dời, xoay vật ít người vẽ.** Sau khi bấm "Thêm theo hộp này", thẻ có nút "Dời, xoay hộp" (kéo trên 3 hình hoặc gõ số). Độ dời/xoay tính theo hướng hộp của người được chọn và áp cho mọi khung người đó vẽ (chỗ sửa `op: add` có thêm `off`).
+- **Hồ sơ tự duyệt khi phê duyệt.** Khi bấm Phê duyệt, trình duyệt gửi ngưỡng tự duyệt đang dùng, danh sách vật tự duyệt và mẫu kiểm ngẫu nhiên (`consensusAudit` trong `cards.js`). Máy chủ chỉ nhận mã thẻ có thật, tự đếm số vật đạt / cần sửa / sửa tay (`clean_audit`), rồi lưu vào hồ sơ duyệt (trường `audit` trong `reviews/index.json`). Bản đã duyệt hiện dòng "Hồ sơ duyệt".
+- **Trả lại đúng chỗ sai.** Khi trả lại, máy chủ lưu danh sách vật đánh "cần sửa" mà giảng viên chưa tự sửa, kèm lỗi của từng người vẽ (`return_fixes`, trường `fixes`). Bản bị trả lại hiện **phiếu sửa riêng cho từng người vẽ** (vật, khung, lỗi, ghi chú của giảng viên) và nút "Sao chép phiếu". Chưa gửi kèm ảnh thẻ.
+- **Gộp lại chỉ duyệt vật đã đổi.** Gộp lại một cảnh mà lần gần nhất bị trả lại thì bản mới nhớ `prev_review`. Lần đầu mở thẻ, Studio ghép từng vật với lần trước (`match_tracks`: cùng loại, tâm gần nhau ở đa số khung chung, chịu được mã theo dõi đổi số; vật ít người vẽ ghép theo khung, loại và tâm), lưu ở `card_reviews/<id>.carry.json`:
+  - vật lần trước "Đạt" và hộp không đổi → giữ "Đạt" (nhãn "cũ"), không nằm trong "Cần xem", bấm Hoàn tác thì xem lại được;
+  - vật lần trước cần sửa → luôn phải xem lại, thẻ ghi lý do cũ và hộp đã đổi hay chưa;
+  - vật đã đổi hoặc mới → duyệt như thường.
+  Chỗ sửa tay của lần trước **không** tự mang sang.
+- **Lọc & duyệt hàng loạt.** Khối "Lọc & duyệt hàng loạt" trên danh sách vật: lọc theo loại vật, kiểu lệch (lệch hướng, dài/ngắn, rộng/hẹp, cao/thấp, tâm, đáy, sai loại, có người không vẽ, ít người vẽ) và người vẽ. Danh sách chỉ còn các vật khớp. Với các vật cần xem **chưa duyệt** khớp bộ lọc: "Đạt N vật", "Trả lại N vật" (một ghi chú chung), "Lấy hộp của X → Áp cho N vật" (vật ít người vẽ thì thêm theo hộp của X). Có hộp xác nhận; mỗi vật vẫn hoàn tác riêng. Endpoint `POST /api/consensus/card_batch` (`set_many` của `CardDecisions`, `CardEdits`).
+- **Đã kiểm trên trình duyệt** (cảnh DEMO `vf_mau15`, `scene_0103`): lọc lệch hướng ra 23/77 vật, "Lấy hộp của Nguoi_ve_1_Gioi" áp cho 22 vật; chỉ sửa khung này; dời 30 cm, xoay 15° một vật ít người vẽ; phiếu sửa và hồ sơ duyệt hiển thị đúng (dựng bằng hồ sơ giả phía trình duyệt). **Chưa thử** phê duyệt, trả lại rồi gộp lại trên dữ liệu thật, vì cảnh DEMO không phê duyệt hay trả lại được; phần máy chủ có test ở `test_review_flow.py`.
+
 ---
 
 ## 6. Hướng làm tiếp cho phần duyệt (đề xuất, xếp theo thứ tự nên làm)
@@ -236,24 +252,17 @@ File chính: `tools/studio_ui/index.html` (khối `#t-consensus`), `tools/studio
   - Cách gọn nhất là chạy trên máy có GPU rồi tải kết quả lên, hoặc dựng một tiến trình chạy AI riêng, để Studio vẫn nhẹ.
   - AI hỏng hoặc chưa chạy thì việc duyệt vẫn bình thường.
 
-### 6.3 Trả lại đúng chỗ sai
+### 6.3 Trả lại đúng chỗ sai: **đã làm**, xem 5.11. Còn lại: gửi kèm ảnh thẻ trong phiếu sửa; gửi phiếu thẳng qua CVAT (ghi chú vào job của từng người).
 
-- Hiện nay "Trả lại" gửi một ghi chú chung, và sau khi gộp lại thì phải duyệt lại cả cảnh.
-- Hướng làm:
-  - Lưu danh sách vật cần sửa kèm khung và lý do, gửi cho từng người vẽ (có thể kèm ảnh thẻ).
-  - Khi họ nộp lại, Studio gộp lại rồi **so với hồ sơ trước**, chỉ đưa lên "Cần xem" những vật đã thay đổi hoặc trước đó bị đánh cần sửa.
-  - Các vật đã "Đạt" mà không đổi thì giữ quyết định cũ.
-
-### 6.4 Duyệt hàng loạt
-
-- Chọn nhiều thẻ theo bộ lọc (cùng kiểu lệch, cùng người vẽ ẩu, cùng loại vật) rồi áp một quyết định, hoặc áp "Lấy hộp của người X" cho cả nhóm.
+### 6.4 Duyệt hàng loạt: **đã làm**, xem 5.11.
 
 ### 6.5 Giới hạn hiện tại nên khắc phục
 
 - ~~Ảnh camera trên thẻ vẫn hiện hộp trước khi sửa.~~ **Đã làm**, xem 5.9.
-- Chỗ sửa áp **cùng một độ dời cho mọi khung**. Nên có tuỳ chọn "chỉ sửa khung này", hoặc cho đặt mốc ở vài khung rồi nội suy.
-- Tự duyệt chưa được **lưu vào hồ sơ khi phê duyệt**. Nên ghi các ngưỡng đã dùng, số vật tự duyệt và các mẫu đã kiểm, để sau này truy được.
-- Với vật ít người vẽ, hiện chỉ đổi được kích thước hoặc loại. Chưa dời hay xoay được hộp đó trước khi thêm vào đáp án.
+- ~~Chỗ sửa áp cùng một độ dời cho mọi khung.~~ **Đã có "Chỉ sửa khung này"**, xem 5.11. Còn lại: đặt mốc ở vài khung rồi nội suy; xem và sửa được các khung khác ngay trên thẻ (thẻ hiện chỉ một khung).
+- ~~Tự duyệt chưa được lưu vào hồ sơ khi phê duyệt.~~ **Đã làm**, xem 5.11.
+- ~~Với vật ít người vẽ, chưa dời hay xoay được hộp trước khi thêm vào đáp án.~~ **Đã làm**, xem 5.11.
+- Gộp lại sau khi trả lại không mang theo chỗ sửa tay của lần trước; giảng viên phải sửa lại nếu cần.
 
 ---
 

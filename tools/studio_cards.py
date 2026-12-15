@@ -245,6 +245,7 @@ def _card(key, kind, fid, c, row, drawn, proj, idx, img_base, img_size, points, 
                    # hộp mốc của thẻ ở khung này (x y z rx ry yaw): trình duyệt chiếu lại hộp đã sửa lên ảnh
                    "box": [round(float(v), 5) for v in (c[2], c[3], c[4], c[8], c[9], c[10])]}
     return {"key": key, "kind": kind, "frame": fid, "label": c[0], "track": c[1],
+            "at": [round(float(c[2]), 3), round(float(c[3]), 3), round(float(c[4]), 3)],
             "level": row[2] if row else "high", "reason": (row[3] if row else "") or "",
             "votes": [row[0], row[1]] if row else None, "iou": row[4] if row else None,
             "cons": {"L": float(c[5]), "W": float(c[6]), "H": float(c[7])} if ref_box else None,
@@ -271,27 +272,46 @@ class CardDecisions:
             return {}
 
     def set(self, review_id: str, key: str, status: str, note: str = "") -> dict[str, Any]:
-        if not isinstance(key, str) or not _KEY.fullmatch(key):
+        return self.set_many(review_id, [key], status, note)
+
+    def set_many(self, review_id: str, keys: list[str], status: str, note: str = "") -> dict[str, Any]:
+        """Cùng một quyết định cho nhiều thẻ (duyệt hàng loạt), ghi một lần."""
+        if not isinstance(keys, list) or not keys or len(keys) > 5000 or \
+                not all(isinstance(k, str) and _KEY.fullmatch(k) for k in keys):
             raise ValueError("Mã thẻ không hợp lệ.")
         if status not in ("ok", "fix", "clear"):
             raise ValueError("Quyết định không hợp lệ.")
         note = str(note or "").strip()[:300]
         if status == "fix" and not note:
             raise ValueError("Hãy ghi cần sửa gì.")
+        at = datetime.now(timezone.utc).isoformat()
         with self.lock:
             data = self.get(review_id)
-            if status == "clear":
-                data.pop(key, None)
-            else:
-                data[key] = {"status": status, "note": note, "at": datetime.now(timezone.utc).isoformat()}
+            for key in keys:
+                if status == "clear":
+                    data.pop(key, None)
+                else:
+                    data[key] = {"status": status, "note": note, "at": at}
             if len(data) > 5000:
                 raise ValueError("Quá nhiều thẻ.")
-            self.root.mkdir(parents=True, exist_ok=True)
-            p = self._path(review_id)
-            tmp = p.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-            tmp.replace(p)
+            self._write(review_id, data)
             return data
+
+    def _write(self, review_id: str, data: dict[str, Any]) -> None:
+        self.root.mkdir(parents=True, exist_ok=True)
+        p = self._path(review_id)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(p)
+
+    def started(self, review_id: str) -> bool:
+        return self._path(review_id).is_file()
+
+    def seed(self, review_id: str, data: dict[str, Any]) -> None:
+        """Ghi quyết định ban đầu (giữ từ lần trước) cho bản gộp mới, chỉ khi chưa có quyết định nào."""
+        with self.lock:
+            if not self.started(review_id):
+                self._write(review_id, data)
 
 
 _LABEL = re.compile(r"[a-z][a-z0-9_]{0,31}")
@@ -311,6 +331,11 @@ def clean_edit(edit: dict[str, Any], card: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("Thao tác không hợp lệ với vật của bản gộp.")
     if card["kind"] == "minority" and op != "add":
         raise ValueError("Vật ít người vẽ chỉ có thể thêm vào đáp án.")
+    if edit.get("frame") is not None:
+        # "Chỉ sửa khung này": chỉ nhận đúng khung đang hiện trên thẻ
+        if card["kind"] != "consensus" or edit["frame"] != card.get("frame"):
+            raise ValueError("Khung sửa không hợp lệ.")
+        out["frame"] = card["frame"]
     if op == "delete":
         return out
     if edit.get("size") is not None:
@@ -318,7 +343,7 @@ def clean_edit(edit: dict[str, Any], card: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(size, list) or len(size) != 3:
             raise ValueError("Kích thước không hợp lệ.")
         out["size"] = [round(_num(v, 0.05, 30), 3) for v in size]
-    if op == "set":
+    if op in ("set", "add") and (op == "set" or edit.get("off") is not None):
         off = edit.get("off") or [0, 0, 0, 0]
         if not isinstance(off, list) or len(off) != 4:
             raise ValueError("Độ dời không hợp lệ.")
@@ -379,6 +404,19 @@ class CardEdits:
             self._write(review_id, data)
             return data
 
+    def set_many(self, review_id: str, items: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        if not items or len(items) > 5000 or not all(isinstance(k, str) and _KEY.fullmatch(k) for k in items):
+            raise ValueError("Mã thẻ không hợp lệ.")
+        at = datetime.now(timezone.utc).isoformat()
+        with self.lock:
+            data = self.get(review_id)
+            for key, edit in items.items():
+                data["log"].append({"key": key, "prev": data["edits"].get(key), "at": at})
+                data["edits"][key] = edit
+            data["log"] = data["log"][-max(500, len(items) + 100):]
+            self._write(review_id, data)
+            return data
+
     def undo(self, review_id: str, key: str) -> dict[str, Any]:
         with self.lock:
             data = self.get(review_id)
@@ -436,7 +474,10 @@ def apply_edits(data: dict[str, Any], edits: dict[str, dict], cards: dict[str, d
         if card["kind"] == "consensus":
             tid = card["track"]
             label_id = lid(edit.get("label"))
+            only = edit.get("frame")
             for it in data["items"]:
+                if only is not None and it["id"] != only:
+                    continue
                 keep = []
                 for ann in it["annotations"]:
                     if ann.get("attributes", {}).get("track_id") == tid:
@@ -458,7 +499,7 @@ def apply_edits(data: dict[str, Any], edits: dict[str, dict], cards: dict[str, d
                        "position": [float(sb[2]), float(sb[3]), float(sb[4])],
                        "rotation": [float(sb[8]), float(sb[9]), float(sb[10])],
                        "scale": [float(sb[5]), float(sb[6]), float(sb[7])]}
-                _shape(ann, {"size": edit.get("size")}, None)
+                _shape(ann, {"size": edit.get("size"), "off": edit.get("off")}, None)
                 it["annotations"].append(ann)
     for it in data["items"]:
         for i, ann in enumerate(it["annotations"]):
@@ -674,3 +715,155 @@ def copy_decisions(store: CardDecisions, src: str, dst: str) -> None:
     if data:
         store.root.mkdir(parents=True, exist_ok=True)
         store._path(dst).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+# --- Hồ sơ tự duyệt, trả lại đúng chỗ sai, gộp lại chỉ duyệt vật đã đổi -------------------------------------
+
+LABEL_VI = {"car": "Ô tô", "truck": "Xe tải", "bus": "Xe buýt", "pedestrian": "Người đi bộ", "motorcycle": "Xe máy",
+            "bicycle": "Xe đạp", "trailer": "Rơ-moóc", "construction_vehicle": "Xe công trình", "barrier": "Rào chắn",
+            "traffic_cone": "Cọc giao thông"}
+# Ngưỡng "lệch" giống bảng so trên thẻ (tools/studio_ui/cards.js, TOL)
+TOL = {"L": 0.3, "W": 0.2, "H": 0.2, "pos": 0.4, "z": 0.25, "yaw": 10.0}
+
+
+def card_name(card: dict[str, Any]) -> str:
+    return LABEL_VI.get(card["label"], card["label"]) + (f" #{card['track']}" if card["kind"] == "consensus" else "")
+
+
+def person_issues(d: dict[str, Any], card: dict[str, Any]) -> list[str]:
+    """Các chỗ một người vẽ lệch so với hộp đáp án của thẻ (rỗng = khớp)."""
+    if d.get("missing"):
+        return ["Không vẽ"]
+    cons = card.get("cons")
+    if not cons:
+        return []
+    out = []
+    yaw = abs((float(d["dyaw"]) + math.pi) % (2 * math.pi) - math.pi) * 180 / math.pi
+    if yaw > TOL["yaw"]:
+        out.append("Ngược đầu xe" if yaw > 150 else f"Lệch hướng {round(yaw)}°")
+    for k, more, less in (("L", "Dài", "Ngắn"), ("W", "Rộng", "Hẹp"), ("H", "Cao", "Thấp")):
+        diff = float(d[k]) - float(cons[k])
+        if abs(diff) > TOL[k]:
+            out.append(f"{more if diff > 0 else less} hơn {abs(diff):.2f} m")
+    pos = math.hypot(float(d["du"]), float(d["dv"]))
+    if pos > TOL["pos"]:
+        out.append(f"Tâm lệch {pos:.2f} m")
+    if abs(float(d["dz"])) > TOL["z"]:
+        out.append(f"Đáy {'cao' if d['dz'] > 0 else 'thấp'} hơn {round(abs(float(d['dz'])) * 100)} cm")
+    if d.get("label") != card["label"]:
+        out.append(f"Gán là {LABEL_VI.get(d.get('label'), d.get('label'))}")
+    return out
+
+
+def return_fixes(cards: list[dict[str, Any]], decisions: dict[str, Any], edits: dict[str, Any]) -> list[dict[str, Any]]:
+    """Danh sách vật cần người vẽ sửa (đánh "cần sửa" mà giảng viên chưa tự sửa), kèm lỗi của từng người."""
+    out = []
+    for c in cards:
+        dec = decisions.get(c["key"])
+        if not dec or dec.get("status") != "fix" or c["key"] in edits:
+            continue
+        people = []
+        for d in c["drawn"]:
+            if c["kind"] == "minority":
+                issues = ["Không vẽ vật này"] if d.get("missing") else ["Có vẽ vật này (ít người vẽ)"]
+            else:
+                issues = person_issues(d, c)
+            if issues:
+                people.append({"who": d["who"], "issues": issues})
+        out.append({"key": c["key"], "name": card_name(c), "kind": c["kind"], "frame": c["frame"],
+                    "frames_n": c.get("frames_n", 1), "note": dec.get("note", ""), "people": people})
+    return out
+
+
+def clean_audit(raw: Any, cards: list[dict[str, Any]], decisions: dict[str, Any], edits: dict[str, Any]) -> dict[str, Any]:
+    """Hồ sơ tự duyệt lưu kèm khi phê duyệt: ngưỡng đã dùng, vật tự duyệt, mẫu kiểm. Số liệu duyệt tay đếm ở máy chủ."""
+    keys = {c["key"] for c in cards}
+    out: dict[str, Any] = {"cards": len(cards),
+                           "ok": sum(1 for k, v in decisions.items() if k in keys and v.get("status") == "ok"),
+                           "fix": sum(1 for k, v in decisions.items() if k in keys and v.get("status") == "fix"),
+                           "kept": sum(1 for k, v in decisions.items() if k in keys and v.get("kept")),
+                           "edits": sum(1 for k in edits if k in keys)}
+    if not isinstance(raw, dict):
+        return out
+    cfg = raw.get("auto") if isinstance(raw.get("auto"), dict) else {}
+    auto = {"on": bool(cfg.get("on"))}
+    for k, lo, hi in (("pos", 0, 5), ("size", 0, 100), ("yaw", 0, 90), ("sample", 0, 100)):
+        v = cfg.get(k)
+        if type(v) in (int, float) and math.isfinite(v) and lo <= v <= hi:
+            auto[k] = round(float(v), 3)
+
+    def key_list(name: str) -> list[str]:
+        v = raw.get(name)
+        return sorted({k for k in v if isinstance(k, str) and k in keys})[:5000] if isinstance(v, list) else []
+    out.update(auto=auto, broken=bool(raw.get("broken")), auto_keys=key_list("auto_keys"),
+               sample_keys=key_list("sample_keys"))
+    out["auto_n"] = len(out["auto_keys"])
+    out["samples_checked"] = sum(1 for k in out["sample_keys"] if k in decisions or k in edits)
+    return out
+
+
+def _box_of(row: list[Any]) -> tuple[float, ...]:
+    return tuple(float(v) for v in row[2:8]) + (float(row[10]),)
+
+
+def _same_box(a: tuple[float, ...], b: tuple[float, ...]) -> bool:
+    dyaw = abs((a[6] - b[6] + math.pi) % (2 * math.pi) - math.pi)
+    return (math.dist(a[:3], b[:3]) < 0.05 and max(abs(a[i] - b[i]) for i in (3, 4, 5)) < 0.03
+            and dyaw < math.radians(1))
+
+
+def match_tracks(old: dict[str, Any], new: dict[str, Any]) -> dict[Any, tuple[Any, bool]]:
+    """Ghép vật của bản gộp mới với bản gộp lần trước: cùng loại, tâm gần nhau (< 0,5 m) ở đa số khung chung.
+    Trả {mã mới: (mã cũ, không đổi?)}. Không đổi = có ở đúng các khung cũ và hộp ở mọi khung gần như trùng."""
+    def per_track(ov):
+        out: dict[Any, dict[str, list]] = {}
+        for fid, fr in ov["frames"].items():
+            for b in fr.get("ref") or []:
+                out.setdefault(b[1], {})[fid] = b
+        return out
+    olds, news = per_track(old), per_track(new)
+    votes: dict[tuple, int] = {}
+    for nt, nf in news.items():
+        for fid, nb in nf.items():
+            for ot, of in olds.items():
+                ob = of.get(fid)
+                if ob is not None and ob[0] == nb[0] and math.hypot(ob[2] - nb[2], ob[3] - nb[3]) < 0.5:
+                    votes[(nt, ot)] = votes.get((nt, ot), 0) + 1
+    out, used = {}, set()
+    for (nt, ot), n in sorted(votes.items(), key=lambda kv: -kv[1]):
+        if nt in out or ot in used or n * 2 < min(len(news[nt]), len(olds[ot])):
+            continue
+        used.add(ot)
+        same = set(news[nt]) == set(olds[ot]) and all(_same_box(_box_of(news[nt][f]), _box_of(olds[ot][f]))
+                                                     for f in news[nt])
+        out[nt] = (ot, same)
+    return out
+
+
+def carry_over(old_cards: list[dict[str, Any]], new_cards: list[dict[str, Any]], tracks: dict[Any, tuple[Any, bool]],
+               old_decisions: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """So bản gộp mới với lần đã trả lại: {mã thẻ mới: {"from", "same", "status", "note"}}.
+    Vật đã "Đạt" mà không đổi thì giữ quyết định; vật lần trước cần sửa thì luôn phải xem lại."""
+    by_track = {c["track"]: c for c in old_cards if c["kind"] == "consensus"}
+    minority_old = [c for c in old_cards if c["kind"] == "minority"]
+    out: dict[str, dict[str, Any]] = {}
+    for c in new_cards:
+        old, same = None, False
+        if c["kind"] == "consensus" and c["track"] in tracks:
+            ot, same = tracks[c["track"]]
+            old = by_track.get(ot)
+        elif c["kind"] == "minority":
+            old = next((o for o in minority_old if o["frame"] == c["frame"] and o["label"] == c["label"]
+                        and math.dist(o.get("at") or (1e9,) * 3, c.get("at") or (0,) * 3) < 0.3), None)
+            same = bool(old) and old.get("votes") == c.get("votes") and old.get("frames_n") == c.get("frames_n")
+        if old is None:
+            continue
+        dec = old_decisions.get(old["key"]) or {}
+        out[c["key"]] = {"from": old["key"], "same": bool(same), "status": dec.get("status"), "note": dec.get("note", "")}
+    return out
+
+
+def kept_decisions(carry: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    at = datetime.now(timezone.utc).isoformat()
+    return {k: {"status": "ok", "note": "Giữ quyết định lần trước: vật không đổi", "at": at, "kept": True}
+            for k, v in carry.items() if v["same"] and v["status"] == "ok"}

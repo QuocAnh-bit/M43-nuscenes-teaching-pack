@@ -136,7 +136,32 @@
       approved: 'Đã duyệt để dùng làm đáp án.', returned: 'Cần sửa bài vẽ và gộp lại.',
       superseded: 'Bản cũ được giữ lại để đối chiếu.', reference: 'Chỉ dùng để đối chiếu với đáp án tham chiếu.'
     })[r.status] || 'Bản này chỉ để xem.';
-    return `<div class="rv-record"><strong>${text}</strong> ${esc(fmtWhen(r.decided_at))}${r.note ? `<p>${esc(r.note)}</p>` : ''}</div>`;
+    return `<div class="rv-record"><strong>${text}</strong> ${esc(fmtWhen(r.decided_at))}${r.note ? `<p>${esc(r.note)}</p>` : ''}
+      ${auditHtml(r.audit)}${fixesHtml(r)}</div>`;
+  }
+  // Hồ sơ lúc phê duyệt: tự duyệt dùng ngưỡng nào, bao nhiêu vật, đã kiểm bao nhiêu mẫu
+  function auditHtml(a){
+    if(!a) return '';
+    const t = a.auto || {};
+    const autoText = !t.on ? 'Tự duyệt tắt.' : a.broken ? 'Tự duyệt đã tắt vì một mẫu kiểm bị đánh cần sửa.'
+      : `Tự duyệt <b>${a.auto_n ?? 0}</b> vật (tâm lệch < ${t.pos} m, kích thước < ${t.size}%, hướng < ${t.yaw}°), kiểm ngẫu nhiên ${t.sample}%: đã xem <b>${a.samples_checked ?? 0}/${(a.sample_keys || []).length}</b> mẫu.`;
+    return `<p class="rv-audit"><b>Hồ sơ duyệt:</b> ${a.cards} vật. ${autoText} Duyệt tay: ${a.ok} đạt${a.kept ? ` (${a.kept} giữ từ lần trước)` : ''}, ${a.fix} cần sửa, ${a.edits} chỗ sửa tay.</p>`;
+  }
+  // Trả lại đúng chỗ sai: phiếu sửa riêng cho từng người vẽ, sao chép gửi cho họ
+  function fixSheets(r){
+    const by = new Map();
+    for(const f of r.fixes || []) for(const p of f.people || []){
+      if(!by.has(p.who)) by.set(p.who, []);
+      by.get(p.who).push(`- ${f.name} · khung ${f.frame}${f.frames_n > 1 ? ` (vật có ở ${f.frames_n} khung)` : ''}: ${p.issues.join(', ')}. Giảng viên ghi: ${f.note}`);
+    }
+    return [...by].map(([who, lines]) => [who, `Phiếu sửa bài · ${r.scene_id} · ${who}\n${lines.join('\n')}`, lines.length]);
+  }
+  function fixesHtml(r){
+    if(!r.fixes?.length) return '';
+    const sheets = fixSheets(r);
+    return `<div class="rv-fixes"><p><b>${r.fixes.length} vật cần sửa</b> · phiếu sửa cho ${sheets.length} người vẽ. Khi họ nộp lại và gộp lại, vật đã "Đạt" mà không đổi sẽ giữ quyết định, chỉ cần xem lại vật đã đổi hoặc lần trước cần sửa.</p>
+      ${sheets.map(([who, text, n], i) => `<details><summary>${esc(who)} · ${n} chỗ cần sửa</summary><pre>${esc(text)}</pre>
+        <button type="button" class="btn sm" data-copy-fix="${i}">Sao chép phiếu</button></details>`).join('')}</div>`;
   }
   function showQueue(){
     const host = el('reviewQueue');
@@ -226,6 +251,11 @@
         openVisualDiff(id);
       };
     });
+    const sheets = fixSheets(active);
+    host.querySelectorAll('[data-copy-fix]').forEach(b => b.onclick = async () => {
+      try { await navigator.clipboard.writeText(sheets[+b.dataset.copyFix][1]); toast('Đã sao chép phiếu sửa.', 'ok'); }
+      catch(_){ toast('Không sao chép được, hãy bôi đen nội dung phiếu để chép.', 'warn'); }
+    });
     if(canDecide(active)){
       if(previous?.id === selected) el('reviewNote').value = draft;
       el('reviewApprove').onclick = () => decide('approve');
@@ -257,7 +287,8 @@
     el('reviewFeedback').textContent = 'Đang lưu quyết định…';
     try {
       const res = await fetch('/api/review/decision',{
-        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:r.id,action,note})
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({id:r.id,action,note,audit:approve ? window.consensusAudit?.(r.id) || null : null})
       });
       const data = await res.json();
       if(!res.ok || !data.ok) throw new Error(data.error || 'Không lưu được quyết định.');
