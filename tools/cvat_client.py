@@ -39,6 +39,10 @@ def _multipart_body(fields: dict[str, str], files: list[tuple[str, str, bytes, s
     return b"".join(chunks), f"multipart/form-data; boundary={boundary}"
 
 
+class CVATUploadError(RuntimeError):
+    """CVAT báo chắc chắn là tải dữ liệu lên task thất bại (khác với còn đang xử lý)."""
+
+
 class CVATClient:
     def __init__(
         self,
@@ -167,6 +171,34 @@ class CVATClient:
             }
             for t in results
         ]
+
+    def find_tasks_by_name(self, name: str) -> list[dict[str, Any]]:
+        """Task có tên đúng bằng `name` (lọc phía CVAT theo tên, so khớp chính xác ở đây)."""
+        q = urllib.parse.urlencode({"name": name, "page_size": 50})
+        _, data = self._req("GET", f"/api/tasks?{q}")
+        results = data.get("results", []) if isinstance(data, dict) else []
+        return [{"id": t["id"], "name": t["name"], "size": int(t.get("size") or 0)}
+                for t in results if t.get("name") == name]
+
+    def find_tasks_by_prefix(self, prefix: str, max_pages: int = 20) -> list[dict[str, Any]]:
+        """Mọi task có tên bắt đầu bằng `prefix` (CVAT `search` tìm chuỗi con trong tên/chủ/người được giao;
+        lọc lại đúng tiền tố ở đây). Đọc theo trang, tối đa `max_pages` trang 100 task."""
+        out: list[dict[str, Any]] = []
+        q = urllib.parse.urlencode({"search": prefix, "page_size": 100})
+        path: str | None = f"/api/tasks?{q}"
+        for _ in range(max_pages):
+            if not path:
+                break
+            _, data = self._req("GET", path)
+            if not isinstance(data, dict):
+                break
+            for t in data.get("results", []):
+                if str(t.get("name", "")).startswith(prefix):
+                    out.append({"id": t["id"], "name": t["name"], "size": int(t.get("size") or 0),
+                                "url": f"{self.public_url}/tasks/{t['id']}"})
+            nxt = data.get("next")
+            path = (urllib.parse.urlsplit(nxt).path + "?" + urllib.parse.urlsplit(nxt).query) if nxt else None
+        return out
 
     def create_task(self, name: str, labels: list[dict[str, Any]], assignee: int | None = None) -> dict[str, Any]:
         # Strip numeric `id` field when creating a fresh task so CVAT assigns clean IDs
@@ -298,24 +330,31 @@ class CVATClient:
         )
         status, resp = self._req("POST", f"/api/tasks/{task_id}/data", body=body, content_type=ctype)
         rq_id = resp.get("rq_id") if isinstance(resp, dict) else None
-        # Poll task status until data processing finishes
+        # Chờ CVAT xử lý dữ liệu. Thất bại thật thì ném lỗi (trước đây lỗi bị nuốt và vẫn báo thành công).
+        # Hết giờ chờ mà CVAT vẫn đang xử lý (gói lớn) thì không coi là lỗi: trả pending=True để nơi gọi báo lại.
         deadline = time.time() + wait_sec
-        while time.time() < deadline:
+        pending = True
+        while True:
+            st = ""
             if rq_id:
                 try:
                     _, rq = self._req("GET", f"/api/requests/{rq_id}")
-                    st = rq.get("status", "")
-                    if st == "finished":
-                        break
-                    if st == "failed":
-                        raise RuntimeError(f"CVAT data upload failed: {rq.get('message', rq)}")
+                    st = rq.get("status", "") if isinstance(rq, dict) else ""
                 except RuntimeError:
-                    pass
+                    rq = {}   # CVAT bản cũ không có /api/requests: dựa vào số khung của task
+                if st == "failed":
+                    raise CVATUploadError(f"CVAT không xử lý được dữ liệu tải lên task #{task_id}: "
+                                          f"{rq.get('message') or 'không rõ lý do'}")
             _, task_info = self._req("GET", f"/api/tasks/{task_id}")
-            if int(task_info.get("size", 0)) > 0:
+            if int((task_info or {}).get("size", 0) or 0) > 0:
+                pending = False
+                break
+            if st == "finished":
+                raise CVATUploadError(f"CVAT báo xử lý xong nhưng task #{task_id} không có khung dữ liệu nào.")
+            if time.time() >= deadline:
                 break
             time.sleep(1.5)
-        return {"http_status": status, "task_id": task_id, "url": f"{self.public_url}/tasks/{task_id}"}
+        return {"http_status": status, "task_id": task_id, "url": f"{self.public_url}/tasks/{task_id}", "pending": pending}
 
     def upload_teacher_annotations(
         self, task_id: int, teacher_zip: Path, fmt: str = "Datumaro 3D 1.0", wait_sec: int = 120

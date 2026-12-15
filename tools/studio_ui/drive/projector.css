@@ -130,12 +130,12 @@ header .space{display:none}
 #cases button{display:block;min-height:0;width:100%;text-align:left;padding:6px 10px;border:none;border-bottom:1px solid var(--edge);border-radius:0;white-space:normal}
 #cases button[aria-current]{background:#fff1e5;box-shadow:inset 4px 0 #d34b17;color:#96340e}
 #cases small{display:block;font-size:13px;font-weight:400;color:#455973}
-#legend{position:absolute;bottom:80px;left:50%;transform:translateX(-50%);display:flex;gap:18px;align-items:center;background:#101d2eea;color:white;padding:6px 12px;border-radius:9px;font-size:14px;font-weight:600;white-space:nowrap}
+#legend{position:absolute;bottom:62px;left:50%;transform:translateX(-50%);display:flex;gap:18px;align-items:center;background:#101d2eea;color:white;padding:6px 12px;border-radius:9px;font-size:13.5px;font-weight:600;white-space:nowrap;z-index:4}
 #legend span:before{content:'';display:inline-block;width:18px;margin-right:6px;vertical-align:middle;border-top:3px solid #34f5ed}
 #legend span+span:before{border-top:3px dashed #ff8a24}
 #nav,#errorNav{gap:4px}
-#backIssue{font-size:22px;padding:0 11px}
-#next{min-width:144px;font-size:13px;padding:0 9px}
+#backIssue{font-size:13px;padding:0 10px;color:#184693;border-color:#b6cbee}
+#next{min-width:132px;font-size:13px;padding:0 10px}
 #pins{display:flex;top:calc(50% + 11px);bottom:0}
 .pin{background:none;top:0;width:12px;height:22px;padding:0;min-height:0;border:0}
 .pin:active{transform:translateX(-50%)}
@@ -154,9 +154,11 @@ button:disabled{opacity:.5;cursor:default}
  body{min-height:0;grid-template-rows:54px minmax(0,1fr) 72px}
  main{grid-template-columns:minmax(0,1fr) clamp(365px,34vw,620px)}
  body.wide main,body.present main{grid-template-columns:minmax(0,1fr)}
- body.present #review,body.present #frameStats{display:none}
+ body.present #review,body.present #frameStats,body.present #camCollapseBar,body.present #envNotice{display:none}
  body.present aside:has(#maincam[hidden]){display:none}
- #flag{left:44%;top:20px;padding:8px 10px;font-size:14px}
+ #flag{left:50%;top:66px;transform:translateX(-50%);padding:7px 13px;font-size:13.5px}
+ #world.hasCompareBar #flag{top:106px}
+ #world.inspecting #flag{left:14px;top:66px;transform:none;max-width:calc(100% - 245px)}
  body:not(.present) #maincam:not(.large){min-height:120px}
  aside{padding:10px 12px;gap:7px}
  #note .row{gap:5px}
@@ -217,3 +219,49 @@ button:disabled{opacity:.5;cursor:default}
 .pin.on:before{background:#164cb7}
 .pin:after{content:attr(data-tip);position:absolute;bottom:calc(100% + 30px);left:50%;transform:translateX(-50%);white-space:nowrap;background:#101d2e;color:#fff;font-size:12px;font-weight:600;padding:4px 8px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .12s;z-index:5}
 .pin:hover:after,.pin:focus-visible:after{opacity:1}
+
+#olegend{position:absolute;right:20px;top:78px;z-index:2;display:flex;flex-direction:column;gap:5px;padding:9px 11px;background:#0e1b2ce6;border:1px solid #ffffff30;border-radius:12px;color:#fff;font-size:12.5px;line-height:1.2;pointer-events:none;max-width:230px}
+#olegend[hidden]{display:none}
+#olegend b{font-size:11.5px;color:#c9d6ea;font-weight:600;letter-spacing:.2px;margin-bottom:1px}
+#olegend span{display:flex;align-items:center;gap:7px}
+#olegend i{flex:none;width:14px;height:10px;border:2.5px solid var(--c);border-radius:2px}
+body.present #olegend{font-size:clamp(13px,.95vw,18px);max-width:none}
+@media(max-width:900px){#olegend{top:64px;right:12px;font-size:11px}}
+/* Consensus review keeps the selected box and the source of the data visible. */
+#demoMark{font-size:12px;white-space:nowrap;color:#803410;background:#fff1cd;border:1px solid #edcf84;padding:5px 9px;border-radius:7px}
+#cloudStatus{position:absolute;right:16px;bottom:19px;padding:6px 10px;background:#0e1b2ce8;border:1px solid #ffffff32;border-radius:8px;color:#e1f7ff;font-size:12px;pointer-events:none}
+.consensus #world.inspecting #olegend,.consensus #world.inspecting .gauge,.consensus #caption{display:none}
+.consensus #world.inspecting #flag{max-width:calc(100% - 323px)}
+.consensus #flag.accepted{background:#e1fff3;border-color:#72c6ab;color:#07503d}
+.consensus #submission{max-width:none}
+.consensus #cases button{border-left:4px solid var(--accent,#adbed5)}
+.consensus #cases button[aria-current]{background:#e4efff;color:#123e75;box-shadow:none}
+.consensus #cases [data-kind=high],.consensus #cases [data-kind=matched],.consensus #cases [data-kind=clean]{--accent:#15895b}
+.consensus #cases [data-kind=medium]{--accent:#df9410}
+.consensus #cases [data-kind=low],.consensus #cases [data-kind=difference],.consensus #cases [data-kind=flagged]{--accent:#c53621}
+.consensus #cases [data-kind=minority]{--accent:#8953cc}
+.consensus #views button#browse[aria-pressed=false]{color:#1951a0;background:#edf5ff;border-color:#b6ceec}
+.consensus #legend span:before{border-color:var(--ink,#34f5ed)}
+.consensus #legend span+span:before{border-color:var(--ink,#ff8a24)}
+.consensus .segment,.consensus #legend{max-width:72%}
+.consensus .segment button,.consensus #legend span{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.consensus #note p{overflow-wrap:anywhere}
+.consensus #note #fix{font-size:13px;color:#47596f}
+.consensus.present #cloudStatus{right:16px;bottom:auto;top:82px}
+@media(min-width:901px){
+ .consensus.present #demoMark{position:fixed;bottom:102px;right:28px;visibility:visible;top:auto;z-index:4}
+ .consensus.present #teacherBox:not([hidden]){bottom:85px;width:clamp(250px,23vw,445px);font-size:16px;max-height:32vh;overflow:auto}
+ .consensus.present #legend{max-width:43%;bottom:140px}
+ .consensus #review{min-height:165px}
+ .consensus #review #cases{min-height:74px}
+}
+@media(max-width:1150px){
+ .consensus #cloudStatus{bottom:132px}
+ .consensus #world.inspecting #flag{max-width:calc(100% - 245px);font-size:13px}
+}
+@media(max-width:900px){
+ .consensus #world.inspecting #flag{top:70px;left:12px;transform:none;max-width:95%}
+ .consensus #demoMark{font-size:11px;white-space:normal;padding:2px 5px}
+ .consensus .segment,.consensus #legend{max-width:95%}
+ .consensus #legend{bottom:75px}
+}

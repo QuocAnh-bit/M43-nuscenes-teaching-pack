@@ -233,7 +233,7 @@ def _yaw_text(yerr: float) -> str:
     return f"lệch {yerr:.0f}°"
 
 
-def build_student_vs_teacher_diff(student_path: Path, teacher_path: Path,
+def build_student_vs_teacher_diff(student_path: Path | dict, teacher_path: Path | dict,
                                   cfg: dict[str, Any] | None = None, *,
                                   report: dict[str, Any] | None = None) -> dict[str, dict[str, Any]]:
     """Visual Diff theo từng frame: `ref` = GT teacher, `cmp` = bài học viên, kèm danh sách lỗi `issues`.
@@ -246,7 +246,10 @@ def build_student_vs_teacher_diff(student_path: Path, teacher_path: Path,
     """
     report = report or {}
     cfg = {**DEFAULTS, **(cfg or {}), **(report.get("thresholds") or {})}
-    gt_f, st_f, _, _, _ = aligned_boxes(load_datumaro(teacher_path), load_datumaro(student_path))
+    # Consensus normalizes submitted frame IDs before grading. Reuse those exact boxes.
+    teacher_data = teacher_path if isinstance(teacher_path, dict) else load_datumaro(teacher_path)
+    student_data = student_path if isinstance(student_path, dict) else load_datumaro(student_path)
+    gt_f, st_f, _, _, _ = aligned_boxes(teacher_data, student_data)
     stats = {row["frame"]: row for row in report.get("per_frame", [])}
     switches = defaultdict(list)
     tracking = report.get("tracking") or {}

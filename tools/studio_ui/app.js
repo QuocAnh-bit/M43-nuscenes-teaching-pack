@@ -221,6 +221,11 @@ NAV_BREAK.addEventListener('change', () => closeNav());
 window.addEventListener('keydown', e => { if(e.key === 'Escape') closeNav(true); });
 
 function openTab(tabId, deferScene = false){
+  const review = tabId === 't-review';
+  if(CURRENT_ROLE !== 'teacher' && (review || tabId === 't-consensus')) return;
+  if(review) tabId = 't-consensus';
+  if(tabId === 't-consensus') setConsensusStep(review ? 'inspect' : 'build');
+  if(tabId !== 't-viewer' && ACTIVE_DIFF?.kind === 'consensus') resetViewer();
   if(tabId !== 't-viewer') closeDrive();
   closeNav();
   try { localStorage.setItem('m43_tab', tabId); } catch(_) {}
@@ -228,7 +233,12 @@ function openTab(tabId, deferScene = false){
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === tabId));
   document.body.classList.toggle('view-viewer', tabId === 't-viewer');   // Soi 3D: bỏ giới hạn bề rộng trang cho khung BEV + camera
   window.scrollTo(0, 0);
+  updatePackCtx(tabId);
   if(tabId === 't-home') renderWorkspace();
+  if(tabId === 't-consensus'){
+    reviewWorkChanged(workPackId(),document.getElementById('cgScene').value);
+    if(review) reviewQueueFocus();
+  }
   if(tabId === 't-packs' && !document.querySelector('#sceneScanWrap table') && !document.querySelector('#btnScan[aria-busy]')) scanDataset();
   if(tabId === 't-grade' && CURRENT_ROLE === 'student') switchGradeSub('single');
   if(tabId === 't-viewer'){
@@ -282,6 +292,8 @@ function selectAdapter(id){
 }
 
 /* Thông tin tóm tắt một bộ đề, chỉ lấy từ dữ liệu /api/status trả về (thư mục + MANIFEST) */
+const PACK_GROUPS = [['nuscenes', 'nuScenes · Bộ chuẩn', 'có đáp án gốc'], ['own', 'Bộ của hệ thống', 'chỉ các cảnh đã phê duyệt']];
+function packGroups(list){ return PACK_GROUPS.map(([k, t, sub]) => ({k, t, sub, items: list.filter(p => (p.source || 'nuscenes') === k)})).filter(g => g.items.length); }
 function packName(p){ return String(p.label || p.id).replace(/^Bộ đề:\s*/, ''); }
 function packScenes(p){ return p.teacher_zips.length ? p.teacher_zips.map(z => z.replace(/_teacher\.zip$/, '')) : p.student_zips.map(z => z.replace(/_student\.zip$/, '')); }
 function packSizeMb(p){
@@ -292,19 +304,19 @@ function packSizeMb(p){
 
 function populatePackSelectors(){
   const sel = document.getElementById('activePackSelect');
-  sel.innerHTML = ALL_PACKS.map(p => `<option value="${esc(p.id)}" ${p.id===ACTIVE_PACK_ID?'selected':''}>${esc(packName(p))} · ${packScenes(p).length} scene</option>`).join('');
+  sel.innerHTML = packGroups(ALL_PACKS).map(g => `<optgroup label="${esc(g.t)}">${g.items.map(p => `<option value="${esc(p.id)}" ${p.id===ACTIVE_PACK_ID?'selected':''}>${esc(packName(p))} · ${packScenes(p).length} scene</option>`).join('')}</optgroup>`).join('');
   document.getElementById('packCount').textContent = ALL_PACKS.length;
 
   const wrap = document.getElementById('allPacksWrap');
   wrap.innerHTML = ALL_PACKS.length ? `<table>
     <thead><tr><th>Bộ đề</th><th class="num">Dung lượng</th><th></th></tr></thead>
-    <tbody>${sortedPacks().map(p => {
+    <tbody>${packGroups(sortedPacks()).map(g => `<tr class="pack-group"><td colspan="3">${esc(g.t)} <span>· ${g.items.length} bộ · ${esc(g.sub)}</span></td></tr>` + g.items.map(p => {
       const on = p.id === ACTIVE_PACK_ID;
       return `<tr class="pack-row ${on ? 'is-active' : ''}" onclick="selectPack('${esc(p.id)}')" title="${esc(p.rel_root)}/">
-      <td><div class="pk">${thumbHtml(p)}<div class="pk-txt"><strong>${esc(packName(p))}</strong><div class="cell-sub">${packScenes(p).length} scene · ${p.student_zips.length + p.teacher_zips.length} file ZIP</div></div></div></td>
+      <td><div class="pk">${thumbHtml(p)}<div class="pk-txt"><strong>${esc(packName(p))}</strong><div class="cell-sub">${packScenes(p).length} cảnh · ${p.student_zips.length + p.teacher_zips.length} file ZIP</div></div></div></td>
       <td class="num nowrap">${fmtSize(packSizeMb(p))}</td>
       <td class="num">${on ? `<span class="pill info">${ico('check','ico-sm')}Đang dùng</span>` : `<button class="btn sm soft" onclick="event.stopPropagation(); selectPack('${esc(p.id)}')">Dùng</button>`}</td>
-    </tr>`; }).join('')}</tbody></table>`
+    </tr>`; }).join('')).join('')}</tbody></table>`
     : emptyHtml('box', 'Chưa có bộ đề nào', 'Quét nuScenes-mini và đóng gói bộ đề đầu tiên ở khung bên trái.');
 
   renderActivePackDetails();
@@ -321,12 +333,12 @@ function renderPackMenu(){
   const m = document.getElementById('packMenu');
   if(!m) return;
   m.innerHTML = `<div class="pm-head">Chọn bộ đề <span>Dùng chung cho Giao bài, Chấm bài và Soi 3D</span></div>
-    <div class="pm-list">${sortedPacks().map(p => {
+    <div class="pm-list">${packGroups(sortedPacks()).map(g => `<div class="pm-group">${esc(g.t)} <span>${esc(g.sub)}</span></div>` + g.items.map(p => {
       const on = p.id === ACTIVE_PACK_ID;
       return `<button type="button" role="option" aria-selected="${on}" class="pm-item${on ? ' on' : ''}" onclick="pickPack('${esc(p.id)}')">
-        ${thumbHtml(p)}<span class="pm-txt"><b>${esc(packName(p))}</b><small>${packScenes(p).length} scene · ${fmtSize(packSizeMb(p))} · ${esc(packScenes(p).slice(0, 2).join(', '))}</small></span>
-        ${on ? `<span class="pm-check">${ico('check','ico-sm')}</span>` : ''}</button>`; }).join('')}</div>
-    <button type="button" class="pm-foot" onclick="togglePackMenu(false); openTab('t-packs')">${ico('box','ico-sm')}Quản lý bộ đề…</button>`;
+        ${thumbHtml(p)}<span class="pm-txt"><b>${esc(packName(p))}</b><small>${packScenes(p).length} cảnh · ${fmtSize(packSizeMb(p))} · ${esc(packScenes(p).slice(0, 2).join(', '))}</small></span>
+        ${on ? `<span class="pm-check">${ico('check','ico-sm')}</span>` : ''}</button>`; }).join('')).join('')}</div>
+    <button type="button" class="pm-foot" onclick="togglePackMenu(false); openTab('t-official')">${ico('box','ico-sm')}Mở Kho đề chính thức…</button>`;
 }
 function togglePackMenu(open){
   const m = document.getElementById('packMenu'), b = document.getElementById('packBtn');
@@ -353,8 +365,9 @@ document.addEventListener('keydown', e => {
   }
 });
 function selectPack(pid){
+  if(!ALL_PACKS.some(p => p.id === pid)) return;
   const replay = !drivePanel.hidden;
-  if(pid !== ACTIVE_PACK_ID) resetViewer();
+  if(pid !== ACTIVE_PACK_ID || ACTIVE_DIFF?.kind === 'consensus') resetViewer();
   ACTIVE_PACK_ID = pid;
   document.getElementById('activePackSelect').value = pid;
   populatePackSelectors();
@@ -368,7 +381,8 @@ function renderActivePackDetails(){
   try { localStorage.setItem('m43_pack', ACTIVE_PACK_ID); } catch(_) {}
   const sceneIds = packScenes(p);
   const cams = sceneIds.length && p.manifest ? (heroCams(p, sceneIds[0])[0] === 'CAM_FRONT.jpg' ? ' · 6 camera' : ' · 1 camera') : '';
-  document.getElementById('activePackMeta').textContent = `Bộ đề đang dùng · ${sceneIds.length} scene${cams} · ${fmtSize(packSizeMb(p))}`;
+  document.getElementById('activePackMeta').textContent = p.source === 'own'
+    ? `Đề chính thức · ${sceneIds.length} cảnh đã duyệt` : `nuScenes · ${sceneIds.length} cảnh${cams} · ${fmtSize(packSizeMb(p))}`;
   document.getElementById('packBtnName').textContent = packName(p);
   renderPackMenu();
   document.getElementById('activePackMeta').title = p.rel_root + '/';
@@ -384,8 +398,12 @@ function renderActivePackDetails(){
   if(vData?.pack_id === ACTIVE_PACK_ID && sceneIds.includes(before)) sceneSelect.value = before;
   setViewerNotice(sceneIds.length ? '' : `Bộ đề “${packName(p)}” chưa có scene nào để soi. Chọn bộ đề khác ở thanh trên hoặc đóng gói bộ đề mới.`);
   document.getElementById('consScene').innerHTML = `<option value="">Không chọn (chỉ QA hộp 3D)</option>` + optHtml;
+  if(ACTIVE_DIFF?.kind === 'consensus') setReviewScene(ACTIVE_DIFF);
 
-  const teaHtml = p.teacher_zips.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join('');
+  const teaHtml = p.teacher_zips.map(z => {
+    const version = p.approved_versions?.[z.replace(/_teacher\.zip$/, '')];
+    return `<option value="${esc(z)}">${esc(z)}${version ? ' · v'+version : ''}</option>`;
+  }).join('');
   document.getElementById('teacherSelect').innerHTML = teaHtml;
   document.getElementById('batchTeacherSelect').innerHTML = teaHtml;
 
@@ -404,7 +422,7 @@ function renderActivePackDetails(){
     box.innerHTML = zlist.length
       ? `<table><thead><tr><th>Gói ZIP</th><th>Loại</th><th></th></tr></thead><tbody>${zlist.map(([role, z]) => `<tr>
           <td><code>${esc(z)}</code></td><td><span class="pill">${role === 'teacher' ? 'Đáp án' : 'Học viên'}</span></td>
-          <td class="num"><a class="btn sm soft" aria-label="Tải ${esc(z)}" href="/files/${p.rel_root}/${role}/${z}" download>${ico('download','ico-sm')}Tải</a></td></tr>`).join('')}</tbody></table>
+          <td class="num"><a class="btn sm soft" aria-label="Tải ${esc(z)}" href="${esc(zipUrl(p, role, z))}" download="${esc(z)}">${ico('download','ico-sm')}Tải</a></td></tr>`).join('')}</tbody></table>
          <p class="hint" style="padding:8px 12px;">Bộ đề này không có MANIFEST.json nên không hiện được số frame, dung lượng và SHA-256.</p>`
       : emptyHtml('box', 'Bộ đề chưa có file ZIP', 'Đóng gói lại bộ đề này để tạo bản học viên và bản đáp án.', '', true);
   }
@@ -438,9 +456,10 @@ async function refreshStatus(selectId){
   ns.title = st.nuscenes_ready ? 'Máy chủ Studio đang chạy, đã có data/nuScenes-mini/v1.0-mini' : 'Máy chủ đang chạy nhưng chưa có data/nuScenes-mini/v1.0-mini';
   ALL_ADAPTERS = st.adapters || [];
   ALL_PACKS = st.packs || [];
-  if(selectId){
+  if(selectId && ALL_PACKS.some(p => p.id === selectId)){
     ACTIVE_PACK_ID = selectId;
-  } else if(ACTIVE_PACK_ID === 'default'){
+  } else if(ACTIVE_PACK_ID === 'default' || !ALL_PACKS.some(p => p.id === ACTIVE_PACK_ID)){
+    ACTIVE_PACK_ID = ALL_PACKS[0]?.id || '';
     let saved = null;
     try { saved = localStorage.getItem('m43_pack'); } catch(_) {}
     if(saved && ALL_PACKS.some(p => p.id === saved)) ACTIVE_PACK_ID = saved;
@@ -448,9 +467,13 @@ async function refreshStatus(selectId){
   }
   renderAdapters();
   const active = getActivePack();
-  const staleScene = !!vData && (vData.pack_id !== ACTIVE_PACK_ID || !active || !packScenes(active).includes(vData.scene_id));
+  const staleScene = !!vData && ACTIVE_DIFF?.kind !== 'consensus' && (vData.pack_id !== ACTIVE_PACK_ID || !active || !packScenes(active).includes(vData.scene_id) ||
+    (active.source === 'own' && !ACTIVE_DIFF && active.approved_versions?.[vData.scene_id] !== vData.answer_version));
   if(staleScene) resetViewer();
   populatePackSelectors();
+  reviewInit(st);
+  renderWorkCatalog(st);
+  LAST_ST = st; renderTodo();
   if(staleScene && document.getElementById('t-viewer').classList.contains('active')) loadScene();
 }
 
@@ -466,14 +489,14 @@ function renderWorkspace(){
   const g = document.getElementById('wsGreeting');
   if(!g) return;
   const p = getActivePack();
-  g.innerHTML = `Xin chào, ${CVAT_ONLINE && CVAT_USER ? esc(CVAT_USER) : 'Giảng viên'}! <span class="wave" aria-hidden="true">👋</span>`;
+  g.innerHTML = `Xin chào, ${CVAT_ONLINE && CVAT_USER ? esc(CVAT_USER) : 'Giảng viên'}!`;
   const sum = document.getElementById('wsSummary');
   if(STATUS_ERR && !STATUS) sum.textContent = 'Không đọc được trạng thái máy chủ Studio. Kiểm tra cửa sổ chạy m43_studio.py rồi bấm Làm mới.';
   else if(!STATUS) sum.textContent = 'Đang đọc trạng thái máy chủ…';
   else if(!p) sum.textContent = 'Chưa có bộ đề nào. Bắt đầu bằng việc quét nuScenes-mini và đóng gói bộ đề đầu tiên.';
   else {
     const graded = CVAT_ASSIGN.filter(a => a.last_grade).length;
-    sum.innerHTML = `Bộ đề đang chọn: <strong>${esc(packName(p))}</strong> · ${packScenes(p).length} scene. ` +
+    sum.innerHTML = `Bộ đề đang chọn: <strong>${esc(packName(p))}</strong> · ${packScenes(p).length} cảnh. ` +
       (CVAT_ONLINE ? `Lớp trên CVAT có ${CVAT_ASSIGN.length} bài đã giao, ${graded} bài đã chấm.` : 'Chưa kết nối CVAT trong phiên này.');
   }
   renderHero();
@@ -490,7 +513,7 @@ function renderWorkspace(){
   rows.push(CVAT_ONLINE
     ? row('monitor', 'CVAT', `Đã kết nối (${esc(cvatHost(CVAT_ONLINE_URL))})`, 'ok', 'Đã kết nối', CVAT_ONLINE_URL)
     : row('monitor', 'CVAT', 'Chưa kết nối trong phiên này', '', 'Chưa kết nối', 'Kết nối ở mục Giao bài & CVAT'));
-  rows.push(p ? row('box', 'Bộ đề đang chọn', esc(packName(p)), 'info', `${packScenes(p).length} scene`, p.rel_root)
+  rows.push(p ? row('box', 'Bộ đề đang chọn', esc(packName(p)), 'info', `${packScenes(p).length} cảnh`, p.rel_root)
               : row('box', 'Bộ đề đang chọn', 'Chưa có', '', '—'));
   if(STATUS_ERR) rows.push(row('server', 'Máy chủ Studio', esc(STATUS_ERR), 'err', 'Lỗi', STATUS_ERR));
   else if(STATUS) rows.push(row('server', 'Máy chủ Studio', `${STATUS.in_docker ? 'Docker' : 'Python local'} · ${FULL_MODE ? 'Full Mode' : 'Teacher Core'}`, 'ok', 'Online', 'Kiểm tra lúc ' + (STATUS_AT ? STATUS_AT.toLocaleTimeString('vi-VN') : '')));
@@ -501,9 +524,9 @@ function renderWorkspace(){
   const wp = document.getElementById('wsPacks');
   document.getElementById('wsPackCount').textContent = STATUS ? `${ALL_PACKS.length} bộ` : '';
   if(!STATUS){ if(STATUS_ERR) wp.innerHTML = emptyHtml('alert', 'Không tải được danh sách bộ đề', esc(STATUS_ERR), '<button class="btn sm" onclick="refreshStatus()">Thử lại</button>', true); }
-  else if(!ALL_PACKS.length) wp.innerHTML = emptyHtml('box', 'Chưa có bộ đề nào', 'Quét nuScenes-mini, chọn scene và đóng gói bộ đề đầu tiên.', `<button class="btn sm primary" onclick="openTab('t-packs')">Tạo bộ đề</button>`);
-  else wp.innerHTML = `<table class="ws-pack-table"><thead><tr><th>Tên bộ đề</th><th class="num">Số scene</th><th class="num">Kích thước</th><th class="num">Thao tác</th></tr></thead><tbody>${
-    ALL_PACKS.slice(0, 4).map(x => {
+  else if(!ALL_PACKS.length) wp.innerHTML = emptyHtml('box', 'Chưa có bộ đề nào', 'Quét nuScenes-mini, chọn cảnh và đóng gói bộ đề đầu tiên.', `<button class="btn sm primary" onclick="openTab('t-packs')">Tạo bộ đề</button>`);
+  else wp.innerHTML = `<table class="ws-pack-table"><thead><tr><th>Tên bộ đề</th><th class="num">Số cảnh</th><th class="num">Kích thước</th><th class="num">Thao tác</th></tr></thead><tbody>${
+    ALL_PACKS.slice(0, 3).map(x => {
       const on = x.id === ACTIVE_PACK_ID, sc = packScenes(x), id = esc(x.id).replace(/'/g, '');
       const mb = packSizeMb(x);
       return `<tr class="${on ? 'is-active' : ''}">
@@ -535,7 +558,7 @@ function renderWorkspace(){
 }
 
 function cvatHost(u){ try { return new URL(u).host; } catch(_) { return String(u || ''); } }
-function wsPackDetail(pid){ selectPack(pid); openTab('t-packs'); }
+function wsPackDetail(pid){ selectPack(pid); openTab('t-official'); }
 function wsPackView(pid){
   selectPack(pid);
   openTab('t-viewer');
@@ -544,7 +567,7 @@ function wsPackView(pid){
 
 /* Ảnh camera thật trong bộ đề: <rel_root>/<teacher|student>/<scene>/related_images/default/<frame>/<cam> */
 function packImgBase(p, scene){
-  const role = p.teacher_zips.length ? 'teacher' : 'student';
+  const role = p.source !== 'own' && p.teacher_zips.length ? 'teacher' : 'student';
   return `/files/${String(p.rel_root).split('/').map(encodeURIComponent).join('/')}/${role}/${encodeURIComponent(scene)}/related_images/default`;
 }
 /* Tên file ảnh camera: bộ 6 camera lưu CAM_*.jpg, bộ 1 camera lưu image_0.jpg.
@@ -653,12 +676,36 @@ function wsNextStep(){
   if(!CVAT_ONLINE) return ['t-cvat', 'Bước tiếp theo: kết nối CVAT để giao bài cho lớp và theo dõi tiến độ.'];
   const done = CVAT_ASSIGN.filter(a => !a.missing && a.state !== 'revoked' && a.job_state === 'completed' && !a.last_grade).length;
   if(done) return ['t-grade', `Có ${done} bài học viên đã báo xong nhưng chưa chấm. Kéo về chấm và xem Visual Diff.`];
-  if(!CVAT_ASSIGN.length) return ['t-cvat', 'Lớp chưa có bài nào. Chọn scene và học viên để giao bài đầu tiên.'];
+  if(!CVAT_ASSIGN.length) return ['t-cvat', 'Lớp chưa có bài nào. Chọn cảnh và học viên để giao bài đầu tiên.'];
   return ['t-cvat', `Lớp đang có ${CVAT_ASSIGN.length} bài đã giao. Theo dõi trạng thái hoặc giao thêm bài mới.`];
 }
 function renderCta(){
   const t = document.getElementById('wsCtaText');
   if(t) t.textContent = wsNextStep()[1];
+  renderTodo();
+}
+/* Tổng quan: "Việc cần làm tiếp" chỉ đếm từ dữ liệu đã có (trạng thái server, bài đã giao), không gọi thêm API */
+var LAST_ST = null;
+function renderTodo(){
+  const box = document.getElementById('wsTodo');
+  if(!box) return;
+  const items = [];
+  const st = LAST_ST || {};
+  const pending = (st.reviews || []).filter(r => r.status === 'pending').length;
+  if(pending) items.push(['t-consensus', 'check', `${pending} lần gộp đáp án chờ giảng viên duyệt`, 'Kiểm từng vật rồi phê duyệt hoặc trả lại', 'warn']);
+  let noAnswer = 0;
+  for(const p of (st.work_packs || []).filter(p => p.source === 'own'))
+    for(const f of (p.student_zips || [])){
+      const sid = f.replace(/_student\.zip$/, '');
+      if(!p.demo_scenes?.includes(sid) && !p.approved_versions?.[sid] && !(st.reviews || []).some(r => r.pack_id === p.id && r.scene_id === sid)) noAnswer++;
+    }
+  if(noAnswer) items.push(['t-consensus', 'users', `${noAnswer} cảnh chưa có đáp án`, 'Giao cho ≥ 3 người vẽ độc lập rồi gộp', '']);
+  const [tab, text] = wsNextStep();
+  items.push([tab, 'arrow', text, '', 'info']);
+  box.innerHTML = `<ul class="todo-list">${items.map(([t, ic, title, sub, tone], i) => `<li><button class="todo-item ${tone}" onclick="openTab('${t}')">
+      <span class="todo-dot" aria-hidden="true"></span>
+      <span class="todo-txt"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>
+      ${ico('arrow', 'ico-sm todo-go')}</button></li>`).join('')}</ul>`;
 }
 function wsCtaGo(){ openTab(wsNextStep()[0]); }
 
@@ -668,11 +715,29 @@ function updateSceneSelCount(){
   if(!el) return;
   const all = document.querySelectorAll('#sceneScanWrap .sc-chk');
   const on = document.querySelectorAll('#sceneScanWrap .sc-chk:checked').length;
-  el.textContent = all.length ? `Đã chọn ${on} / ${all.length} scene` : '';
+  el.textContent = all.length ? `Đã chọn ${on} / ${all.length} cảnh` : '';
+  // ô chọn thả xuống: tóm tắt các cảnh đang chọn
+  const txt = document.getElementById('scenePickTxt');
+  if(txt){
+    const names = [...document.querySelectorAll('#sceneScanWrap .sc-chk:checked')].map(c => c.value);
+    txt.textContent = !all.length ? 'Bấm Quét dữ liệu để nạp danh sách cảnh'
+      : names.length ? names.join(', ') : 'Chưa chọn cảnh nào';
+    txt.classList.toggle('muted', !names.length);
+  }
   const head = document.getElementById('scAll');
   if(head){ head.checked = all.length > 0 && on === all.length; head.indeterminate = on > 0 && on < all.length; }
 }
 document.addEventListener('change', e => { if(e.target && (e.target.classList.contains('sc-chk') || e.target.id === 'scAll')) updateSceneSelCount(); });
+// bấm vào bất kỳ đâu trên một dòng cảnh thì tích/bỏ tích dòng đó
+document.addEventListener('click', e => {
+  const tr = e.target.closest?.('#sceneScanWrap tbody tr');
+  if(!tr || e.target.closest('input, label, a, button')) return;
+  const c = tr.querySelector('.sc-chk'); if(!c) return;
+  c.checked = !c.checked; c.dispatchEvent(new Event('change', {bubbles: true}));
+});
+// bấm ra ngoài hoặc Esc thì đóng ô chọn cảnh
+document.addEventListener('click', e => { const d = document.getElementById('scenePick'); if(d?.open && !d.contains(e.target)) d.open = false; });
+document.addEventListener('keydown', e => { const d = document.getElementById('scenePick'); if(e.key === 'Escape' && d?.open){ d.open = false; d.querySelector('summary').focus(); } });
 
 async function scanDataset(){
   const btn = document.getElementById('btnScan');
@@ -692,7 +757,7 @@ async function scanDataset(){
     if(!d.ok){ wrap.innerHTML = `<div style="padding:12px;">${noticeHtml('err', esc(d.error))}</div>`; return; }
     if(!d.scenes || !d.scenes.length){ wrap.innerHTML = emptyHtml('search', 'Không tìm thấy scene nào', 'Kiểm tra lại đường dẫn và phiên bản dữ liệu rồi quét lại.', '', true); return; }
     const html = `<table>
-      <thead><tr><th class="check-col"><input type="checkbox" id="scAll" aria-label="Chọn tất cả scene" onchange="document.querySelectorAll('#sceneScanWrap .sc-chk').forEach(c=>c.checked=this.checked)" /></th><th>Scene</th><th>Mô tả</th></tr></thead>
+      <thead><tr><th class="check-col"><input type="checkbox" id="scAll" aria-label="Chọn tất cả cảnh" onchange="document.querySelectorAll('#sceneScanWrap .sc-chk').forEach(c=>c.checked=this.checked)" /></th><th>Cảnh</th><th>Mô tả</th></tr></thead>
       <tbody>${d.scenes.map((s,i) => `<tr>
         <td class="check-col"><input type="checkbox" class="sc-chk" id="sc_${i}" value="${esc(s.name)}" aria-label="Chọn ${esc(s.name)}" ${i<2?'checked':''} /></td>
         <td class="nowrap"><label for="sc_${i}" class="sc-name"><b>${esc(s.name)}</b><span>${s.nbr_samples} frame</span></label></td>
@@ -730,16 +795,16 @@ async function runBuildPackSet(){
   document.getElementById('buildLogBox').open = true;
   setBtnLoading(btn, true, 'Đang đóng gói…');
   let sec = 0;
-  setBuildResult('info', `Đang đóng gói <strong>${esc(packName)}</strong> từ ${selected.length} scene… (0 giây)`);
+  setBuildResult('info', `Đang đóng gói <strong>${esc(packName)}</strong> từ ${selected.length} cảnh… (0 giây)`);
   log.textContent = `Đang đóng gói bộ đề mới [${packName}] từ nguồn ${ACTIVE_ADAPTER} (0s)...`;
-  const tm = setInterval(() => { sec++; log.textContent = `Đang đóng gói bộ đề mới [${packName}] (${sec}s)... không ghi đè bộ cũ...`; setBuildResult('info', `Đang đóng gói <strong>${esc(packName)}</strong> từ ${selected.length} scene… (${sec} giây)`); }, 1000);
+  const tm = setInterval(() => { sec++; log.textContent = `Đang đóng gói bộ đề mới [${packName}] (${sec}s)... không ghi đè bộ cũ...`; setBuildResult('info', `Đang đóng gói <strong>${esc(packName)}</strong> từ ${selected.length} cảnh… (${sec} giây)`); }, 1000);
   try {
     const res = await fetch('/api/build_pack_set', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
     const d = await res.json();
     log.textContent = `[pack=${d.pack_id || ''}] [exit=${d.returncode}] (${sec}s)\n${d.stdout || ''}${d.stderr ? '\n--- STDERR ---\n' + d.stderr : ''}`;
     if(d.ok && d.pack_id){
       document.getElementById('newPackName').value = '';
-      setBuildResult('ok', `Đã đóng gói <strong>${esc(d.pack_id)}</strong> sau ${sec} giây và chọn làm bộ đề đang dùng.`);
+      setBuildResult('ok', `Đã đóng gói <strong>${esc(d.pack_id)}</strong> sau ${sec} giây.`);
       toast(`Đã đóng gói bộ đề ${d.pack_id}`, 'ok');
       await refreshStatus(d.pack_id);
     } else {
@@ -859,6 +924,7 @@ async function cvatConnect(){
       CVAT_ONLINE = true; CVAT_ONLINE_URL = d.base_url;
       if(d.last_run){ LAST_RUN = d.last_run; document.getElementById('cvatGradeOut').innerHTML = renderRunHtml(d.last_run); }
       renderMembers(); renderAssignments(); renderWorkspace();
+      Object.keys(LABEL_EXIST).forEach(k => delete LABEL_EXIST[k]); renderLabelMembers(); loadLabelTasks();
       toast(`Đã kết nối CVAT${d.username ? ' · ' + d.username : ''}`, 'ok');
     } else {
       setCvatOnline(false);
@@ -1129,11 +1195,11 @@ function renderAssignments(){
       <ol>
         <li><b>Lấy API token</b> trên app.cvat.ai: Settings → Security → Create token.</li>
         <li><b>Dán token</b> vào khung bên trái, điền tên tổ chức (nếu có) rồi bấm <b>Kết nối</b>.</li>
-        <li><b>Chọn scene và học viên</b>, bấm Giao bài. Học viên vẽ trên CVAT, bạn chốt bài và chấm ở đây.</li>
+        <li><b>Chọn cảnh và học viên</b>, bấm Giao bài. Học viên vẽ trên CVAT, bạn chốt bài và chấm ở đây.</li>
       </ol>
       <button class="btn sm primary" onclick="document.getElementById(cvatAuthMode()==='token'?'cvatToken':'cvatUser').focus()">Bắt đầu kết nối</button>
     </div>`; return; }
-  if(!list.length){ box.innerHTML = emptyHtml('list', 'Chưa giao bài nào', 'Chọn scene và học viên ở khung Giao bài cho lớp, rồi bấm Giao bài.', '', true); return; }
+  if(!list.length){ box.innerHTML = emptyHtml('list', 'Chưa giao bài nào', 'Chọn cảnh và học viên ở khung Giao bài cho lớp, rồi bấm Giao bài.', '', true); return; }
   const keep = new Set(selectedAssignIds());   // giữ nguyên các ô đã tích khi bảng tự cập nhật
   box.innerHTML = `<table>
     <thead><tr><th class="check-col"><input type="checkbox" aria-label="Chọn tất cả bài" onchange="document.querySelectorAll('.cvat-a-chk').forEach(c=>c.checked=this.checked)" /></th>
@@ -1174,6 +1240,7 @@ function setCvatOnline(on, url){
     gradeNote('');
   }
   renderAssignments();
+  renderLabelMembers();
 }
 /* Chip "đã kết nối / chưa kết nối" + làm mờ các nút bắt buộc phải có CVAT (Diff, Báo cáo vẫn dùng được offline) */
 function updateConnChip(){
@@ -1208,6 +1275,9 @@ function updateConnChip(){
     const b = document.getElementById(id);
     if(!b || b.querySelector('.spinner')) return;   // đang quay spinner: để setBtnLoading lo
     b.disabled = !CVAT_ONLINE;
+    // nút bị khoá thì nói lý do khi rê chuột (giữ lời gợi ý gốc để trả lại khi đã kết nối)
+    if(b.dataset.tip === undefined) b.dataset.tip = b.title || '';
+    b.title = CVAT_ONLINE ? b.dataset.tip : 'Cần kết nối CVAT trước (mục Giao bài & CVAT)';
   });
 }
 function gradeNote(msg, kind){
@@ -1235,7 +1305,7 @@ function renderGradeTable(){
   const scene = document.getElementById('gradeScene').value;
   const list = CVAT_ASSIGN.filter(a => a.scene_id === scene);
   if(!list.length){
-    box.innerHTML = emptyHtml('list', CVAT_ASSIGN.length ? `Chưa có bài nào của scene ${esc(scene)}` : 'Chưa giao bài nào', 'Giao bài ở mục Giao bài & CVAT, hoặc đổi scene.', `<button class="btn sm" onclick="openTab('t-cvat')">Sang Giao bài</button>`, true);
+    box.innerHTML = emptyHtml('list', CVAT_ASSIGN.length ? `Chưa có bài nào của cảnh ${esc(scene)}` : 'Chưa giao bài nào', 'Giao bài ở mục Giao bài & CVAT, hoặc đổi scene.', `<button class="btn sm" onclick="openTab('t-cvat')">Sang Giao bài</button>`, true);
     return;
   }
   const keep = new Set(selectedGradeIds()); GRADE_PRESEL.forEach(i => keep.add(i)); GRADE_PRESEL = new Set();
@@ -1285,7 +1355,7 @@ async function cvatAssignBatch(){
     const d = await cvatPost('/api/cvat/assign_batch', {scene_id: document.getElementById('cvatScene').value, students});
     if(d.ok){
       log.textContent = `${d.created ? '✓' : '!'} Đã giao ${d.created}/${students.length} bài (${sec}s)\n` + d.results.map(r =>
-        r.ok ? `• ${r.username}: task #${r.task_id} ✓` : `• ${r.username}: ${r.skipped ? 'bỏ qua' : '✗'} ${r.error}${r.task_id && !r.skipped ? ' (task #' + r.task_id + ' đã tạo nhưng chưa hoàn tất — kiểm tra trên CVAT)' : ''}`).join('\n');
+        r.ok ? `• ${r.username}: task #${r.task_id} ✓${r.note ? ' (' + r.note + ')' : ''}` : `• ${r.username}: ${r.skipped ? 'bỏ qua' : '✗'} ${r.error}${r.task_id && !r.skipped ? ' (task #' + r.task_id + ' đã tạo nhưng chưa hoàn tất — kiểm tra trên CVAT)' : ''}`).join('\n');
       CVAT_ASSIGN = d.assignments || [];
       d.results.forEach(r => { if(r.ok) CVAT_PICKED.delete(r.username); });
       renderAssignments(); renderMembers();
@@ -1871,6 +1941,317 @@ async function runConsensusQa(){
 }
 
 
+/* --- TẠO ĐÁP ÁN ĐỒNG THUẬN: nhiều bài vẽ, không cần đáp án --- */
+const CG_RULES = {size:'Kích thước vô lý', resize:'Đổi kích thước', flip:'Lật hướng', turn:'Xoay quá nhanh',
+  jump:'Dịch chuyển vô lý', backward:'Ngược chiều chạy', hollow:'Hộp rỗng'};
+function zipUrl(p,role,zip){
+  if(p.source === 'own' && role === 'teacher'){
+    const sid = zip.replace(/_teacher\.zip$/,'');
+    return '/api/review/answer?' + new URLSearchParams({pack:p.id,scene:sid});
+  }
+  return '/files/' + p.rel_root + '/' + role + '/' + encodeURIComponent(zip);
+}
+
+function renderWorkCatalog(st){
+  LABEL_WORK_PACKS = st.work_packs || [];
+  const box = document.getElementById('workCatalog');
+  box.replaceChildren();
+  for(const p of (st.work_packs || []).filter(p => p.source === 'own')){
+    const title = document.createElement('h3');
+    title.textContent = packName(p);
+    const grid = document.createElement('div');
+    grid.className = 'work-grid';
+    box.append(title, grid);
+    for(const file of p.student_zips){
+      const sid = file.replace(/_student\.zip$/,'');
+      const row = document.createElement('div');
+      row.className = 'work-row';
+      const history = (st.reviews || []).filter(r => r.pack_id === p.id && r.scene_id === sid);
+      const version = p.approved_versions?.[sid];
+      const pending = history.some(r => r.status === 'pending');
+      const state = p.demo_scenes?.includes(sid) ? 'DEMO' : pending ? 'Chờ duyệt' :
+        history[0]?.status === 'returned' ? 'Đã trả lại' : version ? '' : 'Chờ gán nhãn';
+      const label = [version && 'Đã duyệt v'+version, state].filter(Boolean).join(' · ');
+      row.innerHTML = `<span><b>${esc(sid)}</b><small class="muted">${esc(label)}</small></span>
+        <button class="btn sm soft">${pending ? 'Kiểm tra' : 'Mở cảnh'}</button>`;
+      row.querySelector('button').onclick = () => {
+        const source = document.getElementById('workPack');
+        source.value = p.id;
+        source.dispatchEvent(new Event('change'));
+        document.getElementById('cgScene').value = sid;
+        reviewSceneChanged();
+        openTab('t-consensus');
+        if(pending) reviewQueueFocus();
+      };
+      grid.append(row);
+    }
+  }
+  if(!box.childElementCount) box.textContent = 'Chưa có bộ dữ liệu riêng.';
+}
+/* Phân công gán nhãn (tạo đáp án đồng thuận): chọn nhiều thành viên của tổ chức CVAT, mỗi người một task riêng.
+   Học viên = vai trò "worker" trong tổ chức; giảng viên (owner/maintainer/supervisor) ẩn mặc định. */
+let LABEL_PICKED = new Set(), LABEL_SCOPE = '', LABEL_WORK_PACKS = [];
+const LABEL_DONE = {};   // kết quả giao theo cảnh: {'pack/scene': {user_id: {...}}}
+const LABEL_EXIST = {};  // task đã có trên CVAT theo cảnh: {'pack/scene': {username: {task_id, size}}}
+let LABEL_LOADING = '';
+/* Người này đã có task (có dữ liệu) của cảnh đang chọn chưa: theo CVAT hoặc theo lượt giao vừa xong */
+function labelHas(m){
+  const d = LABEL_DONE[LABEL_SCOPE]?.[m.user_id];
+  if(d) return d.status !== 'error';
+  return (LABEL_EXIST[LABEL_SCOPE]?.[m.username]?.size || 0) > 0;
+}
+async function loadLabelTasks(force){
+  const pack_id = workPackId(), scene_id = document.getElementById('cgScene').value, scope = pack_id + '/' + scene_id;
+  if(!document.getElementById('labelWork')?.open || !scene_id || !CVAT_ONLINE || !labelMembers().length) return;
+  if((LABEL_EXIST[scope] && !force) || LABEL_LOADING === scope) return;
+  LABEL_LOADING = scope;
+  const status = document.getElementById('labelStatus'), busy = () => document.getElementById('labelAssign').classList.contains('is-loading');
+  if(!busy()) status.textContent = 'Đang kiểm tra ai đã có task của cảnh này trên CVAT…';
+  try {
+    const d = await cvatPost('/api/cvat/label_tasks', {pack_id, scene_id});
+    if(!d.ok) throw new Error(d.error || 'Không đọc được danh sách task.');
+    LABEL_EXIST[scope] = Object.fromEntries((d.tasks || []).map(t => [t.username, t]));
+    if(!busy() && LABEL_SCOPE === scope) status.textContent = '';
+  } catch(e){ if(!busy() && LABEL_SCOPE === scope) status.textContent = 'Chưa kiểm tra được task đã có: ' + e.message; }
+  finally { if(LABEL_LOADING === scope) LABEL_LOADING = ''; }
+  if(LABEL_SCOPE === scope) renderLabelMembers();
+}
+const LABEL_ROLE = {worker: 'Học viên', supervisor: 'Giám sát', maintainer: 'Quản lý', owner: 'Chủ tổ chức'};
+const labelMembers = () => CVAT_ONLINE ? CVAT_MEMBERS.filter(m => m.user_id && m.username && m.is_active !== false) : [];
+function labelVisible(){
+  const q = (document.getElementById('labelSearch').value || '').trim().toLowerCase();
+  const all = document.getElementById('labelShowAll').checked, hide = document.getElementById('labelHideDone').checked;
+  return labelMembers().filter(m => (all || m.role === 'worker') && (!hide || !labelHas(m)) &&
+    (!q || m.username.toLowerCase().includes(q) || (m.name || '').toLowerCase().includes(q)));
+}
+/* Ô chọn bộ đề chỉ nằm ở đầu các trang dùng nó (Giao bài, Chấm bài, Soi 3D, Lộ trình học viên);
+   một phần tử duy nhất được chuyển vào trang đang mở nên cả 3 trang vẫn dùng chung một lựa chọn. */
+const PACK_TABS = ['t-cvat', 't-grade', 't-viewer', 't-learn'];
+function updatePackCtx(tabId){
+  tabId = tabId || document.querySelector('.pane.active')?.id;
+  const pick = document.querySelector('.pack-picker');
+  if(!pick) return;
+  const slot = PACK_TABS.includes(tabId) ? document.querySelector(`#${tabId} .pack-slot`) : null;
+  if(slot){ if(pick.parentElement !== slot) slot.appendChild(pick); pick.hidden = false; }
+  else { pick.hidden = true; togglePackMenu(false); }
+}
+function reviewWorkChanged(pack,scene){
+  const scope = pack + '/' + scene;
+  if(scope !== LABEL_SCOPE){
+    LABEL_PICKED = new Set(); LABEL_SCOPE = scope;
+    // đang giao cho cảnh khác thì giữ dòng tiến trình (lượt giao đó vẫn chạy tiếp)
+    if(!document.getElementById('labelAssign').classList.contains('is-loading')) document.getElementById('labelStatus').textContent = '';
+  }
+  document.getElementById('labelTarget').textContent = 'Người gán nhãn · ' + (scene || '—');
+  renderLabelMembers();
+  loadLabelTasks();
+}
+function renderLabelMembers(){
+  const box = document.getElementById('labelMembers'), search = document.getElementById('labelSearch');
+  if(!box) return;
+  const members = labelMembers();
+  search.disabled = !members.length;
+  const ids = new Set(members.map(m => m.user_id));
+  LABEL_PICKED = new Set([...LABEL_PICKED].filter(id => ids.has(id)));
+  const rows = labelVisible();
+  if(!members.length){
+    box.innerHTML = `<span class="muted">${CVAT_ONLINE ? 'Tổ chức CVAT chưa có thành viên, hoặc đang dùng tài khoản cá nhân. Hãy kết nối bằng tổ chức.' : 'Kết nối CVAT bằng tài khoản tổ chức để tải danh sách thành viên.'}</span>`;
+  } else if(!rows.length){
+    box.innerHTML = `<span class="muted">${search.value.trim() ? 'Không có ai khớp từ khoá tìm kiếm.' :
+      document.getElementById('labelHideDone').checked ? 'Mọi người trong danh sách đều đã có task của cảnh này.' : 'Tổ chức chưa có học viên (vai trò worker). Bật "Hiện cả giảng viên" để xem mọi thành viên.'}</span>`;
+  } else box.innerHTML = rows.map(m => {
+    const ex = LABEL_EXIST[LABEL_SCOPE]?.[m.username];
+    const done = LABEL_DONE[LABEL_SCOPE]?.[m.user_id] || (ex && (ex.size > 0
+      ? {status: 'ok', short: 'Đã có #' + ex.task_id, text: 'Đã có task #' + ex.task_id + ' của cảnh này trên CVAT'}
+      : {status: 'error', short: 'Task rỗng #' + ex.task_id, text: 'Task #' + ex.task_id + ' chưa có dữ liệu (lần giao trước tải lỗi hoặc CVAT còn đang xử lý). Kiểm tra trên CVAT; nếu hỏng thì xoá task rồi giao lại.'}));
+    return `<label><input type="checkbox" class="label-m-chk" data-uid="${m.user_id}"${LABEL_PICKED.has(m.user_id) ? ' checked' : ''} onchange="pickLabelMember(this)" />
+      <span class="label-who"><strong>${esc(m.username)}</strong> <span class="muted">${esc(m.name || '')}</span></span>
+      ${done ? `<span class="pill ${done.status === 'error' ? 'warn' : 'ok'}" title="${esc(done.text)}">${esc(done.short)}</span>` : ''}
+      <span class="pill">${esc(LABEL_ROLE[m.role] || m.role || 'Thành viên')}</span></label>`;
+  }).join('');
+  updateLabelAssign();
+}
+function pickLabelMember(c){ c.checked ? LABEL_PICKED.add(+c.dataset.uid) : LABEL_PICKED.delete(+c.dataset.uid); updateLabelAssign(); }
+function toggleAllLabelMembers(on){
+  // chỉ học viên đang hiện (sau khi lọc tìm kiếm); không bao giờ tự chọn giảng viên
+  labelVisible().filter(m => m.role === 'worker' && (!on || !labelHas(m))).forEach(m => on ? LABEL_PICKED.add(m.user_id) : LABEL_PICKED.delete(m.user_id));
+  renderLabelMembers();
+}
+function updateLabelAssign(){
+  const n = LABEL_PICKED.size, btn = document.getElementById('labelAssign');
+  const scene = document.getElementById('cgScene').value;
+  const busy = btn.classList.contains('is-loading');
+  if(!busy) btn.disabled = !n || !scene || CURRENT_ROLE !== 'teacher' || !CVAT_ONLINE;
+  if(!busy) btn.textContent = n ? `Giao nhiệm vụ cho ${n} người` : 'Giao nhiệm vụ';
+  const workers = labelVisible().filter(m => m.role === 'worker' && !labelHas(m));
+  const errs = Object.entries(LABEL_DONE[LABEL_SCOPE] || {}).filter(([, d]) => d.status === 'error').length;
+  const retry = document.getElementById('labelRetry');
+  retry.style.display = !errs || busy ? 'none' : '';   // .btn đặt display nên thuộc tính hidden không có tác dụng
+  retry.textContent = `Giao lại cho ${errs} người bị lỗi`;
+  const all = document.getElementById('labelAll');
+  all.disabled = !workers.length;
+  all.checked = workers.length > 0 && workers.every(m => LABEL_PICKED.has(m.user_id));
+  all.indeterminate = !all.checked && workers.some(m => LABEL_PICKED.has(m.user_id));
+}
+function retryLabelErrors(){
+  LABEL_PICKED = new Set(Object.entries(LABEL_DONE[LABEL_SCOPE] || {}).filter(([, d]) => d.status === 'error').map(([id]) => +id));
+  renderLabelMembers();
+  assignLabelWork();
+}
+async function assignLabelWork(){
+  const pack_id = workPackId(), scene_id = document.getElementById('cgScene').value;
+  if(!LABEL_PICKED.size || !scene_id || CURRENT_ROLE !== 'teacher' || !CVAT_ONLINE) return;
+  const byId = Object.fromEntries(labelMembers().map(m => [m.user_id, m]));
+  const people = [...LABEL_PICKED].filter(id => byId[id]).map(id => byId[id]);
+  const teachers = people.filter(m => m.role !== 'worker').length;
+  const demo = LABEL_WORK_PACKS.find(p => p.id === pack_id)?.demo_scenes?.includes(scene_id);
+  const ok = await m43Confirm({title: `Giao nhiệm vụ gán nhãn cho ${people.length} người?`, message: pack_id + ' · ' + scene_id,
+    items: people.slice(0, 8).map(m => m.username + (m.role !== 'worker' ? ' (giảng viên)' : '')).concat(people.length > 8 ? [`… và ${people.length - 8} người nữa`] : []),
+    note: `Studio tạo ${people.length} task CVAT riêng, mỗi task tải lên một bản gói dữ liệu của cảnh (mỗi người có thể mất vài chục giây). Ai đã có task của cảnh này sẽ được bỏ qua.` +
+      (teachers ? ` Có ${teachers} giảng viên trong danh sách.` : '') +
+      (demo ? ' Lưu ý: đây là cảnh DEMO, bài vẽ của cảnh này không phê duyệt thành đáp án được.' : ''),
+    tone: demo ? 'warn' : 'info', confirmText: 'Giao nhiệm vụ'});
+  if(!ok) return;
+  const btn = document.getElementById('labelAssign'), status = document.getElementById('labelStatus');
+  const scope = pack_id + '/' + scene_id, done = LABEL_DONE[scope] = LABEL_DONE[scope] || {};
+  setBtnLoading(btn, true, 'Đang giao…');
+  document.getElementById('labelRetry').style.display = 'none';
+  const tally = {assigned: 0, skipped: 0, error: 0};
+  let pend = 0;
+  for(let i = 0; i < people.length; i++){
+    const m = people[i];
+    status.textContent = `Đang giao ${scene_id} ${i + 1}/${people.length}: ${m.username}…`;
+    let r;
+    try {
+      const d = await cvatPost('/api/cvat/assign_label', {pack_id, scene_id, user_ids: [m.user_id]});
+      r = d.results?.[0] || {status: 'error', error: d.error || 'Không giao được nhiệm vụ.'};
+    } catch(e){ r = {status: 'error', error: e.message}; }
+    tally[r.status] = (tally[r.status] || 0) + 1;
+    if(r.pending) pend++;
+    done[m.user_id] = r.status === 'assigned' ? {status: 'ok', short: 'Đã giao #' + r.task_id + (r.pending ? ' · đang xử lý' : ''),
+        text: 'CVAT task #' + r.task_id + (r.pending ? '. CVAT còn đang xử lý dữ liệu, mở task sau ít phút.' : '')}
+      : r.status === 'skipped' ? {status: 'ok', short: 'Đã có #' + r.task_id, text: 'Đã có task #' + r.task_id + ', bỏ qua'}
+      : {status: 'error', short: 'Lỗi', text: r.error || 'Lỗi'};
+    if(r.task_id && r.status !== 'error') (LABEL_EXIST[scope] = LABEL_EXIST[scope] || {})[m.username] = {task_id: r.task_id, size: r.pending ? 0 : 1};
+    if(r.status !== 'error' && LABEL_SCOPE === scope) LABEL_PICKED.delete(m.user_id);   // đã đổi cảnh thì không đụng lựa chọn của cảnh mới
+    renderLabelMembers();
+  }
+  setBtnLoading(btn, false);
+  updateLabelAssign();
+  status.textContent = [`${scene_id}: đã giao ${tally.assigned} người`, pend && `${pend} task CVAT còn đang xử lý dữ liệu`,
+    tally.skipped && `bỏ qua ${tally.skipped} người đã có task`,
+    tally.error && `${tally.error} người lỗi (rê chuột vào nhãn "Lỗi" để xem)`].filter(Boolean).join(' · ') + '.';
+  toast(status.textContent, tally.error ? 'warn' : 'ok');
+}
+
+async function runConsensusGt(source){
+  if(CURRENT_ROLE !== 'teacher') return;
+  const pack = workPackId();
+  const wrap = document.getElementById('cgResult');
+  const scene = document.getElementById('cgScene').value;
+  const files = [...document.getElementById('cgFiles').files];
+  if(!scene){ wrap.innerHTML = noticeHtml('warn', 'Bộ đề đang chọn chưa có cảnh nào.'); return; }
+  if(source === 'upload' && files.length < 2){
+    wrap.innerHTML = noticeHtml('warn', 'Hãy chọn ít nhất 2 bài vẽ của cùng một cảnh (nên từ 3 bài). Muốn xem thử, bấm <b>Thử với 5 bài mô phỏng</b>.');
+    return;
+  }
+  const btn = document.getElementById({upload:'btnCg', sim:'btnCgSim', demo:'btnCgDemo'}[source]);
+  setBtnLoading(btn, true, 'Đang gộp…');
+  wrap.innerHTML = noticeHtml('info', '<span class="spinner"></span> Đang soi lỗi từng bài, chọn bài tốt nhất và gộp đáp án… (khoảng 10 giây)');
+  try {
+    const fd = new FormData();
+    fd.append('pack_id', pack);
+    fd.append('scene_id', scene);
+    fd.append('source', source);
+    fd.append('min_score', document.getElementById('cgMin').value);
+    fd.append('max_selected', document.getElementById('cgMax').value);
+    if(source === 'upload') files.forEach(f => fd.append('files', f));
+    const gold = document.getElementById('cgGold')?.files?.[0];
+    fd.append('gold_min', document.getElementById('cgGoldMin')?.value || '70');
+    if(gold) fd.append('gold', gold);
+    else if(source !== 'upload' && document.getElementById('cgGoldDemo')?.checked) fd.append('gold', 'demo');
+    const d = await (await fetch('/api/consensus_gt', {method:'POST', body:fd})).json();
+    await reviewAfterRun(d,pack,scene);
+  } catch(e){ await reviewAfterRun({ok:false,error:String(e)},pack,scene); }
+  finally { setBtnLoading(btn, false); reviewSyncActions(); }
+}
+function renderConsensusGt(d, scene){
+  const wrap = document.getElementById('cgResult');
+  if(!d.ok && !d.ranking){ wrap.innerHTML = noticeHtml('err', esc(d.error || 'Không gộp được đáp án.')); return; }
+  const flagChips = f => Object.entries(f || {}).map(([k, n]) => `<span class="pill sq cg-flag" title="${esc(CG_RULES[k] || k)}">${esc(CG_RULES[k] || k)} <b>${n}</b></span>`).join('') || '<span class="muted">Không có</span>';
+  const v = d.validation, g = d.gold;
+  const rows = (d.ranking || []).map(r => `<tr class="${r.status === 'selected' ? 'cg-sel' : 'cg-out'}">
+      <td class="num">${r.rank}</td>
+      <td><b>${esc(r.name)}</b><div class="cell-sub">${r.boxes} hộp${r.flag_boxes ? ` · ${r.flag_boxes} hộp bị gắn cờ` : ''}</div></td>
+      <td class="num"><span class="score ${scoreTone(r.physics)}">${r.physics}</span></td>
+      <td class="num"><span class="score ${scoreTone(r.peer)}">${r.peer}</span></td>
+      <td class="num"><span class="score ${scoreTone(r.score)}" style="font-size:16px;">${r.score}</span></td>
+      <td><div class="cg-flags">${flagChips(r.flags)}</div>${Object.keys(r.shared_flags || {}).length ? `<div class="cell-sub" title="Đa số người khác vẽ vật đó cũng bị cùng cờ: đặc điểm của dữ liệu, không trừ điểm người vẽ">+ ${Object.values(r.shared_flags).reduce((a, b) => a + b, 0)} cờ chung cả nhóm (không trừ điểm)</div>` : ''}</td>
+      <td>${r.status === 'selected' ? `<span class="pill ok">Được chọn</span>` : `<span class="pill ${r.duplicate_of ? 'red' : 'amber'}">${esc(r.reason)}</span>`}</td>
+      ${g ? `<td class="num"><span class="score ${r.gold == null ? '' : r.gold < g.min ? 'err' : scoreTone(r.gold)}">${r.gold ?? '—'}</span></td>` : ''}
+      ${v ? `<td class="num"><span class="score ${scoreTone(r.true_score)}">${r.true_score ?? '—'}</span></td>` : ''}
+    </tr>`).join('');
+  const copies = (d.copies || []).map(c => `<b>${esc(c.a)}</b> và <b>${esc(c.b)}</b> giống nhau ${c.similarity_pct}%`).join('<br>');
+  const c = d.consensus || {};
+  // Một khối duy nhất: dòng tóm tắt luôn hiện; số liệu chi tiết và bảng điểm người vẽ gập lại, bấm mới mở
+  const demoLine = (d.source === 'demo' && d.check_source === 'reference'
+    ? '<span class="pill">DEMO</span> 5 bài mẫu sinh tự động từ nhãn tham chiếu, không phải bài học viên.'
+    : d.source === 'sim' ? '<span class="pill">DEMO</span> 5 bài mô phỏng sinh từ đáp án của bộ đề, chỉ để thử quy trình.' : '')
+    + (g?.source === 'demo' ? ` Khung bẫy (${g.frames.map(f => esc(f.replace(/^frame_0*/, 'k'))).join(', ')}) lấy từ nhãn tham chiếu, nên điểm kiểm chứng không còn độc lập hoàn toàn ở các khung này.` : '');
+  const nCopies = (d.copies || []).length;
+  const facts = d.ok ? [
+    `Gộp từ <b>${d.selected.length}</b> bài`,
+    `<b>${c.boxes}</b> hộp · ${c.tracks} vật`,
+    `<b class="cg-need" data-need-count>—</b> cần giảng viên xem`,
+    nCopies ? `<b class="cg-copy">${nCopies}</b> cặp bài chép nhau` : '',
+    g ? `cảnh bẫy <b>${g.frames.length}</b> khung${g.source === 'demo' ? ' (DEMO)' : ''}, loại <b>${(d.ranking || []).filter(r => r.gold != null && r.gold < g.min).length}</b> bài` : '',
+    v ? `kiểm chứng <b class="score ${scoreTone(v.score_100)}">${v.score_100}/100</b>` : '',
+  ].filter(Boolean).map(t => `<span>${t}</span>`).join('<span class="cg-sep">·</span>') : '';
+  const detail = d.ok ? `
+        <details class="cg-more">
+          <summary>Số liệu chi tiết${v ? ' và kiểm chứng phương pháp' : ''}</summary>
+          <div class="stat-strip" style="--n:4;">
+            <div class="stat"><div class="k">Đáp án</div><div class="v">${c.boxes} hộp</div><div class="s">${c.tracks} vật thể theo dõi · mỗi vật cần ≥ ${d.need_votes} phiếu</div></div>
+            <div class="stat"><div class="k">Độ tin cậy</div><div class="v"><span class="cg-dot hi"></span>${c.high} <span class="cg-dot md"></span>${c.medium} <span class="cg-dot lo"></span>${c.low}</div><div class="s">cao · vừa · thấp</div></div>
+            <div class="stat"><div class="k">Vật cần giảng viên xem</div><div class="v" style="color:var(--warn);" data-need-count>—</div><div class="s">sau khi tự duyệt; danh sách ở bước 3</div></div>
+            <div class="stat"><div class="k">Soi lỗi lần cuối</div><div class="v">${c.final_flags} cờ</div><div class="s">trên đáp án đã gộp</div></div>
+          </div>
+          ${v ? `<div class="cg-proof">
+            <div class="cg-proof-h">${ico('shield','ico-sm')}Kiểm chứng phương pháp <span class="hint">${d.check_source === 'reference' ? 'bộ này không có đáp án, Studio so thử với nhãn tham chiếu cất riêng (kiem_chung/); nhãn này không dùng khi gộp' : 'bộ đề này có sẵn đáp án thật nên Studio so thử; đáp án thật không dùng khi gộp'}</span></div>
+            <div class="cg-proof-row">
+              <div><b class="score ${scoreTone(v.score_100)}">${v.score_100}/100</b><small>đáp án đồng thuận so với đáp án thật</small></div>
+              <div><b>${pct(v.precision)} · ${pct(v.recall)}</b><small>độ chính xác · độ phủ</small></div>
+              <div><b>${v.best_single}/100</b><small>bài tốt nhất đơn lẻ</small></div>
+              <div><b>${v.rank_corr ?? '—'}</b><small>thứ hạng không cần đáp án khớp thứ hạng thật (1 = khớp hoàn toàn)</small></div>
+            </div>
+          </div>` : ''}
+        </details>` : noticeHtml('warn', esc(d.error));
+  wrap.innerHTML = `
+    <div class="panel cg-box">
+      <div class="panel-head">
+        <h3>${ico('check','head-ico')}Kết quả gộp</h3><span class="sub">${esc(scene)}</span>
+        <span class="spacer"></span>
+        ${d.ok ? `<a class="btn sm" href="${esc(d.consensus_zip_url)}" download>${ico('download','ico-sm')}${d.demo ? 'DEMO' : 'Bản gộp'} (.zip)</a>
+        <a class="btn sm" href="${esc(d.report_url)}" download>${ico('download','ico-sm')}Báo cáo (.json)</a>` : ''}
+      </div>
+      <div class="panel-body">
+        ${facts ? `<p class="cg-facts">${facts}</p>` : ''}
+        ${demoLine ? `<p class="cg-demo">${demoLine}</p>` : ''}
+        ${detail}
+        <details class="cg-more"${d.ok ? '' : ' open'}>
+          <summary>Bảng điểm ${(d.ranking || []).length} người vẽ <span class="hint">không cần đáp án: 50% hợp lý vật lý + 50% đồng ý với người khác</span></summary>
+          ${copies ? noticeHtml('warn', 'Phát hiện bài chép nhau, chỉ giữ một bài khi gộp:<br>' + copies) : ''}
+          <div class="tbl-frame"><table class="cg-table"><thead><tr>
+            <th class="num">Hạng</th><th>Người vẽ</th><th class="num" title="Phần trăm hộp không vi phạm quy luật vật lý">Hợp lý vật lý</th>
+            <th class="num" title="Phần trăm vật thể mà bài này và các bài khác cùng vẽ">Đồng ý với người khác</th><th class="num">Tổng</th>
+            <th>Lỗi vật lý</th><th>Trạng thái</th>${g ? `<th class="num" title="Điểm trên ${g.frames.length} khung bẫy đã biết đáp án (${g.boxes} hộp); dưới ${g.min} thì không được gộp">Cảnh bẫy</th>` : ''}${v ? '<th class="num" title="Chỉ để kiểm chứng: điểm khi chấm với đáp án thật">Điểm thật</th>' : ''}
+          </tr></thead><tbody>${rows}</tbody></table></div>
+        </details>
+      </div>
+    </div>`;
+  wrap.firstElementChild?.classList.add('fade-in');
+}
+
 /* Hành trình 3D. Dữ liệu chấm chỉ chuyển tới khung cùng nguồn của lần mở hiện tại. */
 function driveButton(id, label = 'Mô phỏng 3D', fid, issue){
   if(!id || CURRENT_ROLE !== 'teacher') return '';
@@ -1906,6 +2287,13 @@ function closeDrive(redraw = true){
 }
 function resetViewer(){
   closeDrive(false);
+  if(ACTIVE_DIFF?.kind === 'consensus'){
+    const scene = document.getElementById('vScene');
+    scene.disabled = false;
+    scene.replaceChildren(...(getActivePack() ? packScenes(getActivePack()) : []).map(s => new Option(s,s)));
+    document.getElementById('driveGrade').textContent = 'Về chấm bài';
+    returnButton = null;
+  }
   if(vPlaying) toggleVPlay();
   ++vLoadSeq;
   vData = null; ACTIVE_DIFF = null; vFocus = null; vIdx = 0;
@@ -1916,6 +2304,13 @@ function resetViewer(){
   renderIssuePanel();
 }
 function backToGrade(){
+  if(ACTIVE_DIFF?.kind === 'consensus' || returnButton?.closest('#t-consensus')){
+    const trigger = returnButton;
+    openTab('t-consensus');
+    document.getElementById('reviewQueue').scrollIntoView({block:'start'});
+    if(trigger?.isConnected) trigger.focus({preventScroll:true});
+    return;
+  }
   const pane = returnButton?.closest('.pane');
   openTab(pane?.id || 't-grade');
   if(returnButton?.isConnected) returnButton.focus();
@@ -1938,9 +2333,12 @@ function driveStep(n, text){
 }
 async function openDrive(id, fid, issue, trigger){
   if(CURRENT_ROLE !== 'teacher') return;
+  // Bảng đồng thuận có trình xem 3D riêng, không nhảy sang Soi 3D chấm bài.
   const body = id ? {id} : {pack_id:ACTIVE_PACK_ID, scene_id:document.getElementById('vScene').value};
   if(!id && !body.scene_id) return;
   if(trigger && !trigger.closest('#t-viewer')) returnButton = trigger;
+  const back = document.getElementById('driveGrade');
+  if(back) back.textContent = returnButton?.closest('#t-consensus') ? 'Về đáp án đồng thuận' : 'Về chấm bài';
   if(id && (ACTIVE_DIFF?.id !== id || !vData?.frames?.length)) resetViewer();
   else closeDrive(false);
   if(vPlaying) toggleVPlay();
@@ -1983,7 +2381,7 @@ async function openDrive(id, fid, issue, trigger){
     if(id && ACTIVE_DIFF?.id !== id){
       const diff = await (await fetch('/api/diff?id=' + encodeURIComponent(id), {signal})).json();
       if(!live()) return;
-      if(!diff.ok || diff.ref_label !== 'Teacher GT' || !selectDiff(diff)){ fail(diff.error || 'Không tìm thấy cảnh của bài chấm.'); return; }
+      if(!diff.ok || (diff.ref_label !== 'Teacher GT' && diff.kind !== 'consensus') || !selectDiff(diff)){ fail(diff.error || 'Không tìm thấy cảnh của bài chấm.'); return; }
       driveStep(2, 'Đang nạp camera và khung hình LiDAR…');
       await loadScene(fid, {driveSignal:signal});
       if(!live()) return;
@@ -2007,7 +2405,7 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Mô phỏng 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261213-drive28';
+    frame.src = '/ui/drive/index.html?v=20261215-ux45';
     driveStep(3, 'Đang dựng cảnh 3D…');
     frame.classList.add('warming');
     window.addEventListener('message', e => {
@@ -2074,7 +2472,22 @@ async function openVisualDiff(diffId, jumpFrameId){
   await loadScene(jumpFrameId);
 }
 
+function setReviewScene(d){
+  const scene = document.getElementById('vScene');
+  scene.replaceChildren(new Option((d.demo?'DEMO · ':'Duyệt · ')+d.scene_id, d.scene_id));
+  scene.disabled = true;
+  document.getElementById('driveGrade').textContent = 'Về phê duyệt';
+}
 function selectDiff(d){
+  if(d.kind === 'consensus'){
+    if(CURRENT_ROLE !== 'teacher' || !STATUS?.work_packs?.some(p =>
+      p.id === d.pack_id && p.student_zips.includes(d.scene_id + '_student.zip'))) return false;
+    ACTIVE_DIFF = d; vFocus = null; ISSUE_FILTER = 'all'; ISSUE_ONLY_FRAME = false; _issueKey = ''; issueLimit = 300;
+    setReviewScene(d);
+    reviewSelectDiff(d.id);
+    syncViewerAccess();
+    return true;
+  }
   const pack = ALL_PACKS.find(p => p.id === d.pack_id);
   if(!pack || !packScenes(pack).includes(d.scene_id)) return false;
   ACTIVE_DIFF = d; vFocus = null; ISSUE_FILTER = 'all'; ISSUE_ONLY_FRAME = false; _issueKey = ''; issueLimit = 300;
@@ -2088,6 +2501,7 @@ function selectDiff(d){
 }
 
 function clearVisualDiff(){
+  if(ACTIVE_DIFF?.kind === 'consensus'){ resetViewer(); openTab('t-consensus'); return; }
   closeDrive(false);
   returnButton = null;
   ACTIVE_DIFF = null; vFocus = null;
@@ -2101,7 +2515,8 @@ async function loadScene(jumpFrameId, {driveSignal, replay = !drivePanel.hidden}
   if(vPlaying) toggleVPlay();
   const sid = document.getElementById('vScene').value;
   if(!sid){ resetViewer(); setViewerNotice('Chưa có scene để soi trong bộ đề đang chọn.'); return; }
-  if(ACTIVE_DIFF && (ACTIVE_DIFF.scene_id !== sid || ACTIVE_DIFF.pack_id !== ACTIVE_PACK_ID)){
+  const sourcePack = ACTIVE_DIFF?.kind === 'consensus' ? ACTIVE_DIFF.pack_id : ACTIVE_PACK_ID;
+  if(ACTIVE_DIFF && (ACTIVE_DIFF.scene_id !== sid || ACTIVE_DIFF.pack_id !== sourcePack)){
     ACTIVE_DIFF = null; vFocus = null;
   }
   if(!syncViewerAccess()) return;
@@ -2118,7 +2533,7 @@ async function loadScene(jumpFrameId, {driveSignal, replay = !drivePanel.hidden}
   document.getElementById('vBoxInfo').textContent = 'Bấm một hộp trên BEV để xem thông số và làm nổi bật trên camera.';
   let d;
   try {
-    const res = await fetch(`/api/scene?pack=${encodeURIComponent(ACTIVE_PACK_ID)}&id=${encodeURIComponent(sid)}`, {signal:driveSignal});
+    const res = await fetch(`/api/scene?pack=${encodeURIComponent(sourcePack)}&id=${encodeURIComponent(sid)}`, {signal:driveSignal});
     d = await res.json();
   } catch(e){ d = {error: 'Không tải được scene: ' + e}; }
   if(mySeq !== vLoadSeq || driveSignal?.aborted || sid !== document.getElementById('vScene').value) return;
@@ -2491,7 +2906,7 @@ function renderIssuePanel(){
     const who = it.label ? `<strong>${esc(it.label)}</strong>${it.track !== null && it.track !== undefined && it.track >= 0 ? ` <span class="muted">#${esc(it.track)}</span>` : ''}` : '<span class="muted">—</span>';
     const sel = (vFocus && vFocus.gi === gi) ? ' selected' : '';
     const issue = ISSUE_FILTER === 'all' ? it : {...it, kinds:[ISSUE_FILTER]};
-    const replay = ACTIVE_DIFF.ref_label === 'Teacher GT' ? driveButton(ACTIVE_DIFF.id,'3D',it.frame,issue) : '';
+    const replay = ACTIVE_DIFF.ref_label === 'Teacher GT' || ACTIVE_DIFF.kind === 'consensus' ? driveButton(ACTIVE_DIFF.id,'3D',it.frame,issue) : '';
     return `<tr class="clickable${sel}" onclick="focusIssue(${gi})" title="Bấm để nhảy tới frame, chọn camera thấy rõ nhất và zoom vào box"><td><code>${esc(it.frame)}</code> ${replay}</td><td>${badges}</td><td style="white-space:nowrap;">${who}</td><td class="muted" style="font-size:11.5px;">${esc(it.detail || '')}</td></tr>`;
   }).join('');
   box.style.display = 'block';
@@ -2621,9 +3036,13 @@ function drawViewer(){
 
   const banner = document.getElementById('diffBanner');
   const hint = document.getElementById('diffHintBanner');
-  driveTab.disabled = CURRENT_ROLE !== 'teacher' || !getActivePack()?.teacher_zips.includes(vData.scene_id + '_teacher.zip') ||
-    vData.pack_id !== ACTIVE_PACK_ID || vData.scene_id !== document.getElementById('vScene').value ||
-    !!(ACTIVE_DIFF && (ACTIVE_DIFF.ref_label !== 'Teacher GT' || ACTIVE_DIFF.pack_id !== ACTIVE_PACK_ID || ACTIVE_DIFF.scene_id !== vData.scene_id));
+  const review = ACTIVE_DIFF?.kind === 'consensus';
+  const canInspect = ACTIVE_DIFF
+    ? (review || ACTIVE_DIFF.ref_label === 'Teacher GT') && ACTIVE_DIFF.pack_id === vData.pack_id &&
+      ACTIVE_DIFF.scene_id === vData.scene_id && Object.values(ACTIVE_DIFF.frames || {}).some(f => f.ref?.length || f.cmp?.length)
+    : vData.pack_id === ACTIVE_PACK_ID && getActivePack()?.teacher_zips.includes(vData.scene_id + '_teacher.zip')
+      && vData.frames.some(f => f.boxes.length);
+  driveTab.disabled = CURRENT_ROLE !== 'teacher' || !canInspect || vData.scene_id !== document.getElementById('vScene').value;
   if(ACTIVE_DIFF){
     banner.style.display = 'flex';
     if(hint) hint.style.display = 'none';
@@ -2634,10 +3053,22 @@ function drawViewer(){
         <span><i class="dash" style="border-color:#fbbf24"></i>Sót (không vẽ)</span>
         <span><i style="border-color:#f87171"></i>Sai lệch / mâu thuẫn / thừa</span>
       </span>`;
+    if(review){
+      const tag = ACTIVE_DIFF.demo ? 'DEMO' : 'Kiểm tra đáp án';
+      document.getElementById('diffBannerText').textContent =
+        tag+' · '+ACTIVE_DIFF.scene_id+' · '+ACTIVE_DIFF.ref_label+' / '+ACTIVE_DIFF.cmp_label;
+    }
     renderIssuePanel();
   } else {
     banner.style.display = 'none';
-    if(hint) hint.style.display = 'flex';
+    if(hint){
+      hint.style.display = 'flex';
+      const noKey = !getActivePack()?.teacher_zips.length;
+      document.getElementById('diffHintTag').textContent = noKey ? 'Chưa có đáp án' : 'Đáp án chuẩn';
+      document.getElementById('diffHintText').textContent = noKey
+        ? 'Bộ này chỉ có dữ liệu (LiDAR + camera). Giao cho nhiều người vẽ trên CVAT, rồi dùng Tạo & duyệt đáp án để tạo đáp án; Mô phỏng 3D mở khi đã có hộp để duyệt.'
+        : 'Đang xem đáp án của giảng viên. Chấm một bài để bật Visual Diff (hộp học viên chồng lên đáp án).';
+    }
   }
 
   if(ACTIVE_DIFF) renderIssuePanel();
@@ -3053,6 +3484,7 @@ function drawBev3D(ctx, W, H, pal, fr, mode, diffFrame, showLabels){
 }
 
 // ---- Legend: màu class (kèm số hộp trong frame) / track / trạng thái Visual Diff ----
+const CLASS_VI = {car: 'Ô tô', truck: 'Xe tải', bus: 'Xe buýt', pedestrian: 'Người đi bộ', motorcycle: 'Xe máy', bicycle: 'Xe đạp', trailer: 'Rơ moóc', barrier: 'Rào chắn', traffic_cone: 'Cọc giao thông'};
 function renderBevLegend(fr, mode, diffFrame){
   const el = document.getElementById('vLegend');
   if(!el) return;
@@ -3067,11 +3499,11 @@ function renderBevLegend(fr, mode, diffFrame){
       + `<span class="lg-item"><i class="lg-dash" style="--c:var(--d-miss)"></i>Sót<b>${miss}</b></span>`
       + `<span class="lg-item"><i style="--c:var(--d-extra)"></i>Thừa / sai<b>${bad}</b></span>`;
   } else if(mode === 'track'){
-    html = `<span class="lg-note">Mỗi Track ID một màu · ${new Set(fr.boxes.map(b => b[1])).size} track trong frame</span>`;
+    html = `<span class="lg-note">Mỗi vật (Track ID) một màu · ${new Set(fr.boxes.map(b => b[1])).size} vật trong khung</span>`;
   } else {
     const cnt = {};
     for(const b of fr.boxes) cnt[b[0]] = (cnt[b[0]] || 0) + 1;
-    html = Object.entries(COLORS).map(([k, c]) => `<span class="lg-item${cnt[k] ? '' : ' zero'}"><i style="--c:${c}"></i>${esc(k)}<b>${cnt[k] || 0}</b></span>`).join('');
+    html = Object.entries(COLORS).map(([k, c]) => `<span class="lg-item${cnt[k] ? '' : ' zero'}"><i style="--c:${c}"></i>${esc(CLASS_VI[k] || k)}<b>${cnt[k] || 0}</b></span>`).join('');
   }
   if(el.innerHTML !== html) el.innerHTML = html;
   el.dataset.mode = diffFrame ? 'diff' : mode;
@@ -3191,3 +3623,139 @@ function bevRequestDraw(){ if(!bevRaf) bevRaf = requestAnimationFrame(() => { be
 updateConnChip();
 vSetSpeed(vPlaySpeed);
 refreshStatus().then(() => { scanDataset(); restoreStudioState(); restoreUiState(); });
+
+
+/* --- BÀN SO SÁNH ĐỒNG THUẬN: trình xem 3D riêng trong tab Đồng thuận, độc lập với Soi 3D chấm bài --- */
+let consensusStep = 'build', consensusFrame = null, consensusReq = null, consensusShownId = '';
+function setConsensusStep(step){
+  consensusStep = step === 'inspect' ? 'inspect' : 'build';
+  const inspect = consensusStep === 'inspect';
+  document.getElementById('consensusBuildPane').hidden = false;
+  document.getElementById('consensusInspectPane').hidden = false;
+  // Hai chế độ: "gộp" (bước 1-2) chỉ hiện giao đề, thu bài, kết quả gộp; "duyệt" (bước 3-4) đưa thẻ từng vật lên đầu, ẩn phần nạp bài
+  const sec = document.getElementById('t-consensus');
+  sec.classList.toggle('cs-inspect', inspect);
+  sec.classList.toggle('cs-build', !inspect);
+  // chế độ duyệt: khối thẻ từng vật đứng trước khối gộp (đổi chỗ trong DOM để cuộn tới đúng vị trí ngay)
+  const buildPane = document.getElementById('consensusBuildPane'), inspPane = document.getElementById('consensusInspectPane');
+  if(inspect && buildPane.nextElementSibling !== null && buildPane.compareDocumentPosition(inspPane) & Node.DOCUMENT_POSITION_FOLLOWING) buildPane.before(inspPane);
+  if(!inspect && inspPane.compareDocumentPosition(buildPane) & Node.DOCUMENT_POSITION_FOLLOWING) buildPane.after(inspPane);
+  document.querySelectorAll('#consensusSubtabs [data-step]').forEach(b => b.classList.toggle('active', b.dataset.step === consensusStep));
+  const title = document.getElementById('consensusHeroTitle');
+  if(title) title.textContent = 'Tạo & duyệt đáp án';
+}
+/* Bấm bước trên thanh quy trình: 1-2 về chế độ gộp, 3-4 sang chế độ duyệt (mở lần gộp nếu chưa mở) */
+function consensusGo(n){
+  // đợi bố cục đổi chế độ xong mới cuộn, nếu không sẽ cuộn tới vị trí cũ
+  const go = id => setTimeout(() => document.getElementById(id)?.scrollIntoView({block:'start'}), 120);
+  if(n <= 2){
+    setConsensusStep('build');
+    if(n === 1){ const lw = document.getElementById('labelWork'); if(lw && !lw.open) lw.open = true; go('reviewSource'); }
+    else go('cgUpload');
+    return;
+  }
+  const cards = document.getElementById('consensusCards');
+  if(cards.hidden || !cards.childElementCount){ const open = document.getElementById('reviewOpen'); if(open){ open.click(); return; } }
+  setConsensusStep('inspect');
+  if(n === 4) setTimeout(() => (document.querySelector('.vc-final') || cards).scrollIntoView({block:'center'}), 120);
+  else go(cards.hidden ? 'consensusInspectPane' : 'consensusCards');
+}
+function consensusStageMsg(text, state = 'load'){
+  const overlay = document.getElementById('consensusOverlay');
+  overlay.hidden = false; overlay.classList.remove('leaving');
+  overlay.dataset.state = state;
+  document.getElementById('consensusStageMsg').textContent = text;
+  document.getElementById('btnConsGoBuild').hidden = state !== 'idle';
+}
+async function openConsensusInspector(id, fid, issue){
+  if(CURRENT_ROLE !== 'teacher' || !id) return;
+  // Bàn so sánh không còn khung 3D: mở cảnh ở tab Soi 3D.
+  if(!document.getElementById('consensusStage')) return openDrive(id, fid, issue);
+  if(document.getElementById('t-consensus').classList.contains('active')) setConsensusStep('inspect');
+  else openTab('t-review');
+  window.reviewSelectDiff?.(id);
+  markConsensusPill(id);
+  document.getElementById('consensusCompareDeck').scrollIntoView({block:'start'});
+  consensusReq?.abort();
+  consensusReq = new AbortController();
+  const {signal} = consensusReq;
+  consensusStageMsg('Đang tải lớp so sánh…');
+  try {
+    const d = await (await fetch('/api/drive', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id}), signal})).json();
+    if(signal.aborted) return;
+    if(!d.ok || !d.drive){ consensusStageMsg(d.error || 'Không mở được lớp so sánh này.', 'err'); return; }
+    const drive = {...d.drive, embeddedConsensus:true};
+    consensusShownId = id;
+    // Đã có trình xem: đổi lớp tại chỗ, không nạp lại iframe (giữ góc nhìn, không giật).
+    if(consensusFrame?.isConnected && consensusFrame.dataset.ready === '1'){
+      consensusFrame.contentWindow.postMessage({type:'m43-drive-switch', drive, frame:fid, issue:issue || undefined}, location.origin);
+      return;
+    }
+    consensusFrame?.remove();
+    const frame = document.createElement('iframe');
+    frame.id = 'consensusFrame'; frame.title = 'Bàn so sánh đồng thuận 3D'; frame.allowFullscreen = true;
+    frame.src = '/ui/drive/index.html?v=20261215-ux45';
+    frame.addEventListener('load', () => {
+      if(signal.aborted) return;
+      try { frame.contentWindow.postMessage({type:'m43-drive', drive, frame:fid, issue:issue || undefined}, location.origin); }
+      catch(_){ consensusStageMsg('Không chuyển được dữ liệu cho trình xem 3D.', 'err'); }
+    }, {once:true});
+    consensusFrame = frame;
+    document.getElementById('consensusStage').appendChild(frame);
+  } catch(err){
+    if(!signal.aborted) consensusStageMsg('Không tải được lớp so sánh. Kiểm tra kết nối tới BoxCoach3D.', 'err');
+  }
+}
+window.addEventListener('message', e => {
+  if(!consensusFrame || e.origin !== location.origin || e.source !== consensusFrame.contentWindow) return;
+  const type = e.data?.type;
+  if(type === 'm43-ready'){
+    consensusFrame.dataset.ready = '1';
+    const overlay = document.getElementById('consensusOverlay');
+    overlay.classList.add('leaving');
+    setTimeout(() => { if(overlay.classList.contains('leaving')){ overlay.hidden = true; overlay.classList.remove('leaving'); } }, 320);
+    const preset = document.querySelector('.cc-preset.active')?.dataset.preset;
+    if(preset && preset !== '3d') setConsensusPreset(preset);
+  }
+  else if(type === 'm43-error'){ consensusFrame.remove(); consensusFrame = null; consensusStageMsg(e.data.error || 'Không dựng được cảnh 3D.', 'err'); }
+  else if(type === 'm43-close' && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+});
+function setConsensusPreset(p){
+  document.querySelectorAll('.cc-preset').forEach(b => b.classList.toggle('active', b.dataset.preset === p));
+  consensusFrame?.contentWindow?.postMessage({type:'m43-consensus-preset',
+    viewMode: p === 'lidar' ? 'lidar' : 'inspect', camMode: p === 'bev' ? 'top' : 'overview'}, location.origin);
+}
+function markConsensusPill(id){
+  document.querySelectorAll('#consensusPills .cc-pill').forEach(b => {
+    const on = b.dataset.id === id;
+    b.classList.toggle('active', on); b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+}
+// review.js gọi sau mỗi lần dựng hàng đợi: targets = [[diffId, nhãn]], scenes = [[recordId, cảnh, nhãn, đang chọn]].
+function renderConsensusPills(targets, scenes){
+  const pills = document.getElementById('consensusPills');
+  if(!pills) return;
+  pills.replaceChildren(...targets.map(([id, text]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'cc-pill'; b.dataset.id = id; b.textContent = text;
+    b.setAttribute('role', 'tab');
+    b.onclick = () => openConsensusInspector(id);
+    return b;
+  }));
+  document.getElementById('consensusTargetsRow').hidden = !targets.length;
+  const scenePills = document.getElementById('consensusScenePills');
+  scenePills.replaceChildren(...scenes.map(([rid, sceneId, text, on]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'cc-pill' + (on ? ' active' : ''); b.textContent = text; b.title = sceneId;
+    b.onclick = () => window.reviewFocusRecordId?.(rid);
+    return b;
+  }));
+  markConsensusPill(consensusShownId);
+  if(!targets.some(([id]) => id === consensusShownId)){
+    consensusShownId = '';
+    consensusFrame?.remove(); consensusFrame = null;
+    consensusStageMsg(targets.length ? 'Chọn một lớp ở trên để đối chiếu trên cảnh 3D.' : 'Chọn một bản đồng thuận hoặc bấm "Tạo đáp án đồng thuận" để bắt đầu đối chiếu.', 'idle');
+    document.getElementById('btnConsGoBuild').hidden = !!targets.length;
+  }
+}
+Object.assign(window, {openConsensusInspector, setConsensusPreset, renderConsensusPills, setConsensusStep});

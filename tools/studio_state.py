@@ -88,6 +88,11 @@ class StudioState:
 
     # ---- Visual Diff ----
     def save_diff(self, diff_id: str, payload: dict[str, Any]) -> None:
+        # Saved reviews can reference many comparisons. The rolling grade cache
+        # must neither evict those comparisons nor be flushed by opening a review.
+        if payload.get("kind") == "consensus":
+            self._write(self.root / "review_diffs" / f"{diff_id}.json", payload)
+            return
         self._write(self.diff_dir / f"{diff_id}.json", payload)
         with _LOCK:
             files = sorted(self.diff_dir.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
@@ -101,6 +106,8 @@ class StudioState:
         if not diff_id.isalnum():
             return None
         p = self.diff_dir / f"{diff_id}.json"
+        if not p.exists():
+            p = self.root / "review_diffs" / f"{diff_id}.json"
         if not p.exists():
             return None
         try:
