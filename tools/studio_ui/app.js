@@ -2187,18 +2187,18 @@ function renderConsensusGt(d, scene){
     if(!fs.length) return '';
     const bad = fs.filter(([, s]) => s < g.min).sort((a, b) => a[1] - b[1]);
     const all = fs.map(([f, s]) => `${frameName(f)}: ${s}`).join('\n');
-    return `<div class="cell-sub" title="${esc(all)}">${bad.length ? `sai ở ${bad.map(([f, s]) => `${frameName(f)} (${s})`).join(', ')}` : 'đạt cả ' + fs.length + ' khung'}</div>`;
+    return `<div class="cell-sub" title="${esc(all)}">${bad.length ? `sai ${bad.length}/${fs.length} khung: ${bad.map(([f]) => frameName(f).replace('khung ', '')).join(', ')}` : `đạt cả ${fs.length} khung`}</div>`;
   };
-  const goldLine = g ? `<span class="pill amber">Chỉ giảng viên thấy</span> Khung bẫy: <b>${g.frames.map(frameName).join(', ')}</b> (${g.boxes} hộp đã biết đáp án), bài nào dưới <b>${g.min}</b> điểm trên các khung này thì không được gộp. Đừng cho người vẽ biết đây là những khung nào.` : '';
+  const goldLine = g ? `<span class="pill amber">Chỉ giảng viên thấy</span><span>Khung bẫy: <b>${g.frames.map(frameName).join(', ')}</b> (${g.boxes} hộp đã biết đáp án). Bài nào dưới <b>${g.min}</b> điểm trên các khung này thì không được gộp. Đừng cho người vẽ biết đây là những khung nào.</span>` : '';
   const rows = (d.ranking || []).map(r => `<tr class="${r.status === 'selected' ? 'cg-sel' : 'cg-out'}">
       <td class="num">${r.rank}</td>
       <td><b>${esc(r.name)}</b><div class="cell-sub">${r.boxes} hộp${r.flag_boxes ? ` · ${r.flag_boxes} hộp bị gắn cờ` : ''}</div></td>
       <td class="num"><span class="score ${scoreTone(r.physics)}">${r.physics}</span></td>
       <td class="num"><span class="score ${scoreTone(r.peer)}">${r.peer}</span></td>
       <td class="num"><span class="score ${scoreTone(r.score)}" style="font-size:16px;">${r.score}</span></td>
+      ${g ? `<td class="num"><span class="score ${r.gold == null ? '' : r.gold < g.min ? 'err' : scoreTone(r.gold)}">${r.gold ?? '—'}</span>${goldWorst(r, g)}</td>` : ''}
       <td><div class="cg-flags">${flagChips(r.flags)}</div>${Object.keys(r.shared_flags || {}).length ? `<div class="cell-sub" title="Đa số người khác vẽ vật đó cũng bị cùng cờ: đặc điểm của dữ liệu, không trừ điểm người vẽ">+ ${Object.values(r.shared_flags).reduce((a, b) => a + b, 0)} cờ chung cả nhóm (không trừ điểm)</div>` : ''}</td>
       <td>${r.status === 'selected' ? `<span class="pill ok">Được chọn</span>` : `<span class="pill ${r.duplicate_of ? 'red' : 'amber'}">${esc(r.reason)}</span>`}</td>
-      ${g ? `<td class="num"><span class="score ${r.gold == null ? '' : r.gold < g.min ? 'err' : scoreTone(r.gold)}">${r.gold ?? '—'}</span>${goldWorst(r, g)}</td>` : ''}
       ${v ? `<td class="num"><span class="score ${scoreTone(r.true_score)}">${r.true_score ?? '—'}</span></td>` : ''}
     </tr>`).join('');
   const copies = (d.copies || []).map(c => `<b>${esc(c.a)}</b> và <b>${esc(c.b)}</b> giống nhau ${c.similarity_pct}%`).join('<br>');
@@ -2255,7 +2255,7 @@ function renderConsensusGt(d, scene){
           <div class="tbl-frame"><table class="cg-table"><thead><tr>
             <th class="num">Hạng</th><th>Người vẽ</th><th class="num" title="Phần trăm hộp không vi phạm quy luật vật lý">Hợp lý vật lý</th>
             <th class="num" title="Phần trăm vật thể mà bài này và các bài khác cùng vẽ">Đồng ý với người khác</th><th class="num">Tổng</th>
-            <th>Lỗi vật lý</th><th>Trạng thái</th>${g ? `<th class="num" title="Điểm trên ${g.frames.length} khung bẫy đã biết đáp án (${g.boxes} hộp); dưới ${g.min} thì không được gộp">Cảnh bẫy</th>` : ''}${v ? '<th class="num" title="Chỉ để kiểm chứng: điểm khi chấm với đáp án thật">Điểm thật</th>' : ''}
+            ${g ? `<th class="num" title="Điểm trên ${g.frames.length} khung bẫy đã biết đáp án (${g.boxes} hộp); dưới ${g.min} thì không được gộp">Cảnh bẫy</th>` : ''}<th>Lỗi vật lý</th><th>Trạng thái</th>${v ? '<th class="num" title="Chỉ để kiểm chứng: điểm khi chấm với đáp án thật">Điểm thật</th>' : ''}
           </tr></thead><tbody>${rows}</tbody></table></div>
         </details>
       </div>
@@ -2416,7 +2416,7 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Mô phỏng 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261216-ux48';
+    frame.src = '/ui/drive/index.html?v=20261216-ux51';
     driveStep(3, 'Đang dựng cảnh 3D…');
     frame.classList.add('warming');
     window.addEventListener('message', e => {
@@ -3705,7 +3705,7 @@ async function openConsensusInspector(id, fid, issue){
     consensusFrame?.remove();
     const frame = document.createElement('iframe');
     frame.id = 'consensusFrame'; frame.title = 'Bàn so sánh đồng thuận 3D'; frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261216-ux48';
+    frame.src = '/ui/drive/index.html?v=20261216-ux51';
     frame.addEventListener('load', () => {
       if(signal.aborted) return;
       try { frame.contentWindow.postMessage({type:'m43-drive', drive, frame:fid, issue:issue || undefined}, location.origin); }
