@@ -2180,6 +2180,16 @@ function renderConsensusGt(d, scene){
   if(!d.ok && !d.ranking){ wrap.innerHTML = noticeHtml('err', esc(d.error || 'Không gộp được đáp án.')); return; }
   const flagChips = f => Object.entries(f || {}).map(([k, n]) => `<span class="pill sq cg-flag" title="${esc(CG_RULES[k] || k)}">${esc(CG_RULES[k] || k)} <b>${n}</b></span>`).join('') || '<span class="muted">Không có</span>';
   const v = d.validation, g = d.gold;
+  const frameName = f => `khung ${esc(String(f).replace(/^frame_0*(?=\d)/, ''))}`;
+  // khung bẫy có điểm thấp nhất của từng bài: giảng viên mở đúng khung đó để xem bài sai gì
+  const goldWorst = (r, g) => {
+    const fs = Object.entries(r.gold_frames || {});
+    if(!fs.length) return '';
+    const bad = fs.filter(([, s]) => s < g.min).sort((a, b) => a[1] - b[1]);
+    const all = fs.map(([f, s]) => `${frameName(f)}: ${s}`).join('\n');
+    return `<div class="cell-sub" title="${esc(all)}">${bad.length ? `sai ở ${bad.map(([f, s]) => `${frameName(f)} (${s})`).join(', ')}` : 'đạt cả ' + fs.length + ' khung'}</div>`;
+  };
+  const goldLine = g ? `<span class="pill amber">Chỉ giảng viên thấy</span> Khung bẫy: <b>${g.frames.map(frameName).join(', ')}</b> (${g.boxes} hộp đã biết đáp án), bài nào dưới <b>${g.min}</b> điểm trên các khung này thì không được gộp. Đừng cho người vẽ biết đây là những khung nào.` : '';
   const rows = (d.ranking || []).map(r => `<tr class="${r.status === 'selected' ? 'cg-sel' : 'cg-out'}">
       <td class="num">${r.rank}</td>
       <td><b>${esc(r.name)}</b><div class="cell-sub">${r.boxes} hộp${r.flag_boxes ? ` · ${r.flag_boxes} hộp bị gắn cờ` : ''}</div></td>
@@ -2188,7 +2198,7 @@ function renderConsensusGt(d, scene){
       <td class="num"><span class="score ${scoreTone(r.score)}" style="font-size:16px;">${r.score}</span></td>
       <td><div class="cg-flags">${flagChips(r.flags)}</div>${Object.keys(r.shared_flags || {}).length ? `<div class="cell-sub" title="Đa số người khác vẽ vật đó cũng bị cùng cờ: đặc điểm của dữ liệu, không trừ điểm người vẽ">+ ${Object.values(r.shared_flags).reduce((a, b) => a + b, 0)} cờ chung cả nhóm (không trừ điểm)</div>` : ''}</td>
       <td>${r.status === 'selected' ? `<span class="pill ok">Được chọn</span>` : `<span class="pill ${r.duplicate_of ? 'red' : 'amber'}">${esc(r.reason)}</span>`}</td>
-      ${g ? `<td class="num"><span class="score ${r.gold == null ? '' : r.gold < g.min ? 'err' : scoreTone(r.gold)}">${r.gold ?? '—'}</span></td>` : ''}
+      ${g ? `<td class="num"><span class="score ${r.gold == null ? '' : r.gold < g.min ? 'err' : scoreTone(r.gold)}">${r.gold ?? '—'}</span>${goldWorst(r, g)}</td>` : ''}
       ${v ? `<td class="num"><span class="score ${scoreTone(r.true_score)}">${r.true_score ?? '—'}</span></td>` : ''}
     </tr>`).join('');
   const copies = (d.copies || []).map(c => `<b>${esc(c.a)}</b> và <b>${esc(c.b)}</b> giống nhau ${c.similarity_pct}%`).join('<br>');
@@ -2197,7 +2207,7 @@ function renderConsensusGt(d, scene){
   const demoLine = (d.source === 'demo' && d.check_source === 'reference'
     ? '<span class="pill">DEMO</span> Bài mẫu sinh tự động từ nhãn tham chiếu, không phải bài học viên. Bài "Lệch hệ thống" vẽ sai đều tay (ngược đầu xe, hộp to) nên chỉ cảnh bẫy bắt được.'
     : d.source === 'sim' ? '<span class="pill">DEMO</span> 5 bài mô phỏng sinh từ đáp án của bộ đề, chỉ để thử quy trình.' : '')
-    + (g?.source === 'demo' ? ` Khung bẫy (${g.frames.map(f => esc(f.replace(/^frame_0*/, 'k'))).join(', ')}) lấy từ nhãn tham chiếu, nên điểm kiểm chứng không còn độc lập hoàn toàn ở các khung này.` : '');
+    + (g?.source === 'demo' ? ' Khung bẫy lấy từ nhãn tham chiếu, nên điểm kiểm chứng không còn độc lập hoàn toàn ở các khung này.' : '');
   const nCopies = (d.copies || []).length;
   const facts = d.ok ? [
     `Gộp từ <b>${d.selected.length}</b> bài`,
@@ -2237,6 +2247,7 @@ function renderConsensusGt(d, scene){
       <div class="panel-body">
         ${facts ? `<p class="cg-facts">${facts}</p>` : ''}
         ${demoLine ? `<p class="cg-demo">${demoLine}</p>` : ''}
+        ${goldLine ? `<p class="cg-demo">${goldLine}</p>` : ''}
         ${detail}
         <details class="cg-more"${d.ok ? '' : ' open'}>
           <summary>Bảng điểm ${(d.ranking || []).length} người vẽ <span class="hint">không cần đáp án: 50% hợp lý vật lý + 50% đồng ý với người khác</span></summary>
@@ -2405,7 +2416,7 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Mô phỏng 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261216-ux47';
+    frame.src = '/ui/drive/index.html?v=20261216-ux48';
     driveStep(3, 'Đang dựng cảnh 3D…');
     frame.classList.add('warming');
     window.addEventListener('message', e => {
@@ -3694,7 +3705,7 @@ async function openConsensusInspector(id, fid, issue){
     consensusFrame?.remove();
     const frame = document.createElement('iframe');
     frame.id = 'consensusFrame'; frame.title = 'Bàn so sánh đồng thuận 3D'; frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261216-ux47';
+    frame.src = '/ui/drive/index.html?v=20261216-ux48';
     frame.addEventListener('load', () => {
       if(signal.aborted) return;
       try { frame.contentWindow.postMessage({type:'m43-drive', drive, frame:fid, issue:issue || undefined}, location.origin); }

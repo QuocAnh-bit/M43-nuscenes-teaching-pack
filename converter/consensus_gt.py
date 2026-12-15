@@ -444,6 +444,9 @@ def run_consensus_gt(
                 s = next(x for x in subs if x.name == r["name"])
                 g = grade(g_norm, _datumaro(s.frames, g_ids), tracking="off")
                 r["gold"] = round(float(g["score_100"] or 0.0), 1)
+                # điểm từng khung bẫy: giảng viên thấy bài sai ở khung nào
+                r["gold_frames"] = {f: round(float(grade(_datumaro(g_frames, [f]), _datumaro(s.frames, [f]),
+                                                         tracking="off")["score_100"] or 0.0), 1) for f in g_ids}
             gold_info = {"frames": g_ids, "boxes": sum(len(g_frames[f]) for f in g_ids), "min": gold_min}
 
     # Bước 3: chọn bài tốt nhất ---------------------------------------------------------
