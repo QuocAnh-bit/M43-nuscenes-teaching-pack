@@ -1,0 +1,433 @@
+/* =====================================================================
+   BoxCoach3D — lớp bản sắc + trạng thái (nạp sau style.css và review.css)
+
+   Bản sắc: sản phẩm là "vẽ hộp 3D lên đám mây điểm LiDAR", nên:
+   - Biểu tượng nằm trong khung vuông có 4 góc ngắm (như hộp đang chọn), không dùng vòng tròn mềm.
+   - Nền đầu trang là lưới chấm (đám mây điểm) thay cho lưới kẻ ô.
+   - Nhãn nhỏ và số liệu dùng phông mono: cảm giác công cụ đo đạc, số thẳng cột.
+   Không đổi màu chủ đạo, không thêm phông tải từ mạng (Studio chạy được khi không có Internet).
+   ===================================================================== */
+
+:root {
+  /* Trạng thái bổ sung (trước đây viết thẳng mã màu trong review.css) */
+  --edit: #A16207;  --edit-line: #EAB308;  --edit-soft: rgba(234, 179, 8, 0.10);
+  --info: #0E7490;  --purple: #6D28D9;     --purple-soft: rgba(109, 40, 217, 0.10);
+
+  /* Chuyển động: ngắn cho phản hồi, dài hơn cho thứ xuất hiện */
+  --dur-1: 120ms; --dur-2: 200ms; --dur-3: 280ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+  /* Góc ngắm của "hộp" */
+  --tick: 7px; --tick-w: 2px; --tick-c: var(--accent);
+}
+:root[data-theme="dark"] {
+  --edit: #FACC15; --edit-line: #CA8A04; --edit-soft: rgba(250, 204, 21, 0.10);
+  --info: #22D3EE; --purple: #A78BFA; --purple-soft: rgba(167, 139, 250, 0.14);
+}
+
+/* ---------- 1. Khung biểu tượng có góc ngắm ---------- */
+.q-ico, .page-hero .ph-ico, .empty .empty-ico {
+  border-radius: var(--r-sm);
+  background:
+    linear-gradient(var(--tick-c), var(--tick-c)) left top / var(--tick) var(--tick-w) no-repeat,
+    linear-gradient(var(--tick-c), var(--tick-c)) left top / var(--tick-w) var(--tick) no-repeat,
+    linear-gradient(var(--tick-c), var(--tick-c)) right top / var(--tick) var(--tick-w) no-repeat,
+    linear-gradient(var(--tick-c), var(--tick-c)) right top / var(--tick-w) var(--tick) no-repeat,
+    linear-gradient(var(--tick-c), var(--tick-c)) left bottom / var(--tick) var(--tick-w) no-repeat,
+    linear-gradient(var(--tick-c), var(--tick-c)) left bottom / var(--tick-w) var(--tick) no-repeat,
+    linear-gradient(var(--tick-c), var(--tick-c)) right bottom / var(--tick) var(--tick-w) no-repeat,
+    linear-gradient(var(--tick-c), var(--tick-c)) right bottom / var(--tick-w) var(--tick) no-repeat,
+    var(--accent-soft);
+}
+.q-ico.ok { --tick-c: var(--ok); background-color: var(--ok-soft); }
+.q-ico { transition: transform var(--dur-2) var(--ease-out); }
+.quick-card:hover .q-ico { transform: scale(1.06); }
+
+/* Logo: giữ dải màu thương hiệu, bỏ quầng sáng */
+.logo { box-shadow: none; border-radius: var(--r-sm); }
+
+/* ---------- 2. Đầu trang: lưới chấm như đám mây điểm ---------- */
+.page-hero::after {
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.22) 1px, transparent 1.6px) 0 0 / 14px 14px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 75%); mask-image: linear-gradient(90deg, transparent, #000 75%);
+}
+[data-theme="dark"] .page-hero::after { background: radial-gradient(circle, rgba(138, 180, 255, 0.20) 1px, transparent 1.6px) 0 0 / 14px 14px; }
+
+/* Nhãn nhỏ phía trên tiêu đề và nhóm menu: chữ mono, có vạch nhấn */
+.ph-kicker, .nav-group {
+  font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.06em; font-weight: 600;
+}
+.ph-kicker { color: var(--accent-text); display: inline-flex; align-items: center; gap: 8px; }
+.ph-kicker::before { content: ""; width: 14px; height: 2px; background: currentColor; border-radius: 2px; }
+
+/* Số liệu thẳng cột */
+.stat .v, .kpi-card .k-val, .pl-num, .vc-steps li { font-variant-numeric: tabular-nums; }
+.stat .v { letter-spacing: -0.3px; }
+
+/* ---------- 3. Menu bên: mục đang chọn có vạch trái, phản hồi khi bấm ---------- */
+.nav-btn { transition: background-color var(--dur-1) ease-out, color var(--dur-1) ease-out; }
+.nav-btn.active::before {
+  content: ""; position: absolute; left: -14px; top: 9px; bottom: 9px; width: 3px;
+  border-radius: 0 3px 3px 0; background: var(--accent);
+}
+.nav-btn.active { background: var(--accent-soft); }
+.nav-btn:active { transform: scale(0.985); }
+
+/* ---------- 4. Nút: phản hồi rõ khi rê / bấm / tải ---------- */
+.btn { transition: background-color var(--dur-1) ease-out, border-color var(--dur-1) ease-out, color var(--dur-1) ease-out, box-shadow var(--dur-1) ease-out, transform var(--dur-1) ease-out; }
+.btn:active:not(:disabled) { transform: scale(0.98); }
+.btn.primary:not(:disabled):hover { box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22); }
+.btn:disabled, .btn[disabled] { opacity: .55; box-shadow: none; }
+.btn.is-loading { cursor: progress; }
+
+/* Thẻ thao tác nhanh: nâng nhẹ, viền nhấn */
+.quick-card { transition: border-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out); }
+.quick-card:active { transform: translateY(0) scale(0.99); }
+
+/* Hàng bảng: rê chuột thì có vạch nhấn trái */
+tbody tr { transition: background-color var(--dur-1) ease-out; }
+tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--accent-line); }
+
+/* Ô nhập: viền đổi màu khi rê */
+input[type=text]:hover:not(:focus), input[type=number]:hover:not(:focus), input[type=search]:hover:not(:focus),
+input[type=password]:hover:not(:focus), select:hover:not(:focus), textarea:hover:not(:focus) { border-color: var(--faint); }
+
+/* ---------- 5. Đang tải: thanh khung xương thay cho chữ trơn ---------- */
+.skel { display: grid; gap: 10px; padding: 16px 18px; }
+.skel i {
+  display: block; height: 12px; border-radius: var(--r-xs);
+  background: linear-gradient(90deg, var(--surface-3) 0%, var(--surface-2) 40%, var(--surface-3) 80%) 0 0 / 300% 100%;
+  animation: bcShimmer 1.3s linear infinite;
+}
+.skel i:nth-child(1) { width: 38%; height: 14px; }
+.skel i:nth-child(2) { width: 92%; }
+.skel i:nth-child(3) { width: 74%; }
+.skel .skel-row { display: grid; grid-template-columns: 220px 1fr; gap: 14px; }
+.skel .skel-row i { height: 180px; width: auto; }
+.skel small { font-size: 12.5px; color: var(--muted); }
+@keyframes bcShimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.loading-line { border-top: 2px solid transparent; border-image: linear-gradient(90deg, transparent, var(--accent), transparent) 1; }
+@media (prefers-reduced-motion: reduce) { .skel i { animation: none; } }
+
+/* ---------- 6. Trạng thái trống: khung có góc ngắm, chữ dễ đọc ---------- */
+.empty .empty-ico { width: 56px; height: 56px; }
+.empty .empty-desc { color: var(--text-2); }
+
+/* ---------- 7. Màu trong khu duyệt đáp án: dùng token, không viết thẳng ---------- */
+.pill.purple { background: var(--purple-soft); color: var(--purple); }
+.vc-mark.sample { color: var(--info); }
+.vc-mark.edit { color: var(--edit); }
+.vc-views.editing .vc-three canvas { outline-color: var(--edit-line); }
+.vc-editor { border-color: var(--edit-line); background: var(--edit-soft); }
+.vc-edited { background: var(--edit-soft); border: 1px solid var(--edit-line); }
+.pl-head { background: linear-gradient(90deg, var(--surface) 0%, var(--accent-soft) 160%); }
+[data-theme="dark"] .pl-head { background: var(--surface); }
+.pl-steps button { transition: background-color var(--dur-1) ease-out, border-color var(--dur-1) ease-out; }
+.sb-scene { transition: border-color var(--dur-1) ease-out, box-shadow var(--dur-1) ease-out; }
+.sb-scene:hover { border-color: var(--accent-line); box-shadow: var(--shadow-1); }
+
+/* ---------- 8. Responsive ---------- */
+.sb-sum { flex: 1 1 260px; min-width: 0; }
+@media (max-width: 1024px) {
+  .nav-btn.active::before { left: -14px; }
+}
+@media (max-width: 720px) {
+  main { padding: 14px 12px 40px; }
+  .pl-head { padding: 16px; gap: 14px; }
+  .pl-title h2 { font-size: 20px; }
+  .pl-steps { grid-template-columns: 1fr; gap: 4px; }
+  .pl-steps li + li::before { display: none; }
+  .sb-top .field { min-width: 0; flex: 1 1 100%; }
+  .sb-scene { min-width: 0; flex: 1 1 calc(50% - 8px); }
+  .vc-three { grid-template-columns: 1fr !important; }
+  .vc-ed-grid input { width: 72px; }
+  .vc-final-row { flex-direction: column; align-items: stretch; }
+  .head-actions, .pack-slot, .pack-slot .pack-picker { width: 100%; }
+  .pack-slot .pack-btn { width: 100%; max-width: none; }
+  .pack-slot .pack-menu { left: 0; right: 0; width: auto; }
+  .panel-head { padding: 12px 14px; min-height: 0; }
+  .panel-body { padding: 14px; }
+  .skel .skel-row { grid-template-columns: 1fr; }
+  .skel .skel-row i { height: 120px; }
+}
+
+/* Tổng quan, 5 bước trên một hàng: thẻ dựng đứng để tên bước không bị gãy dòng */
+@media (min-width: 1181px) {
+  body.role-teacher .quick-grid .quick-card { flex-direction: column; align-items: flex-start; gap: 12px; padding: 18px 16px 16px; position: relative; }
+  body.role-teacher .quick-grid .q-ico { width: 42px; height: 42px; }
+  body.role-teacher .quick-grid .q-go { position: absolute; top: 18px; right: 16px; margin: 0; }
+  body.role-teacher .quick-grid .q-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* Bo góc thống nhất: 10 cho mọi nút và ô nhập (to hay nhỏ), 12 cho panel/thẻ, 16 cho đầu trang */
+:root { --r-md: 12px; --r-ctl: 10px; }
+.btn, .btn.sm, select, input[type=text], input[type=search], input[type=password], input[type=number], textarea, .pack-btn, .pack-card { border-radius: var(--r-ctl); }
+.btn.icon, .btn.sm.icon { border-radius: var(--r-ctl); }
+
+/* Soi 3D trên điện thoại: thanh phát xuống dòng, thông tin khung nằm hàng riêng */
+@media (max-width: 520px) {
+  .viewer-bar.transport { flex-wrap: wrap; row-gap: 8px; }
+  .viewer-bar.transport #vFrameText { flex: 1 1 100%; justify-content: flex-start; }
+}
+
+/* Thẻ từng vật: cột chi tiết không bị nội dung rộng (bảng, ảnh) đẩy tràn */
+.vc-detail { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.vc-detail canvas, .vc-detail img { max-width: 100%; }
+@media (max-width: 720px) {
+  .vc-detail .vc-table { display: block; overflow-x: auto; white-space: nowrap; }
+}
+@media (max-width: 720px) { .vc-dhead { flex-wrap: wrap; } .vc-dhead > * { min-width: 0; } .vc-dhead > :first-child { flex: 1 1 100%; } }
+/* Lưới 2 cột (máy tính bảng): thẻ lẻ cuối cùng trải hết hàng, không để một ô trống */
+@media (min-width: 721px) and (max-width: 1180px) { .quick-grid > .quick-card:last-child:nth-child(odd) { grid-column: 1 / -1; } }
+
+/* ===== Bố cục (vòng 2) ===== */
+/* 1a. Thanh bước Giao bài: một dải bước giống trang Tạo & duyệt đáp án, không phải 3 thẻ rời */
+.flow-steps {
+  gap: 0; padding: 6px; border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--surface); box-shadow: var(--shadow-1); margin-bottom: 20px;
+}
+.flow-steps li { border: 1px solid transparent; background: none; box-shadow: none; position: relative; padding: 10px 14px; }
+.flow-steps li + li::before { content: ""; position: absolute; left: -8px; top: 50%; width: 16px; height: 2px; background: var(--border); }
+.flow-steps li.now { border-color: var(--accent-line); background: var(--accent-soft); box-shadow: none; }
+.flow-steps .fs-no { width: 28px; height: 28px; font-size: 13px; }
+@media (max-width: 900px) { .flow-steps li + li::before { display: none; } }
+
+/* 1b. Chấm bài: 3 cách nhập bài là lựa chọn ngang hàng nên dùng nút gạt, không dùng thẻ bước */
+#t-grade .subtabs {
+  display: inline-flex; gap: 2px; padding: 4px; margin-bottom: 20px;
+  background: var(--surface-3); border: 1px solid var(--border); border-radius: var(--r-ctl, 10px); flex-wrap: wrap;
+}
+#t-grade .subtabs .subtab {
+  height: 36px; padding: 0 14px; gap: 8px; border: 0; border-radius: 8px; background: transparent; box-shadow: none;
+  color: var(--text-2); font-weight: 600; font-size: 13.5px;
+}
+#t-grade .subtabs .subtab .ico { width: 16px; height: 16px; padding: 0; background: none; border-radius: 0; color: currentColor; }
+#t-grade .subtabs .subtab:hover { color: var(--text); background: color-mix(in srgb, var(--surface) 60%, transparent); }
+#t-grade .subtabs .subtab.active { background: var(--surface); color: var(--accent-text); box-shadow: var(--shadow-1); }
+#t-grade .subtabs .subtab.active .ico { background: none; color: var(--accent); }
+
+/* 4. Khung bảng chỉ chứa trạng thái trống: bỏ lớp viền trong */
+.tbl-frame:has(> .empty), .scan-frame:has(> .empty) { border: 0; background: none; max-height: none; }
+
+/* 5. Bảng chọn cảnh: không cuộn lồng trong trang, cột mô tả giãn rộng */
+.packs-split .scan-frame, #sceneScanWrap { max-height: none; overflow: visible; }
+#sceneScanWrap table { table-layout: auto; }
+#sceneScanWrap th:last-child, #sceneScanWrap td:last-child { width: 100%; }
+#sceneScanWrap .scene-desc { max-width: none; }
+#sceneScanWrap thead th { position: sticky; top: var(--topbar-h); z-index: 2; background: var(--surface-2); }
+
+/* 6. Dữ liệu của hệ thống: lưới thẻ nhỏ theo từng nguồn */
+#workCatalog h3 { font-size: 13.5px; font-weight: 650; color: var(--text-2); margin: 18px 0 8px; }
+#workCatalog h3:first-child { margin-top: 8px; }
+#workCatalog .work-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+#workCatalog .work-row {
+  padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-ctl, 10px); background: var(--surface-2);
+  transition: border-color var(--dur-1) ease-out, background-color var(--dur-1) ease-out;
+}
+#workCatalog .work-row:hover { border-color: var(--accent-line); background: var(--surface); }
+#workCatalog .work-row b { font-family: var(--font-mono); font-size: 13px; }
+#workCatalog small { font-size: 12px; }
+
+/* 7. Việc cần làm tiếp */
+.todo-list { list-style: none; margin: 0; padding: 0; }
+.todo-list li + li { border-top: 1px solid var(--border); }
+.todo-item {
+  width: 100%; display: flex; align-items: center; gap: 14px; padding: 14px 18px; text-align: left;
+  background: none; border: 0; font: inherit; color: var(--text); cursor: pointer;
+  transition: background-color var(--dur-1) ease-out;
+}
+.todo-item:hover { background: var(--surface-2); }
+.todo-item:hover .todo-go { color: var(--accent); transform: translateX(2px); }
+.todo-dot { flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--faint); box-shadow: 0 0 0 3px var(--surface-3); }
+.todo-item.warn .todo-dot { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
+.todo-item.info .todo-dot { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.todo-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.todo-txt b { font-size: 14px; font-weight: 600; }
+.todo-txt small { font-size: 12.5px; color: var(--muted); }
+.todo-go { flex: none; color: var(--text-2); transition: transform var(--dur-1) ease-out, color var(--dur-1) ease-out; }
+/* Màn hẹp: "Việc cần làm tiếp" lên trước "Hoạt động gần đây" */
+@media (max-width: 1180px) { .ws-row-b > .panel:has(#wsTodo) { order: -1; } }
+
+/* Chọn cảnh: ô chọn thả xuống (chọn nhiều) thay cho bảng dài */
+.scene-pick { position: relative; }
+.scene-pick > summary {
+  list-style: none; display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 12px 0 14px;
+  border: 1px solid var(--border-strong); border-radius: var(--r-ctl, 10px); background: var(--surface);
+  cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text);
+  transition: border-color var(--dur-1) ease-out, box-shadow var(--dur-1) ease-out;
+}
+.scene-pick > summary::-webkit-details-marker { display: none; }
+.scene-pick > summary:hover { border-color: var(--faint); }
+.scene-pick[open] > summary { border-color: var(--accent); box-shadow: var(--ring); }
+.scene-pick .sp-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 13px; }
+.scene-pick .sp-txt.muted { font-family: inherit; font-weight: 500; color: var(--muted); }
+.scene-pick .sp-chev { flex: none; color: var(--text-2); transition: transform var(--dur-2) var(--ease-out); }
+.scene-pick[open] .sp-chev { transform: rotate(180deg); }
+.scene-pick-pop {
+  position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 6px);
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-3);
+  overflow: hidden; animation: m43Rise var(--dur-2) var(--ease-out) both;
+}
+.scene-pick-pop #sceneScanWrap, .packs-split .scene-pick-pop .scan-frame { max-height: min(420px, 60vh); overflow: auto; border: 0; border-radius: 0; }
+.scene-pick-pop #sceneScanWrap thead th { top: 0; }
+.scene-pick-pop #sceneScanWrap tbody tr { cursor: pointer; }
+
+/* ===== Tạo & duyệt đáp án: 2 chế độ, thẻ từng vật vừa một màn hình ===== */
+/* Chế độ gộp (bước 1-2): ẩn thẻ từng vật. Chế độ duyệt (bước 3-4): ẩn giao đề + thu bài, thẻ lên đầu, kết quả gộp xuống cuối */
+#t-consensus.cs-build #consensusCards, #t-consensus.cs-build .cs-backbar { display: none; }
+#t-consensus.cs-inspect #labelWork, #t-consensus.cs-inspect #cgUpload { display: none; }
+#t-consensus.cs-inspect #consensusInspectPane { margin-top: 0; }
+#t-consensus.cs-inspect #consensusBuildPane { margin-top: 8px; }
+.cs-backbar { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.cs-backbar .btn { color: var(--text-2); }
+#t-consensus.cs-inspect #reviewSource .sb { margin-bottom: 12px; }
+
+/* Danh sách vật bên trái: bám màn hình khi cuộn */
+.vc-list { top: calc(var(--topbar-h) + 8px); max-height: calc(100dvh - var(--topbar-h) - 24px); }
+
+/* Chi tiết một vật: ảnh camera | bảng người vẽ + nút; 3 hình LiDAR trải ngang bên dưới */
+.vc-detail { container-type: inline-size; gap: 10px; padding: 12px 16px; }
+.vc-dhead small { display: inline; }
+.vc-dhead small + small::before { content: " · "; }
+.vc-dhead .vc-why { display: inline; margin: 0; }
+.vc-side { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.vc-cam canvas { max-height: none; aspect-ratio: 16 / 10; object-fit: contain; }
+@container (min-width: 720px) {
+  .vc-views { grid-template-columns: minmax(0, 1.15fr) minmax(320px, 1fr); grid-template-areas: "cam side" "three three"; align-items: start; column-gap: 14px; row-gap: 10px; }
+  .vc-views > .vc-cam { grid-area: cam; }
+  .vc-views > .vc-side { grid-area: side; }
+  .vc-views > .vc-three { grid-area: three; }
+}
+.vc-three canvas { aspect-ratio: 1; max-height: 300px; margin: 0 auto; }
+
+/* Thanh nút của hộp đáp án */
+.vc-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-ctl, 10px); background: var(--surface-2); }
+.vc-tools-k { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: auto; }
+.btn.danger-text { color: var(--err); }
+.btn.danger-text:hover { background: var(--err-soft); border-color: var(--err-line); color: var(--err); }
+
+/* Bảng người vẽ gọn trong cột phải */
+.vc-side .vc-table { font-size: 12.5px; }
+.vc-side .vc-table th, .vc-side .vc-table td { padding: 6px 8px; }
+.vc-side .vc-table td:empty { padding: 0; }
+.vc-side .vc-act { flex-wrap: wrap; }
+.vc-side .vc-act input { flex: 1 1 100%; order: 3; }
+
+/* Bộ sửa hộp: 3 nhóm rõ ràng thay cho 8 ô xếp lộn xộn */
+.vc-editor { gap: 10px; padding: 12px; }
+.vc-ed-top { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--text-2); }
+.vc-ed-top b { font-size: 13.5px; color: var(--edit); }
+.vc-ed-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.vc-ed-groups fieldset { border: 1px solid var(--edit-line); border-radius: var(--r-sm); padding: 6px 8px 8px; margin: 0; min-width: 0; display: grid; gap: 4px; background: var(--surface); }
+.vc-ed-groups legend { font-size: 11px; font-weight: 700; color: var(--muted); padding: 0 4px; font-family: var(--font-mono); letter-spacing: .02em; }
+.vc-ed-groups label { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); }
+.vc-ed-groups input, .vc-ed-groups select { width: 100%; min-width: 0; height: 30px; padding: 0 6px; font-size: 13px; }
+.vc-ed-act { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.vc-ed-act kbd { font-size: 10px; padding: 0 4px; border: 1px solid currentColor; border-radius: 3px; opacity: .65; margin-left: 4px; font-family: var(--font-mono); }
+.vc-keys { flex: 1 1 100%; font-size: 12px; color: var(--muted); }
+.vc-keys summary { cursor: pointer; width: max-content; }
+.vc-keys span { display: block; margin-top: 4px; }
+@container (max-width: 520px) { .vc-ed-groups { grid-template-columns: 1fr; } }
+
+/* Bảng người vẽ trong cột phải: mỗi người một dòng gọn (tên + kích thước nhỏ, lệch gì, nút lấy hộp) */
+.vc-side .vc-table thead { display: none; }
+.vc-side .vc-table, .vc-side .vc-table tbody { display: block; }
+.vc-side .vc-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 2px; padding: 7px 8px; border-bottom: 1px solid var(--border); align-items: center; }
+.vc-side .vc-table tr > * { padding: 0; border: 0; min-width: 0; }
+.vc-side .vc-table tr > th { grid-column: 1; overflow: hidden; text-overflow: ellipsis; }
+.vc-side .vc-table tr > td:nth-child(2) { grid-column: 1; grid-row: 2; font-size: 11.5px; color: var(--muted); padding-left: 20px; }
+.vc-side .vc-table tr > td:nth-child(3) { grid-column: 1 / -1; grid-row: 3; padding-left: 20px; display: flex; flex-wrap: wrap; gap: 4px; }
+.vc-side .vc-table tr > td:nth-child(3):empty { display: none; }
+.vc-side .vc-table tr > td.vc-take { grid-column: 2; grid-row: 1 / span 2; }
+.vc-side .vc-table tr.cons > td:nth-child(3) { display: none; }
+.vc-side .vc-table tr.cons > td:nth-child(2)::before { content: "Dài × rộng × cao: "; }
+.vc-side .vc-table tr:not(.cons) > td:nth-child(2):not(:empty)::after { content: " m"; }
+
+/* Chế độ duyệt: khung phê duyệt cả cảnh nằm dưới thẻ từng vật */
+#t-consensus.cs-inspect #consensusInspectPane:not([hidden]) { display: flex; flex-direction: column; }
+#t-consensus.cs-inspect #consensusInspectPane > .cs-backbar { order: 0; }
+#t-consensus.cs-inspect #consensusInspectPane > #consensusCards { order: 1; }
+#t-consensus.cs-inspect #consensusInspectPane > #reviewQueue { order: 2; }
+/* Lúc duyệt: ảnh + 3 hình nhỏ ở cột trái, bảng ở cột phải, cả thẻ vừa một màn hình.
+   Lúc sửa hộp: 3 hình LiDAR trải rộng bên dưới để kéo cho dễ. */
+@container (min-width: 720px) {
+  .vc-views { grid-template-columns: minmax(0, 1.3fr) minmax(300px, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "cam side" "three side"; }
+  .vc-views > .vc-three { align-self: start; }
+  .vc-views > .vc-side { align-self: start; }
+  .vc-views.editing { grid-template-rows: auto auto; grid-template-areas: "cam side" "three three"; }
+}
+/* Cuộn tới khối nào thì khối đó nằm ngay dưới thanh trên cùng, không bị che */
+#consensusCards, #consensusInspectPane, #cgResult, #cgUpload, #reviewSource, #reviewQueue { scroll-margin-top: calc(var(--topbar-h) + 10px); }
+.vc-tools { gap: 6px; }
+.vc-tools-k { display: none; }
+.vc-tools #vcDelete { margin-left: auto; }
+/* Lúc sửa hộp: cột phải chỉ còn bộ sửa (bảng người vẽ tạm ẩn), mỗi nhóm một hàng ngang */
+.vc-views.editing .vc-side .vc-table, .vc-views.editing .vc-side .vc-showall { display: none; }
+.vc-ed-groups { grid-template-columns: 1fr; gap: 6px; }
+.vc-ed-groups fieldset { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 8px; padding: 6px 10px 8px; }
+.vc-ed-groups legend { grid-column: 1 / -1; }
+.vc-ed-groups label { grid-template-columns: 1fr; gap: 2px; font-size: 11.5px; }
+.vc-ed-groups input, .vc-ed-groups select { height: 32px; }
+.vc-ed-act .btn { height: 34px; padding: 0 12px; font-size: 13px; }
+.vc-ed-act .vc-keys { flex: 0 1 auto; }
+.vc-ed-act .vc-keys[open] { flex-basis: 100%; }
+.vc-views.editing .vc-cam canvas { aspect-ratio: 16 / 9; }
+@media (max-width: 720px) {
+  .cs-backbar { flex-wrap: wrap; }
+  .cs-backbar .btn { white-space: normal; height: auto; min-height: 34px; text-align: left; }
+}
+
+/* Kết quả gộp: 1 dòng tóm tắt + 2 phần gập lại */
+.cg-facts { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 0; font-size: 14px; color: var(--text-2); }
+.cg-facts b { color: var(--text); font-variant-numeric: tabular-nums; }
+.cg-facts .cg-need { color: var(--warn); }
+.cg-facts .cg-copy { color: var(--err); }
+.cg-sep { margin: 0 10px; color: var(--faint); }
+.cg-demo { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+.cg-more { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+.cg-more > summary { cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--text-2); width: max-content; max-width: 100%; }
+.cg-more > summary:hover { color: var(--accent-text); }
+.cg-more > summary .hint { font-weight: 400; margin-left: 6px; }
+.cg-more[open] > summary { margin-bottom: 10px; }
+.rv-one { display: block; font-size: 14px; margin-bottom: 2px; }
+.rv-history .field[hidden] { display: none; }
+
+/* Sửa tay (v3): 3 hình LiDAR lên trên cột trái, ảnh camera xuống dưới, bộ sửa giữ cột phải.
+   Không còn khoảng trống dưới ảnh và không phải cuộn xuống mới thấy hình để kéo. */
+@container (min-width: 720px) {
+  .vc-views.editing { grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "three side" "cam side"; }
+  .vc-views.editing > .vc-three { align-self: start; }
+  .vc-views.editing > .vc-cam { align-self: start; }
+}
+.vc-views.editing .vc-three canvas { max-height: min(300px, calc(100dvh - var(--topbar-h) - 160px)); }
+.vc-views.editing .vc-cam canvas { max-height: min(260px, 32dvh); width: 100%; }
+.vc-fit-note { font-size: 12px; line-height: 1.45; padding: 6px 10px; max-height: 66px; overflow: auto; }
+.vc-ed-top p, .vc-ed-top small { font-size: 12px; }
+
+/* Bố cục cố định (v4): xem và sửa dùng CHUNG một khung, bấm Sửa / Huỷ / chuyển vật không làm gì xê dịch.
+   Trái: 3 hình LiDAR trên, ảnh camera dưới (kích thước cố định). Phải: cột rộng cố định, chỉ đổi nội dung
+   (bảng người vẽ <-> bộ sửa); cột phải không quyết định chiều cao thẻ, nội dung dài thì cuộn trong cột. */
+@container (min-width: 720px) {
+  .vc-views, .vc-views.editing {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-rows: auto auto;
+    grid-template-areas: "three side" "cam side";
+  }
+  .vc-views > .vc-side { contain: size; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; align-self: stretch; padding-right: 2px; }
+  .vc-views > .vc-three, .vc-views > .vc-cam { align-self: start; }
+}
+.vc-views .vc-three canvas, .vc-views.editing .vc-three canvas { width: 100%; height: auto; aspect-ratio: 1; max-height: none; }
+.vc-views .vc-cam canvas, .vc-views.editing .vc-cam canvas { width: 100%; height: auto; aspect-ratio: 16 / 9; max-height: none; }
+/* chú thích dưới hình luôn một dòng để chiều cao không đổi */
+.vc-three figcaption, .vc-cam figcaption, .vc-fit-src { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Đầu thẻ cao cố định: mỗi dòng mô tả một dòng (rê chuột xem đủ), chừa sẵn chỗ cho 3 dòng */
+.vc-dhead { min-height: 84px; align-items: flex-start; }
+.vc-dhead > div:first-child { min-width: 0; flex: 1 1 auto; }
+.vc-dhead .vc-line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Dòng "Đang hiện điểm LiDAR gom từ … khung" luôn có chỗ sẵn, hiện ra không đẩy ảnh camera xuống */
+.vc-views > .vc-three { position: relative; padding-bottom: 22px; }
+.vc-views > .vc-three .vc-fit-src { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; font-size: 12px; }
+/* Ảnh camera cao theo màn hình (không theo nội dung) để cả thẻ vừa một màn mà vẫn đứng yên */
+.vc-views .vc-cam canvas, .vc-views.editing .vc-cam canvas { height: clamp(200px, calc(100dvh - 450px), 360px); width: auto; max-width: 100%; aspect-ratio: 16 / 9; display: block; margin: 0 auto; }
+/* Nút Đạt / Trả lại luôn thấy ở đáy cột phải, kể cả khi danh sách người vẽ dài */
+.vc-views > .vc-side > .vc-act { position: sticky; bottom: 0; z-index: 2; background: var(--surface); padding-top: 8px; box-shadow: 0 -8px 12px -8px rgba(0,0,0,.12); }

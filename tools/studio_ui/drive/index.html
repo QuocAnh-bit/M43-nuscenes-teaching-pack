@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%233B82F6%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231D4ED8%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22url%28%23g%29%22/%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%224%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M32%2012%2050%2022v20L32%2052%2014%2042V22z%22/%3E%3Cpath%20d%3D%22M14%2022l18%2010%2018-10M32%2032v20%22%20stroke-opacity%3D%22.75%22/%3E%3C/g%3E%3Ccircle%20cx%3D%2232%22%20cy%3D%2232%22%20r%3D%224.5%22%20fill%3D%22%23FACC15%22/%3E%3C/svg%3E">
 <title>BoxCoach3D · Mô phỏng 3D ADAS</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#172437;background:#fff;font:15px/1.42 "Segoe UI",Arial,sans-serif;--blue:#155bd7;--edge:#dfe5ed;--muted:#536377;--hot:#b93714;font-variant-numeric:tabular-nums}
@@ -57,8 +58,33 @@ footer{border-top:1px solid var(--edge);padding:0 18px;gap:14px;position:relativ
 body.wide main{grid-template-columns:1fr}body.wide aside{display:none}
 #credit{font-size:11.5px;color:var(--muted)}#credit a{color:inherit}
 [hidden]{display:none!important}
+
+/* Gọn nút (12/2026): menu Lớp hiển thị, nút ?, không đè thanh chế độ */
+#world{container-type:inline-size}
+.tools{z-index:5}
+.pop-wrap{position:relative;display:inline-flex}
+.tools .tool-txt{font-size:12.5px;min-height:31px;padding:0 10px;color:#fff;gap:4px}
+.tools #helpBtn{font-weight:800;font-size:15px}
+.pop{position:absolute;right:0;top:calc(100% + 8px);z-index:8;background:#0f1b2df5;color:#e6eef9;border:1px solid #ffffff2e;border-radius:12px;box-shadow:0 10px 30px #0008;padding:6px;min-width:250px;display:grid;gap:2px}
+.pop[hidden]{display:none!important}
+.pop button{justify-content:flex-start;background:transparent;border:none;color:#e6eef9;font-size:13px;font-weight:600;min-height:34px;padding:0 10px 0 30px;position:relative;border-radius:8px;width:100%}
+.pop button:hover{background:#ffffff1a}
+.pop button:before{content:'';position:absolute;left:10px;top:50%;width:12px;height:12px;margin-top:-6px;border:1.5px solid #9fb3cc;border-radius:3px}
+.pop button[aria-pressed=true]:before{background:#3b82f6;border-color:#3b82f6;box-shadow:inset 0 0 0 2px #0f1b2d}
+.pop kbd,.help kbd{font:600 11px ui-monospace,monospace;background:#ffffff1f;border:1px solid #ffffff33;border-radius:4px;padding:0 5px;margin-left:auto}
+.pop.help{width:300px;padding:12px 14px;gap:6px;font-size:12.5px;line-height:1.45}
+.help b{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:#93c5fd}
+.help p{margin:0}
+.help dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;align-items:center}
+.help dd{margin:0}.help dt kbd{margin:0}
+.help #caption,.help #envNotice{position:static;max-width:none;background:none;border:none;padding:0;color:#cfe4fa;font-size:12px;display:block;box-shadow:none;text-align:left}
+.help #envNotice[hidden]{display:none}
+.tools .pop button,.tools .pop button[aria-pressed=true]{background:transparent;color:#e6eef9}.tools .pop button:hover{background:#ffffff1a}
+#gfxToast{position:absolute;right:16px;top:62px;z-index:6;background:#0f1b2df0;color:#fde68a;border:1px solid #f59e0b66;border-radius:10px;padding:6px 12px;font-size:12.5px;font-weight:600;box-shadow:0 6px 18px #0006}
+/* khung 3D hẹp: thanh nút công cụ xuống dòng thứ hai, không đè thanh chế độ */
+@container (max-width: 860px){#world .tools{top:58px;right:12px}#world #gfxToast{top:104px}#world.hasCompareBar .tools{top:100px}}
 </style>
-<link rel="stylesheet" href="projector.css?v=20261215-cam01">
+<link rel="stylesheet" href="projector.css?v=20261215-ux38">
 <style>
 #submission{font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#33475b;font-weight:600}
 #driveBack{color:#174da4}
@@ -98,7 +124,7 @@ body.consensus #compareLayers,#world.noGauge #compareLayers{left:16px}
   </select>
   <button id="lesson" aria-pressed="false" title="Dừng ở từng lỗi, khoanh vùng lỗi, bấm OK để đi tiếp"><i></i>Dừng ở lỗi</button>
   <button id="present" aria-pressed="false" title="Trình chiếu trên màn hình lớn (P)"><svg viewBox="0 0 24 24"><path d="M3 4h18v12H3zM12 16v4m-4 1 4-2 4 2"/></svg><span id="presentName">Trình chiếu</span></button>
-  <button class="ico" id="full" title="Toàn màn hình" aria-label="Toàn màn hình"></button>
+  <button class="ico" id="full" title="Toàn màn hình" aria-label="Toàn màn hình" hidden></button>
 </header>
 <main>
 <section id="world" aria-label="Cảnh mô phỏng giao thông 3D. Kéo trái để xoay, kéo phải hoặc giữ Shift để dịch chuyển, cuộn để thu phóng, bấm vào vật thể để soi.">
@@ -124,17 +150,43 @@ body.consensus #compareLayers,#world.noGauge #compareLayers{left:16px}
   <button id="ack" hidden title="Đã xem lỗi này, phát tiếp (Enter)">OK · đi tiếp</button>
 
   <div class="tools">
-    <button id="trace" class="ico" title="Ẩn hoặc hiện vệt hành trình" aria-label="Hành trình" aria-pressed="true"></button>
-    <button id="range" class="ico" title="Ẩn hoặc hiện vòng khoảng cách 10–50 m" aria-label="Vòng khoảng cách" aria-pressed="false"></button>
-    <button id="overlay" class="ico" title="Ẩn hoặc hiện khung hộp ở chế độ LiDAR (O)" aria-label="Khung hộp" aria-pressed="true"></button>
-    <button id="reset" class="ico" title="Đặt lại góc camera" aria-label="Đặt lại camera"></button>
-    <button id="wide" class="ico" title="Thu gọn hoặc mở bảng camera" aria-label="Bảng camera" aria-pressed="false"></button>
+    <div class="pop-wrap">
+      <button id="layersBtn" class="tool-txt" aria-haspopup="true" aria-expanded="false" aria-controls="layersMenu" title="Bật/tắt các lớp hiển thị">Lớp hiển thị <span aria-hidden="true">▾</span></button>
+      <div id="layersMenu" class="pop" role="menu" hidden>
+        <button id="trace" role="menuitemcheckbox" aria-pressed="true" title="Ẩn hoặc hiện vệt hành trình">Vệt hành trình</button>
+        <button id="range" role="menuitemcheckbox" aria-pressed="false" title="Ẩn hoặc hiện vòng khoảng cách 10–50 m">Vòng khoảng cách 10–50 m</button>
+        <button id="overlay" role="menuitemcheckbox" aria-pressed="true" title="Ẩn hoặc hiện khung hộp ở chế độ LiDAR (O)">Khung hộp trên LiDAR <kbd>O</kbd></button>
+        <button id="wide" role="menuitemcheckbox" aria-pressed="false" title="Ẩn cột camera bên phải để cảnh 3D rộng hơn">Ẩn cột camera bên phải</button>
+      </div>
+    </div>
+    <button id="reset" class="ico" title="Đặt lại góc nhìn" aria-label="Đặt lại góc nhìn"></button>
+    <div class="pop-wrap">
+      <button id="helpBtn" class="ico" aria-haspopup="true" aria-expanded="false" aria-controls="helpPop" title="Cách điều khiển và phím tắt (?)" aria-label="Cách điều khiển và phím tắt">?</button>
+      <div id="helpPop" class="pop help" hidden>
+        <b>Điều khiển</b>
+        <p>Kéo trái: xoay · Kéo phải hoặc giữ Shift: dịch chuyển · Cuộn: thu phóng · Bấm vào xe: theo dõi.</p>
+        <b>Phím tắt</b>
+        <dl>
+          <dt><kbd>Space</kbd></dt><dd>Phát / dừng</dd>
+          <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Khung trước / sau</dd>
+          <dt><kbd>N</kbd></dt><dd>Lỗi tiếp theo</dd>
+          <dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>Đổi chế độ hiển thị</dd>
+          <dt><kbd>V</kbd></dt><dd>Đổi góc nhìn</dd>
+          <dt><kbd>C</kbd></dt><dd>Đổi đáp án / bài học viên</dd>
+          <dt><kbd>O</kbd></dt><dd>Khung hộp trên LiDAR</dd>
+          <dt><kbd>P</kbd></dt><dd>Trình chiếu</dd>
+          <dt><kbd>Esc</kbd></dt><dd>Thoát</dd>
+        </dl>
+        <b>Dữ liệu</b>
+        <div id="caption"></div>
+        <div id="envNotice" hidden></div>
+      </div>
+    </div>
   </div>
+  <div id="gfxToast" role="status" hidden></div>
 
   <div id="olegend" aria-label="Chú thích màu khung" hidden></div>
   <div id="cloudStatus" hidden role="status"></div>
-  <div id="envNotice" hidden></div>
-  <div id="caption"></div>
   <div id="legend" hidden><span id="legRef">Đáp án</span><span id="legCmp">Bài học viên</span></div>
   <div id="teacherBox" hidden><strong id="bigReason"></strong><p id="bigImpact"></p><button id="bigReplay">Phát lại đoạn lỗi</button></div>
 
@@ -167,7 +219,7 @@ body.consensus #compareLayers,#world.noGauge #compareLayers{left:16px}
   </section>
   <div id="camCollapseBar">
     <span id="camStripHint">6 góc camera đồng bộ</span>
-    <button id="toggleCams" type="button" aria-pressed="true">Thu gọn 6 cam</button>
+    <button id="toggleCams" type="button" aria-pressed="false">Mở 6 cam</button>
   </div>
   <div id="maincam"><canvas id="focus" width="640" height="360"></canvas><span id="camName"></span><button class="camControl" id="magnify" hidden>Phóng to</button><button id="expand" class="camControl" aria-label="Phóng to hoặc thu nhỏ camera"></button></div>
   <div id="cams"></div>
@@ -217,12 +269,12 @@ function failDrive(){
 window.addEventListener('error',failDrive,{once:true})
 $('driveBack').onclick=()=>tellStudio('m43-close')
 </script>
-<script src="three.min.js?v=20261215-cam01"></script>
-<script src="vehicle.js?v=20261215-cam01"></script>
-<script src="traffic.js?v=20261215-cam01"></script>
-<script src="street.js?v=20261215-cam01"></script>
-<script src="env.js?v=20261215-cam01"></script>
-<script src="errors.js?v=20261215-cam01"></script>
-<script src="drive.js?v=20261215-cam01"></script>
-<script src="player.js?v=20261215-cam01"></script>
+<script src="three.min.js?v=20261215-ux38"></script>
+<script src="vehicle.js?v=20261215-ux38"></script>
+<script src="traffic.js?v=20261215-ux38"></script>
+<script src="street.js?v=20261215-ux38"></script>
+<script src="env.js?v=20261215-ux38"></script>
+<script src="errors.js?v=20261215-ux38"></script>
+<script src="drive.js?v=20261215-ux38"></script>
+<script src="player.js?v=20261215-ux38"></script>
 </body></html>

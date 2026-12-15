@@ -188,8 +188,28 @@ class ReviewStore:
                 archive.writestr(_ANN, payload)
             row.update(_signature=signature, _digest=_digest(path))
         with _LOCK:
-            self._save([row, *self._rows()])
+            rows = self._rows()
+            if status == "demo":
+                # Bản DEMO không vào bộ đề: mỗi cảnh chỉ giữ một lượt demo, chạy lại thì thay lượt cũ
+                rows = [r for r in rows if not (r.get("status") == "demo"
+                        and r["pack_id"] == pack_id and r["scene_id"] == scene_id)]
+            self._save([row, *rows])
         return _public(row)
+
+    def prune_demo(self) -> int:
+        """Xoá các lượt DEMO cũ, mỗi (bộ, cảnh) chỉ giữ lượt mới nhất. Không đụng lượt thật."""
+        with _LOCK:
+            rows, seen, keep = self._rows(), set(), []
+            for r in rows:  # mới nhất đứng trước
+                key = (r["pack_id"], r["scene_id"])
+                if r.get("status") == "demo":
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                keep.append(r)
+            if len(keep) != len(rows):
+                self._save(keep)
+            return len(rows) - len(keep)
 
     def list(self) -> list[dict]:
         with _LOCK:

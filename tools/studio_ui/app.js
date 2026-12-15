@@ -233,6 +233,7 @@ function openTab(tabId, deferScene = false){
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === tabId));
   document.body.classList.toggle('view-viewer', tabId === 't-viewer');   // Soi 3D: bỏ giới hạn bề rộng trang cho khung BEV + camera
   window.scrollTo(0, 0);
+  updatePackCtx(tabId);
   if(tabId === 't-home') renderWorkspace();
   if(tabId === 't-consensus'){
     reviewWorkChanged(workPackId(),document.getElementById('cgScene').value);
@@ -312,7 +313,7 @@ function populatePackSelectors(){
     <tbody>${packGroups(sortedPacks()).map(g => `<tr class="pack-group"><td colspan="3">${esc(g.t)} <span>· ${g.items.length} bộ · ${esc(g.sub)}</span></td></tr>` + g.items.map(p => {
       const on = p.id === ACTIVE_PACK_ID;
       return `<tr class="pack-row ${on ? 'is-active' : ''}" onclick="selectPack('${esc(p.id)}')" title="${esc(p.rel_root)}/">
-      <td><div class="pk">${thumbHtml(p)}<div class="pk-txt"><strong>${esc(packName(p))}</strong><div class="cell-sub">${packScenes(p).length} scene · ${p.student_zips.length + p.teacher_zips.length} file ZIP</div></div></div></td>
+      <td><div class="pk">${thumbHtml(p)}<div class="pk-txt"><strong>${esc(packName(p))}</strong><div class="cell-sub">${packScenes(p).length} cảnh · ${p.student_zips.length + p.teacher_zips.length} file ZIP</div></div></div></td>
       <td class="num nowrap">${fmtSize(packSizeMb(p))}</td>
       <td class="num">${on ? `<span class="pill info">${ico('check','ico-sm')}Đang dùng</span>` : `<button class="btn sm soft" onclick="event.stopPropagation(); selectPack('${esc(p.id)}')">Dùng</button>`}</td>
     </tr>`; }).join('')).join('')}</tbody></table>`
@@ -335,9 +336,9 @@ function renderPackMenu(){
     <div class="pm-list">${packGroups(sortedPacks()).map(g => `<div class="pm-group">${esc(g.t)} <span>${esc(g.sub)}</span></div>` + g.items.map(p => {
       const on = p.id === ACTIVE_PACK_ID;
       return `<button type="button" role="option" aria-selected="${on}" class="pm-item${on ? ' on' : ''}" onclick="pickPack('${esc(p.id)}')">
-        ${thumbHtml(p)}<span class="pm-txt"><b>${esc(packName(p))}</b><small>${packScenes(p).length} scene · ${fmtSize(packSizeMb(p))} · ${esc(packScenes(p).slice(0, 2).join(', '))}</small></span>
+        ${thumbHtml(p)}<span class="pm-txt"><b>${esc(packName(p))}</b><small>${packScenes(p).length} cảnh · ${fmtSize(packSizeMb(p))} · ${esc(packScenes(p).slice(0, 2).join(', '))}</small></span>
         ${on ? `<span class="pm-check">${ico('check','ico-sm')}</span>` : ''}</button>`; }).join('')).join('')}</div>
-    <button type="button" class="pm-foot" onclick="togglePackMenu(false); openTab('t-packs')">${ico('box','ico-sm')}Quản lý bộ đề…</button>`;
+    <button type="button" class="pm-foot" onclick="togglePackMenu(false); openTab('t-official')">${ico('box','ico-sm')}Mở Kho đề chính thức…</button>`;
 }
 function togglePackMenu(open){
   const m = document.getElementById('packMenu'), b = document.getElementById('packBtn');
@@ -472,6 +473,7 @@ async function refreshStatus(selectId){
   populatePackSelectors();
   reviewInit(st);
   renderWorkCatalog(st);
+  LAST_ST = st; renderTodo();
   if(staleScene && document.getElementById('t-viewer').classList.contains('active')) loadScene();
 }
 
@@ -487,14 +489,14 @@ function renderWorkspace(){
   const g = document.getElementById('wsGreeting');
   if(!g) return;
   const p = getActivePack();
-  g.innerHTML = `Xin chào, ${CVAT_ONLINE && CVAT_USER ? esc(CVAT_USER) : 'Giảng viên'}! <span class="wave" aria-hidden="true">👋</span>`;
+  g.innerHTML = `Xin chào, ${CVAT_ONLINE && CVAT_USER ? esc(CVAT_USER) : 'Giảng viên'}!`;
   const sum = document.getElementById('wsSummary');
   if(STATUS_ERR && !STATUS) sum.textContent = 'Không đọc được trạng thái máy chủ Studio. Kiểm tra cửa sổ chạy m43_studio.py rồi bấm Làm mới.';
   else if(!STATUS) sum.textContent = 'Đang đọc trạng thái máy chủ…';
   else if(!p) sum.textContent = 'Chưa có bộ đề nào. Bắt đầu bằng việc quét nuScenes-mini và đóng gói bộ đề đầu tiên.';
   else {
     const graded = CVAT_ASSIGN.filter(a => a.last_grade).length;
-    sum.innerHTML = `Bộ đề đang chọn: <strong>${esc(packName(p))}</strong> · ${packScenes(p).length} scene. ` +
+    sum.innerHTML = `Bộ đề đang chọn: <strong>${esc(packName(p))}</strong> · ${packScenes(p).length} cảnh. ` +
       (CVAT_ONLINE ? `Lớp trên CVAT có ${CVAT_ASSIGN.length} bài đã giao, ${graded} bài đã chấm.` : 'Chưa kết nối CVAT trong phiên này.');
   }
   renderHero();
@@ -511,7 +513,7 @@ function renderWorkspace(){
   rows.push(CVAT_ONLINE
     ? row('monitor', 'CVAT', `Đã kết nối (${esc(cvatHost(CVAT_ONLINE_URL))})`, 'ok', 'Đã kết nối', CVAT_ONLINE_URL)
     : row('monitor', 'CVAT', 'Chưa kết nối trong phiên này', '', 'Chưa kết nối', 'Kết nối ở mục Giao bài & CVAT'));
-  rows.push(p ? row('box', 'Bộ đề đang chọn', esc(packName(p)), 'info', `${packScenes(p).length} scene`, p.rel_root)
+  rows.push(p ? row('box', 'Bộ đề đang chọn', esc(packName(p)), 'info', `${packScenes(p).length} cảnh`, p.rel_root)
               : row('box', 'Bộ đề đang chọn', 'Chưa có', '', '—'));
   if(STATUS_ERR) rows.push(row('server', 'Máy chủ Studio', esc(STATUS_ERR), 'err', 'Lỗi', STATUS_ERR));
   else if(STATUS) rows.push(row('server', 'Máy chủ Studio', `${STATUS.in_docker ? 'Docker' : 'Python local'} · ${FULL_MODE ? 'Full Mode' : 'Teacher Core'}`, 'ok', 'Online', 'Kiểm tra lúc ' + (STATUS_AT ? STATUS_AT.toLocaleTimeString('vi-VN') : '')));
@@ -522,9 +524,9 @@ function renderWorkspace(){
   const wp = document.getElementById('wsPacks');
   document.getElementById('wsPackCount').textContent = STATUS ? `${ALL_PACKS.length} bộ` : '';
   if(!STATUS){ if(STATUS_ERR) wp.innerHTML = emptyHtml('alert', 'Không tải được danh sách bộ đề', esc(STATUS_ERR), '<button class="btn sm" onclick="refreshStatus()">Thử lại</button>', true); }
-  else if(!ALL_PACKS.length) wp.innerHTML = emptyHtml('box', 'Chưa có bộ đề nào', 'Quét nuScenes-mini, chọn scene và đóng gói bộ đề đầu tiên.', `<button class="btn sm primary" onclick="openTab('t-packs')">Tạo bộ đề</button>`);
-  else wp.innerHTML = `<table class="ws-pack-table"><thead><tr><th>Tên bộ đề</th><th class="num">Số scene</th><th class="num">Kích thước</th><th class="num">Thao tác</th></tr></thead><tbody>${
-    ALL_PACKS.slice(0, 4).map(x => {
+  else if(!ALL_PACKS.length) wp.innerHTML = emptyHtml('box', 'Chưa có bộ đề nào', 'Quét nuScenes-mini, chọn cảnh và đóng gói bộ đề đầu tiên.', `<button class="btn sm primary" onclick="openTab('t-packs')">Tạo bộ đề</button>`);
+  else wp.innerHTML = `<table class="ws-pack-table"><thead><tr><th>Tên bộ đề</th><th class="num">Số cảnh</th><th class="num">Kích thước</th><th class="num">Thao tác</th></tr></thead><tbody>${
+    ALL_PACKS.slice(0, 3).map(x => {
       const on = x.id === ACTIVE_PACK_ID, sc = packScenes(x), id = esc(x.id).replace(/'/g, '');
       const mb = packSizeMb(x);
       return `<tr class="${on ? 'is-active' : ''}">
@@ -674,12 +676,36 @@ function wsNextStep(){
   if(!CVAT_ONLINE) return ['t-cvat', 'Bước tiếp theo: kết nối CVAT để giao bài cho lớp và theo dõi tiến độ.'];
   const done = CVAT_ASSIGN.filter(a => !a.missing && a.state !== 'revoked' && a.job_state === 'completed' && !a.last_grade).length;
   if(done) return ['t-grade', `Có ${done} bài học viên đã báo xong nhưng chưa chấm. Kéo về chấm và xem Visual Diff.`];
-  if(!CVAT_ASSIGN.length) return ['t-cvat', 'Lớp chưa có bài nào. Chọn scene và học viên để giao bài đầu tiên.'];
+  if(!CVAT_ASSIGN.length) return ['t-cvat', 'Lớp chưa có bài nào. Chọn cảnh và học viên để giao bài đầu tiên.'];
   return ['t-cvat', `Lớp đang có ${CVAT_ASSIGN.length} bài đã giao. Theo dõi trạng thái hoặc giao thêm bài mới.`];
 }
 function renderCta(){
   const t = document.getElementById('wsCtaText');
   if(t) t.textContent = wsNextStep()[1];
+  renderTodo();
+}
+/* Tổng quan: "Việc cần làm tiếp" chỉ đếm từ dữ liệu đã có (trạng thái server, bài đã giao), không gọi thêm API */
+var LAST_ST = null;
+function renderTodo(){
+  const box = document.getElementById('wsTodo');
+  if(!box) return;
+  const items = [];
+  const st = LAST_ST || {};
+  const pending = (st.reviews || []).filter(r => r.status === 'pending').length;
+  if(pending) items.push(['t-consensus', 'check', `${pending} lần gộp đáp án chờ giảng viên duyệt`, 'Kiểm từng vật rồi phê duyệt hoặc trả lại', 'warn']);
+  let noAnswer = 0;
+  for(const p of (st.work_packs || []).filter(p => p.source === 'own'))
+    for(const f of (p.student_zips || [])){
+      const sid = f.replace(/_student\.zip$/, '');
+      if(!p.demo_scenes?.includes(sid) && !p.approved_versions?.[sid] && !(st.reviews || []).some(r => r.pack_id === p.id && r.scene_id === sid)) noAnswer++;
+    }
+  if(noAnswer) items.push(['t-consensus', 'users', `${noAnswer} cảnh chưa có đáp án`, 'Giao cho ≥ 3 người vẽ độc lập rồi gộp', '']);
+  const [tab, text] = wsNextStep();
+  items.push([tab, 'arrow', text, '', 'info']);
+  box.innerHTML = `<ul class="todo-list">${items.map(([t, ic, title, sub, tone], i) => `<li><button class="todo-item ${tone}" onclick="openTab('${t}')">
+      <span class="todo-dot" aria-hidden="true"></span>
+      <span class="todo-txt"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>
+      ${ico('arrow', 'ico-sm todo-go')}</button></li>`).join('')}</ul>`;
 }
 function wsCtaGo(){ openTab(wsNextStep()[0]); }
 
@@ -689,11 +715,29 @@ function updateSceneSelCount(){
   if(!el) return;
   const all = document.querySelectorAll('#sceneScanWrap .sc-chk');
   const on = document.querySelectorAll('#sceneScanWrap .sc-chk:checked').length;
-  el.textContent = all.length ? `Đã chọn ${on} / ${all.length} scene` : '';
+  el.textContent = all.length ? `Đã chọn ${on} / ${all.length} cảnh` : '';
+  // ô chọn thả xuống: tóm tắt các cảnh đang chọn
+  const txt = document.getElementById('scenePickTxt');
+  if(txt){
+    const names = [...document.querySelectorAll('#sceneScanWrap .sc-chk:checked')].map(c => c.value);
+    txt.textContent = !all.length ? 'Bấm Quét dữ liệu để nạp danh sách cảnh'
+      : names.length ? names.join(', ') : 'Chưa chọn cảnh nào';
+    txt.classList.toggle('muted', !names.length);
+  }
   const head = document.getElementById('scAll');
   if(head){ head.checked = all.length > 0 && on === all.length; head.indeterminate = on > 0 && on < all.length; }
 }
 document.addEventListener('change', e => { if(e.target && (e.target.classList.contains('sc-chk') || e.target.id === 'scAll')) updateSceneSelCount(); });
+// bấm vào bất kỳ đâu trên một dòng cảnh thì tích/bỏ tích dòng đó
+document.addEventListener('click', e => {
+  const tr = e.target.closest?.('#sceneScanWrap tbody tr');
+  if(!tr || e.target.closest('input, label, a, button')) return;
+  const c = tr.querySelector('.sc-chk'); if(!c) return;
+  c.checked = !c.checked; c.dispatchEvent(new Event('change', {bubbles: true}));
+});
+// bấm ra ngoài hoặc Esc thì đóng ô chọn cảnh
+document.addEventListener('click', e => { const d = document.getElementById('scenePick'); if(d?.open && !d.contains(e.target)) d.open = false; });
+document.addEventListener('keydown', e => { const d = document.getElementById('scenePick'); if(e.key === 'Escape' && d?.open){ d.open = false; d.querySelector('summary').focus(); } });
 
 async function scanDataset(){
   const btn = document.getElementById('btnScan');
@@ -713,7 +757,7 @@ async function scanDataset(){
     if(!d.ok){ wrap.innerHTML = `<div style="padding:12px;">${noticeHtml('err', esc(d.error))}</div>`; return; }
     if(!d.scenes || !d.scenes.length){ wrap.innerHTML = emptyHtml('search', 'Không tìm thấy scene nào', 'Kiểm tra lại đường dẫn và phiên bản dữ liệu rồi quét lại.', '', true); return; }
     const html = `<table>
-      <thead><tr><th class="check-col"><input type="checkbox" id="scAll" aria-label="Chọn tất cả scene" onchange="document.querySelectorAll('#sceneScanWrap .sc-chk').forEach(c=>c.checked=this.checked)" /></th><th>Scene</th><th>Mô tả</th></tr></thead>
+      <thead><tr><th class="check-col"><input type="checkbox" id="scAll" aria-label="Chọn tất cả cảnh" onchange="document.querySelectorAll('#sceneScanWrap .sc-chk').forEach(c=>c.checked=this.checked)" /></th><th>Cảnh</th><th>Mô tả</th></tr></thead>
       <tbody>${d.scenes.map((s,i) => `<tr>
         <td class="check-col"><input type="checkbox" class="sc-chk" id="sc_${i}" value="${esc(s.name)}" aria-label="Chọn ${esc(s.name)}" ${i<2?'checked':''} /></td>
         <td class="nowrap"><label for="sc_${i}" class="sc-name"><b>${esc(s.name)}</b><span>${s.nbr_samples} frame</span></label></td>
@@ -751,9 +795,9 @@ async function runBuildPackSet(){
   document.getElementById('buildLogBox').open = true;
   setBtnLoading(btn, true, 'Đang đóng gói…');
   let sec = 0;
-  setBuildResult('info', `Đang đóng gói <strong>${esc(packName)}</strong> từ ${selected.length} scene… (0 giây)`);
+  setBuildResult('info', `Đang đóng gói <strong>${esc(packName)}</strong> từ ${selected.length} cảnh… (0 giây)`);
   log.textContent = `Đang đóng gói bộ đề mới [${packName}] từ nguồn ${ACTIVE_ADAPTER} (0s)...`;
-  const tm = setInterval(() => { sec++; log.textContent = `Đang đóng gói bộ đề mới [${packName}] (${sec}s)... không ghi đè bộ cũ...`; setBuildResult('info', `Đang đóng gói <strong>${esc(packName)}</strong> từ ${selected.length} scene… (${sec} giây)`); }, 1000);
+  const tm = setInterval(() => { sec++; log.textContent = `Đang đóng gói bộ đề mới [${packName}] (${sec}s)... không ghi đè bộ cũ...`; setBuildResult('info', `Đang đóng gói <strong>${esc(packName)}</strong> từ ${selected.length} cảnh… (${sec} giây)`); }, 1000);
   try {
     const res = await fetch('/api/build_pack_set', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
     const d = await res.json();
@@ -1151,11 +1195,11 @@ function renderAssignments(){
       <ol>
         <li><b>Lấy API token</b> trên app.cvat.ai: Settings → Security → Create token.</li>
         <li><b>Dán token</b> vào khung bên trái, điền tên tổ chức (nếu có) rồi bấm <b>Kết nối</b>.</li>
-        <li><b>Chọn scene và học viên</b>, bấm Giao bài. Học viên vẽ trên CVAT, bạn chốt bài và chấm ở đây.</li>
+        <li><b>Chọn cảnh và học viên</b>, bấm Giao bài. Học viên vẽ trên CVAT, bạn chốt bài và chấm ở đây.</li>
       </ol>
       <button class="btn sm primary" onclick="document.getElementById(cvatAuthMode()==='token'?'cvatToken':'cvatUser').focus()">Bắt đầu kết nối</button>
     </div>`; return; }
-  if(!list.length){ box.innerHTML = emptyHtml('list', 'Chưa giao bài nào', 'Chọn scene và học viên ở khung Giao bài cho lớp, rồi bấm Giao bài.', '', true); return; }
+  if(!list.length){ box.innerHTML = emptyHtml('list', 'Chưa giao bài nào', 'Chọn cảnh và học viên ở khung Giao bài cho lớp, rồi bấm Giao bài.', '', true); return; }
   const keep = new Set(selectedAssignIds());   // giữ nguyên các ô đã tích khi bảng tự cập nhật
   box.innerHTML = `<table>
     <thead><tr><th class="check-col"><input type="checkbox" aria-label="Chọn tất cả bài" onchange="document.querySelectorAll('.cvat-a-chk').forEach(c=>c.checked=this.checked)" /></th>
@@ -1231,6 +1275,9 @@ function updateConnChip(){
     const b = document.getElementById(id);
     if(!b || b.querySelector('.spinner')) return;   // đang quay spinner: để setBtnLoading lo
     b.disabled = !CVAT_ONLINE;
+    // nút bị khoá thì nói lý do khi rê chuột (giữ lời gợi ý gốc để trả lại khi đã kết nối)
+    if(b.dataset.tip === undefined) b.dataset.tip = b.title || '';
+    b.title = CVAT_ONLINE ? b.dataset.tip : 'Cần kết nối CVAT trước (mục Giao bài & CVAT)';
   });
 }
 function gradeNote(msg, kind){
@@ -1258,7 +1305,7 @@ function renderGradeTable(){
   const scene = document.getElementById('gradeScene').value;
   const list = CVAT_ASSIGN.filter(a => a.scene_id === scene);
   if(!list.length){
-    box.innerHTML = emptyHtml('list', CVAT_ASSIGN.length ? `Chưa có bài nào của scene ${esc(scene)}` : 'Chưa giao bài nào', 'Giao bài ở mục Giao bài & CVAT, hoặc đổi scene.', `<button class="btn sm" onclick="openTab('t-cvat')">Sang Giao bài</button>`, true);
+    box.innerHTML = emptyHtml('list', CVAT_ASSIGN.length ? `Chưa có bài nào của cảnh ${esc(scene)}` : 'Chưa giao bài nào', 'Giao bài ở mục Giao bài & CVAT, hoặc đổi scene.', `<button class="btn sm" onclick="openTab('t-cvat')">Sang Giao bài</button>`, true);
     return;
   }
   const keep = new Set(selectedGradeIds()); GRADE_PRESEL.forEach(i => keep.add(i)); GRADE_PRESEL = new Set();
@@ -1912,7 +1959,9 @@ function renderWorkCatalog(st){
   for(const p of (st.work_packs || []).filter(p => p.source === 'own')){
     const title = document.createElement('h3');
     title.textContent = packName(p);
-    box.append(title);
+    const grid = document.createElement('div');
+    grid.className = 'work-grid';
+    box.append(title, grid);
     for(const file of p.student_zips){
       const sid = file.replace(/_student\.zip$/,'');
       const row = document.createElement('div');
@@ -1934,7 +1983,7 @@ function renderWorkCatalog(st){
         openTab('t-consensus');
         if(pending) reviewQueueFocus();
       };
-      box.append(row);
+      grid.append(row);
     }
   }
   if(!box.childElementCount) box.textContent = 'Chưa có bộ dữ liệu riêng.';
@@ -1974,6 +2023,17 @@ function labelVisible(){
   const all = document.getElementById('labelShowAll').checked, hide = document.getElementById('labelHideDone').checked;
   return labelMembers().filter(m => (all || m.role === 'worker') && (!hide || !labelHas(m)) &&
     (!q || m.username.toLowerCase().includes(q) || (m.name || '').toLowerCase().includes(q)));
+}
+/* Ô chọn bộ đề chỉ nằm ở đầu các trang dùng nó (Giao bài, Chấm bài, Soi 3D, Lộ trình học viên);
+   một phần tử duy nhất được chuyển vào trang đang mở nên cả 3 trang vẫn dùng chung một lựa chọn. */
+const PACK_TABS = ['t-cvat', 't-grade', 't-viewer', 't-learn'];
+function updatePackCtx(tabId){
+  tabId = tabId || document.querySelector('.pane.active')?.id;
+  const pick = document.querySelector('.pack-picker');
+  if(!pick) return;
+  const slot = PACK_TABS.includes(tabId) ? document.querySelector(`#${tabId} .pack-slot`) : null;
+  if(slot){ if(pick.parentElement !== slot) slot.appendChild(pick); pick.hidden = false; }
+  else { pick.hidden = true; togglePackMenu(false); }
 }
 function reviewWorkChanged(pack,scene){
   const scope = pack + '/' + scene;
@@ -2128,47 +2188,58 @@ function renderConsensusGt(d, scene){
     </tr>`).join('');
   const copies = (d.copies || []).map(c => `<b>${esc(c.a)}</b> và <b>${esc(c.b)}</b> giống nhau ${c.similarity_pct}%`).join('<br>');
   const c = d.consensus || {};
-  const review = (c.low || 0) + (c.review_minority || 0);
-  const simNote = d.source === 'demo' && d.check_source === 'reference'
-    ? noticeHtml('warn', '<b>Bài mẫu demo:</b> 5 bài trong thư mục bai_mau của bộ đề, sinh từ nhãn tham chiếu do người sửa trên CVAT với sai số giống người thật (giỏi, khá, trung bình, ẩu, một bài chép). Không phải bài của học viên thật.')
-    : d.source === 'sim' ? noticeHtml('warn', '<b>Bài mô phỏng:</b> 5 bài này được sinh từ đáp án của bộ đề với sai số giống người thật (giỏi, khá, trung bình, ẩu, một bài chép). Chỉ dùng để demo và kiểm chứng phương pháp.') : '';
-  const head = d.ok ? `
-    <div class="panel">
-      <div class="panel-head">
-        <h3>${ico('check','head-ico')}Đáp án đồng thuận</h3><span class="sub">${esc(scene)} · gộp từ ${d.selected.length} bài, mỗi vật cần ≥ ${d.need_votes} phiếu</span>
-        <span class="spacer"></span>
-        <a class="btn sm" href="${esc(d.consensus_zip_url)}" download>${ico('download','ico-sm')}${d.demo ? 'DEMO' : 'Bản gộp'} (.zip)</a>
-        <a class="btn sm" href="${esc(d.report_url)}" download>${ico('download','ico-sm')}Báo cáo (.json)</a>
-      </div>
-      <div class="panel-body">
-        ${simNote}
-        <div class="stat-strip" style="--n:4;">
-          <div class="stat"><div class="k">Đáp án</div><div class="v">${c.boxes} hộp</div><div class="s">${c.tracks} vật thể theo dõi</div></div>
-          <div class="stat"><div class="k">Độ tin cậy</div><div class="v"><span class="cg-dot hi"></span>${c.high} <span class="cg-dot md"></span>${c.medium} <span class="cg-dot lo"></span>${c.low}</div><div class="s">cao · vừa · thấp</div></div>
-          <div class="stat"><div class="k">Cần giảng viên duyệt</div><div class="v" style="${review ? 'color:var(--warn);' : ''}">${review} chỗ</div><div class="s">${c.low} hộp tin cậy thấp · ${c.review_minority} vật ít người vẽ</div></div>
-          <div class="stat"><div class="k">Soi lỗi lần cuối</div><div class="v">${c.final_flags} cờ</div><div class="s">trên đáp án đã gộp</div></div>
-        </div>
-        ${v ? `<div class="cg-proof">
-          <div class="cg-proof-h">${ico('shield','ico-sm')}Kiểm chứng phương pháp <span class="hint">${d.check_source === 'reference' ? 'bộ này không có đáp án, Studio so thử với nhãn tham chiếu cất riêng (kiem_chung/); nhãn này không dùng khi gộp' : 'bộ đề này có sẵn đáp án thật nên Studio so thử; đáp án thật không dùng khi gộp'}</span></div>
-          <div class="cg-proof-row">
-            <div><b class="score ${scoreTone(v.score_100)}">${v.score_100}/100</b><small>đáp án đồng thuận so với đáp án thật</small></div>
-            <div><b>${pct(v.precision)} · ${pct(v.recall)}</b><small>độ chính xác · độ phủ</small></div>
-            <div><b>${v.best_single}/100</b><small>bài tốt nhất đơn lẻ</small></div>
-            <div><b>${v.rank_corr ?? '—'}</b><small>thứ hạng không cần đáp án khớp thứ hạng thật (1 = khớp hoàn toàn)</small></div>
+  // Một khối duy nhất: dòng tóm tắt luôn hiện; số liệu chi tiết và bảng điểm người vẽ gập lại, bấm mới mở
+  const demoLine = d.source === 'demo' && d.check_source === 'reference'
+    ? '<span class="pill">DEMO</span> 5 bài mẫu sinh tự động từ nhãn tham chiếu, không phải bài học viên.'
+    : d.source === 'sim' ? '<span class="pill">DEMO</span> 5 bài mô phỏng sinh từ đáp án của bộ đề, chỉ để thử quy trình.' : '';
+  const nCopies = (d.copies || []).length;
+  const facts = d.ok ? [
+    `Gộp từ <b>${d.selected.length}</b> bài`,
+    `<b>${c.boxes}</b> hộp · ${c.tracks} vật`,
+    `<b class="cg-need" data-need-count>—</b> cần giảng viên xem`,
+    nCopies ? `<b class="cg-copy">${nCopies}</b> cặp bài chép nhau` : '',
+    v ? `kiểm chứng <b class="score ${scoreTone(v.score_100)}">${v.score_100}/100</b>` : '',
+  ].filter(Boolean).map(t => `<span>${t}</span>`).join('<span class="cg-sep">·</span>') : '';
+  const detail = d.ok ? `
+        <details class="cg-more">
+          <summary>Số liệu chi tiết${v ? ' và kiểm chứng phương pháp' : ''}</summary>
+          <div class="stat-strip" style="--n:4;">
+            <div class="stat"><div class="k">Đáp án</div><div class="v">${c.boxes} hộp</div><div class="s">${c.tracks} vật thể theo dõi · mỗi vật cần ≥ ${d.need_votes} phiếu</div></div>
+            <div class="stat"><div class="k">Độ tin cậy</div><div class="v"><span class="cg-dot hi"></span>${c.high} <span class="cg-dot md"></span>${c.medium} <span class="cg-dot lo"></span>${c.low}</div><div class="s">cao · vừa · thấp</div></div>
+            <div class="stat"><div class="k">Vật cần giảng viên xem</div><div class="v" style="color:var(--warn);" data-need-count>—</div><div class="s">sau khi tự duyệt; danh sách ở bước 3</div></div>
+            <div class="stat"><div class="k">Soi lỗi lần cuối</div><div class="v">${c.final_flags} cờ</div><div class="s">trên đáp án đã gộp</div></div>
           </div>
-        </div>` : ''}
+          ${v ? `<div class="cg-proof">
+            <div class="cg-proof-h">${ico('shield','ico-sm')}Kiểm chứng phương pháp <span class="hint">${d.check_source === 'reference' ? 'bộ này không có đáp án, Studio so thử với nhãn tham chiếu cất riêng (kiem_chung/); nhãn này không dùng khi gộp' : 'bộ đề này có sẵn đáp án thật nên Studio so thử; đáp án thật không dùng khi gộp'}</span></div>
+            <div class="cg-proof-row">
+              <div><b class="score ${scoreTone(v.score_100)}">${v.score_100}/100</b><small>đáp án đồng thuận so với đáp án thật</small></div>
+              <div><b>${pct(v.precision)} · ${pct(v.recall)}</b><small>độ chính xác · độ phủ</small></div>
+              <div><b>${v.best_single}/100</b><small>bài tốt nhất đơn lẻ</small></div>
+              <div><b>${v.rank_corr ?? '—'}</b><small>thứ hạng không cần đáp án khớp thứ hạng thật (1 = khớp hoàn toàn)</small></div>
+            </div>
+          </div>` : ''}
+        </details>` : noticeHtml('warn', esc(d.error));
+  wrap.innerHTML = `
+    <div class="panel cg-box">
+      <div class="panel-head">
+        <h3>${ico('check','head-ico')}Kết quả gộp</h3><span class="sub">${esc(scene)}</span>
+        <span class="spacer"></span>
+        ${d.ok ? `<a class="btn sm" href="${esc(d.consensus_zip_url)}" download>${ico('download','ico-sm')}${d.demo ? 'DEMO' : 'Bản gộp'} (.zip)</a>
+        <a class="btn sm" href="${esc(d.report_url)}" download>${ico('download','ico-sm')}Báo cáo (.json)</a>` : ''}
       </div>
-    </div>` : `<div class="panel"><div class="panel-body">${noticeHtml('warn', esc(d.error))}</div></div>`;
-  wrap.innerHTML = head + `
-    <div class="panel">
-      <div class="panel-head"><h3>${ico('trophy','head-ico')}Bảng điểm không cần đáp án</h3><span class="sub">Tổng = 50% hợp lý vật lý + 50% đồng ý với các bài khác</span></div>
       <div class="panel-body">
-        ${copies ? noticeHtml('warn', 'Phát hiện bài chép nhau, chỉ giữ một bài khi gộp:<br>' + copies) : ''}
-        <div class="tbl-frame"><table class="cg-table"><thead><tr>
-          <th class="num">Hạng</th><th>Người vẽ</th><th class="num" title="Phần trăm hộp không vi phạm quy luật vật lý">Hợp lý vật lý</th>
-          <th class="num" title="Phần trăm vật thể mà bài này và các bài khác cùng vẽ">Đồng ý với người khác</th><th class="num">Tổng</th>
-          <th>Lỗi vật lý</th><th>Trạng thái</th>${v ? '<th class="num" title="Chỉ để kiểm chứng: điểm khi chấm với đáp án thật">Điểm thật</th>' : ''}
-        </tr></thead><tbody>${rows}</tbody></table></div>
+        ${facts ? `<p class="cg-facts">${facts}</p>` : ''}
+        ${demoLine ? `<p class="cg-demo">${demoLine}</p>` : ''}
+        ${detail}
+        <details class="cg-more"${d.ok ? '' : ' open'}>
+          <summary>Bảng điểm ${(d.ranking || []).length} người vẽ <span class="hint">không cần đáp án: 50% hợp lý vật lý + 50% đồng ý với người khác</span></summary>
+          ${copies ? noticeHtml('warn', 'Phát hiện bài chép nhau, chỉ giữ một bài khi gộp:<br>' + copies) : ''}
+          <div class="tbl-frame"><table class="cg-table"><thead><tr>
+            <th class="num">Hạng</th><th>Người vẽ</th><th class="num" title="Phần trăm hộp không vi phạm quy luật vật lý">Hợp lý vật lý</th>
+            <th class="num" title="Phần trăm vật thể mà bài này và các bài khác cùng vẽ">Đồng ý với người khác</th><th class="num">Tổng</th>
+            <th>Lỗi vật lý</th><th>Trạng thái</th>${v ? '<th class="num" title="Chỉ để kiểm chứng: điểm khi chấm với đáp án thật">Điểm thật</th>' : ''}
+          </tr></thead><tbody>${rows}</tbody></table></div>
+        </details>
       </div>
     </div>`;
   wrap.firstElementChild?.classList.add('fade-in');
@@ -2327,7 +2398,7 @@ async function openDrive(id, fid, issue, trigger){
     frame.id = 'driveFrame';
     frame.title = 'Mô phỏng 3D';
     frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261215-cam01';
+    frame.src = '/ui/drive/index.html?v=20261215-ux38';
     driveStep(3, 'Đang dựng cảnh 3D…');
     frame.classList.add('warming');
     window.addEventListener('message', e => {
@@ -2988,7 +3059,7 @@ function drawViewer(){
       const noKey = !getActivePack()?.teacher_zips.length;
       document.getElementById('diffHintTag').textContent = noKey ? 'Chưa có đáp án' : 'Đáp án chuẩn';
       document.getElementById('diffHintText').textContent = noKey
-        ? 'Bộ này chỉ có dữ liệu (LiDAR + camera). Giao cho nhiều người vẽ trên CVAT, rồi dùng Đáp án đồng thuận để tạo đáp án; Mô phỏng 3D mở khi đã có hộp để duyệt.'
+        ? 'Bộ này chỉ có dữ liệu (LiDAR + camera). Giao cho nhiều người vẽ trên CVAT, rồi dùng Tạo & duyệt đáp án để tạo đáp án; Mô phỏng 3D mở khi đã có hộp để duyệt.'
         : 'Đang xem đáp án của giảng viên. Chấm một bài để bật Visual Diff (hộp học viên chồng lên đáp án).';
     }
   }
@@ -3406,6 +3477,7 @@ function drawBev3D(ctx, W, H, pal, fr, mode, diffFrame, showLabels){
 }
 
 // ---- Legend: màu class (kèm số hộp trong frame) / track / trạng thái Visual Diff ----
+const CLASS_VI = {car: 'Ô tô', truck: 'Xe tải', bus: 'Xe buýt', pedestrian: 'Người đi bộ', motorcycle: 'Xe máy', bicycle: 'Xe đạp', trailer: 'Rơ moóc', barrier: 'Rào chắn', traffic_cone: 'Cọc giao thông'};
 function renderBevLegend(fr, mode, diffFrame){
   const el = document.getElementById('vLegend');
   if(!el) return;
@@ -3420,11 +3492,11 @@ function renderBevLegend(fr, mode, diffFrame){
       + `<span class="lg-item"><i class="lg-dash" style="--c:var(--d-miss)"></i>Sót<b>${miss}</b></span>`
       + `<span class="lg-item"><i style="--c:var(--d-extra)"></i>Thừa / sai<b>${bad}</b></span>`;
   } else if(mode === 'track'){
-    html = `<span class="lg-note">Mỗi Track ID một màu · ${new Set(fr.boxes.map(b => b[1])).size} track trong frame</span>`;
+    html = `<span class="lg-note">Mỗi vật (Track ID) một màu · ${new Set(fr.boxes.map(b => b[1])).size} vật trong khung</span>`;
   } else {
     const cnt = {};
     for(const b of fr.boxes) cnt[b[0]] = (cnt[b[0]] || 0) + 1;
-    html = Object.entries(COLORS).map(([k, c]) => `<span class="lg-item${cnt[k] ? '' : ' zero'}"><i style="--c:${c}"></i>${esc(k)}<b>${cnt[k] || 0}</b></span>`).join('');
+    html = Object.entries(COLORS).map(([k, c]) => `<span class="lg-item${cnt[k] ? '' : ' zero'}"><i style="--c:${c}"></i>${esc(CLASS_VI[k] || k)}<b>${cnt[k] || 0}</b></span>`).join('');
   }
   if(el.innerHTML !== html) el.innerHTML = html;
   el.dataset.mode = diffFrame ? 'diff' : mode;
@@ -3553,9 +3625,33 @@ function setConsensusStep(step){
   const inspect = consensusStep === 'inspect';
   document.getElementById('consensusBuildPane').hidden = false;
   document.getElementById('consensusInspectPane').hidden = false;
+  // Hai chế độ: "gộp" (bước 1-2) chỉ hiện giao đề, thu bài, kết quả gộp; "duyệt" (bước 3-4) đưa thẻ từng vật lên đầu, ẩn phần nạp bài
+  const sec = document.getElementById('t-consensus');
+  sec.classList.toggle('cs-inspect', inspect);
+  sec.classList.toggle('cs-build', !inspect);
+  // chế độ duyệt: khối thẻ từng vật đứng trước khối gộp (đổi chỗ trong DOM để cuộn tới đúng vị trí ngay)
+  const buildPane = document.getElementById('consensusBuildPane'), inspPane = document.getElementById('consensusInspectPane');
+  if(inspect && buildPane.nextElementSibling !== null && buildPane.compareDocumentPosition(inspPane) & Node.DOCUMENT_POSITION_FOLLOWING) buildPane.before(inspPane);
+  if(!inspect && inspPane.compareDocumentPosition(buildPane) & Node.DOCUMENT_POSITION_FOLLOWING) buildPane.after(inspPane);
   document.querySelectorAll('#consensusSubtabs [data-step]').forEach(b => b.classList.toggle('active', b.dataset.step === consensusStep));
   const title = document.getElementById('consensusHeroTitle');
   if(title) title.textContent = 'Tạo & duyệt đáp án';
+}
+/* Bấm bước trên thanh quy trình: 1-2 về chế độ gộp, 3-4 sang chế độ duyệt (mở lần gộp nếu chưa mở) */
+function consensusGo(n){
+  // đợi bố cục đổi chế độ xong mới cuộn, nếu không sẽ cuộn tới vị trí cũ
+  const go = id => setTimeout(() => document.getElementById(id)?.scrollIntoView({block:'start'}), 120);
+  if(n <= 2){
+    setConsensusStep('build');
+    if(n === 1){ const lw = document.getElementById('labelWork'); if(lw && !lw.open) lw.open = true; go('reviewSource'); }
+    else go('cgUpload');
+    return;
+  }
+  const cards = document.getElementById('consensusCards');
+  if(cards.hidden || !cards.childElementCount){ const open = document.getElementById('reviewOpen'); if(open){ open.click(); return; } }
+  setConsensusStep('inspect');
+  if(n === 4) setTimeout(() => (document.querySelector('.vc-final') || cards).scrollIntoView({block:'center'}), 120);
+  else go(cards.hidden ? 'consensusInspectPane' : 'consensusCards');
 }
 function consensusStageMsg(text, state = 'load'){
   const overlay = document.getElementById('consensusOverlay');
@@ -3591,7 +3687,7 @@ async function openConsensusInspector(id, fid, issue){
     consensusFrame?.remove();
     const frame = document.createElement('iframe');
     frame.id = 'consensusFrame'; frame.title = 'Bàn so sánh đồng thuận 3D'; frame.allowFullscreen = true;
-    frame.src = '/ui/drive/index.html?v=20261215-cam01';
+    frame.src = '/ui/drive/index.html?v=20261215-ux38';
     frame.addEventListener('load', () => {
       if(signal.aborted) return;
       try { frame.contentWindow.postMessage({type:'m43-drive', drive, frame:fid, issue:issue || undefined}, location.origin); }

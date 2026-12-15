@@ -46,12 +46,12 @@ const icons={
  prev:'M5 5v14M19 5L8 12l11 7z',step:'M19 5v14M5 5l11 7-11 7z',pause:'M6 5h4v14H6z M14 5h4v14h-4z',play:'M6 4l13 8-13 8z'
 }
 function icon(id,key=id){const el=$(id);if(el)el.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[key]+'"/></svg>'}
-for(let id of ['full','reset','wide','prev','step','trace','range','overlay'])icon(id)
+for(let id of ['full','reset','prev','step'])icon(id)
 icon('expand','full')
 
 const cameraLabels={CAM_FRONT_LEFT:'Trước trái',CAM_FRONT:'Phía trước',CAM_FRONT_RIGHT:'Trước phải',CAM_BACK_LEFT:'Sau trái',CAM_BACK:'Phía sau',CAM_BACK_RIGHT:'Sau phải',image_0:'Phía trước'}
 let view={cam:-1,img:null,at:[1,0,0]},held=null,acked=new Set(),slow=0,d,F,t=0,index=0,mode='teacher',playing=false,auto=false,cam=0,prevTime=0,all=[],manual=null,replayEnd=null,active=null,end=0,cache=new Map(),seq=0,oldFrame=-1
-let tiles=[],tileImgs=[],names=[],cameraKey='',camsExpanded=true,lastIdlePaint=0
+let tiles=[],tileImgs=[],names=[],cameraKey='',camsExpanded=false,lastIdlePaint=0
 
 function front(f){
  return Math.max(0,f.cams.findIndex(c=>/^(CAM_FRONT|image_0)\./i.test(c)))
@@ -441,7 +441,7 @@ function note(){
     !f.graded?'Khung này không được tính vào điểm. Chỉ hiển thị hộp đáp án.':
     upcoming?'Lỗi tiếp theo ở '+F[upcoming.i].id+' · '+title(upcoming):'Đã xem hết các khung theo bộ lọc.'
   $('simImpact').hidden=true
-  $('fix').textContent='Kéo trái xoay · Kéo phải / Shift dịch chuyển · Cuộn thu phóng · Bấm vào xe để theo dõi.'
+  $('fix').textContent='Bấm ? ở góc trên để xem cách điều khiển và phím tắt.'
   return
  }
  const [kind,impact,fix]=desc(a)
@@ -523,7 +523,7 @@ function tick(now){
  const dt=clamp((now-prevTime)/1000,0,.14);prevTime=now
  if(playing&&!document.hidden){
   slow=slow*.95+(dt>.032?.05:0)
-  if(slow>.68&&gfxQuality==='high'){slow=0;lighten()}
+  if(slow>.68&&gfxQuality!=='low'&&!userQuality){slow=0;lighten();autoLowered()}
   const stop=replayEnd??manual?.start??end
   t=Math.min(stop,t+dt*rate())
   if(t>=stop){
@@ -641,7 +641,8 @@ function openScene(payload,fid,issue){
  if(F&&d&&(d.packId!==payload.packId||d.id!==payload.id)){cache.clear();cameraKey=''}
  resetSceneState()
  d=payload;F=d.frames;cam=front(F[0])
- $('driveBack').hidden=!!d.embeddedConsensus
+ // Trong Studio đã có tab "Camera & BEV" để quay lại: bỏ nút trùng
+ $('driveBack').hidden=!!d.embeddedConsensus||parent!==window
  if(d.kind==='consensus')consensusView=d.consensusMode||(F.some(f=>f.conf)?'overview':d.grade?'compare':'flags')
  end=F.at(-1).t;$('seek').max=end
  for(const id of ['seek','prev','play','step'])$(id).disabled=end===0
@@ -663,8 +664,8 @@ function openScene(payload,fid,issue){
 
  // Enable Compare mode button only when 2 layers exist
  const hasCmpLayer=F.some(f=>f.cmp&&f.cmp.length)
- $('mCompare').disabled=!hasCmpLayer&&d.preview
- $('mLidar').disabled=!F.some(f=>f.cloud)
+ $('mCompare').disabled=$('mCompare').hidden=!hasCmpLayer&&d.preview
+ $('mLidar').disabled=$('mLidar').hidden=!F.some(f=>f.cloud)
 
  if(consensusView)setupConsensus()
  else{
@@ -738,6 +739,7 @@ function openScene(payload,fid,issue){
  if(target)jump(target)
  else run(at<0&&end>0&&!d.localOnly&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
  if(!F[index].cams.length&&!d.preview)browse(true)
+ applyPrefs()
 }
 
 function clearFilters(){filter=$('kind').value='';onlyHere=false;renderCases()}
@@ -752,8 +754,8 @@ $('chkCmp').onchange=e=>{showLayerCmp=e.target.checked;shadowDirty=true;paint();
 for(const btn of document.querySelectorAll('#camBar button')){
  btn.onclick=()=>setCamMode(btn.dataset.cam)
 }
-$('quality').onchange=e=>applyGraphicsQuality(e.target.value)
-$('toggleCams').onclick=()=>{camsExpanded=!camsExpanded;syncCamVisibility(F[index])}
+$('quality').onchange=e=>{userQuality=true;applyGraphicsQuality(e.target.value);savePrefs()}
+$('toggleCams').onclick=()=>{camsExpanded=!camsExpanded;syncCamVisibility(F[index]);savePrefs()}
 
 $('kind').onchange=e=>{filter=e.target.value;applyFilter()}
 $('here').onclick=()=>{onlyHere=!onlyHere;applyFilter()}
@@ -774,9 +776,9 @@ $('expand').onclick=$('focus').onclick=()=>{
  icon('expand',large?'shrink':'full')
  photo()
 }
-$('range').onclick=()=>{rangeOn=!rangeOn;$('range').setAttribute('aria-pressed',rangeOn);paint()}
-$('overlay').onclick=()=>{overlayOn=!overlayOn;$('overlay').setAttribute('aria-pressed',overlayOn);if(viewMode==='lidar')$('olegend').hidden=!overlayOn;paint()}
-$('trace').onclick=()=>{follow=!follow;$('trace').setAttribute('aria-pressed',follow);paint()}
+$('range').onclick=()=>{rangeOn=!rangeOn;$('range').setAttribute('aria-pressed',rangeOn);paint();savePrefs()}
+$('overlay').onclick=()=>{overlayOn=!overlayOn;$('overlay').setAttribute('aria-pressed',overlayOn);if(viewMode==='lidar')$('olegend').hidden=!overlayOn;paint();savePrefs()}
+$('trace').onclick=()=>{follow=!follow;$('trace').setAttribute('aria-pressed',follow);paint();savePrefs()}
 function present(value){
  document.body.classList.toggle('present',value)
  $('present').setAttribute('aria-pressed',value);$('presentName').textContent=value?'Thoát trình chiếu':'Trình chiếu'
@@ -796,10 +798,11 @@ $('reset').onclick=()=>{inspectTarget=false;pickedObj=null;note();setCamMode('ch
 $('wide').onclick=()=>{if(document.body.classList.contains('present'))present(false);$('wide').setAttribute('aria-pressed',document.body.classList.toggle('wide'));resize()}
 $('lesson').onclick=()=>{auto=!auto;$('lesson').setAttribute('aria-pressed',auto);acked.clear();if(!auto){manual=null;replayEnd=null;if(held){held=null;$('ack').hidden=true}}note()}
 $('ack').onclick=acknowledge
-$('speed').onchange=note
+$('speed').onchange=()=>{note();savePrefs()}
 $('full').onclick=async()=>{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
 document.addEventListener('keydown',e=>{
  if(e.code==='Escape'){
+   if(closePops())return
    if($('maincam').classList.contains('large'))$('expand').click()
    else if(document.body.classList.contains('present'))present(false)
    else tellStudio('m43-close')
@@ -808,6 +811,8 @@ document.addEventListener('keydown',e=>{
  if(e.code==='KeyP'&&innerWidth>1050&&!e.ctrlKey&&!e.altKey){$('present').click();return}
  if(e.code==='Space'&&e.target.matches('button')||e.target.matches('select,input')||e.altKey||e.ctrlKey)return
  if(held&&(e.code==='Enter'||e.code==='NumpadEnter')){e.preventDefault();acknowledge();return}
+ if(e.key==='?'){e.preventDefault();togglePop('helpBtn');return}
+ if(e.code==='KeyV'){e.preventDefault();cycleCam();return}
  const modeKeys={Digit1:'realistic',Digit2:'inspect',Digit3:'compare',Digit4:'lidar'}[e.code]
  if(modeKeys){const btn=document.querySelector(`#modeBar button[data-mode="${modeKeys}"]`);if(btn&&!btn.disabled){e.preventDefault();setViewMode(modeKeys);return}}
  const key={Space:'play',ArrowLeft:'prev',ArrowRight:'step',KeyC:'compare',KeyN:'next',KeyO:'overlay'}[e.code]
@@ -832,3 +837,49 @@ window.addEventListener('message',event=>{
    tellStudio('m43-ready')
  }catch(err){console.error(err);failDrive()}
 })
+
+/* ===== Gọn nút & nhớ lựa chọn (12/2026) ===== */
+let userQuality=false
+const PREF_KEY='m43drive.prefs'
+function loadPrefs(){try{return JSON.parse(localStorage.getItem(PREF_KEY))||{}}catch{return {}}}
+function savePrefs(){
+ try{localStorage.setItem(PREF_KEY,JSON.stringify({quality:userQuality?gfxQuality:undefined,speed:$('speed').value,cams:camsExpanded,
+  trace:$('trace').getAttribute('aria-pressed')==='true',range:rangeOn,overlay:overlayOn,camMode,viewMode}))}catch{}
+}
+function applyPrefs(){
+ const p=loadPrefs()
+ if(p.quality&&p.quality!==gfxQuality){userQuality=true;$('quality').value=p.quality;applyGraphicsQuality(p.quality)}
+ if(p.speed&&[...$('speed').options].some(o=>o.value===p.speed))$('speed').value=p.speed
+ if(typeof p.cams==='boolean'&&p.cams!==camsExpanded){camsExpanded=p.cams;if(F)syncCamVisibility(F[index])}
+ if(typeof p.range==='boolean'&&p.range!==rangeOn)$('range').click()
+ if(typeof p.overlay==='boolean'&&p.overlay!==overlayOn)$('overlay').click()
+ if(typeof p.trace==='boolean'&&!$('trace').hidden&&p.trace!==follow)$('trace').click()
+ if(!consensusView&&p.viewMode&&p.viewMode!==viewMode){const b=document.querySelector(`#modeBar button[data-mode="${p.viewMode}"]`);if(b&&!b.disabled)setViewMode(p.viewMode)}
+ if(p.camMode&&p.camMode!=='target'&&p.camMode!==camMode)setCamMode(p.camMode)
+}
+for(const btn of document.querySelectorAll('#modeBar button,#camBar button'))btn.addEventListener('click',()=>setTimeout(savePrefs))
+const CAM_ORDER=['chase','top','cockpit','overview','target']
+function cycleCam(){setCamMode(CAM_ORDER[(CAM_ORDER.indexOf(camMode)+1)%CAM_ORDER.length]);savePrefs()}
+function closePops(except){
+ let closed=false
+ for(const [b,p] of [['layersBtn','layersMenu'],['helpBtn','helpPop']]){
+  if(b===except||$(p).hidden)continue
+  $(p).hidden=true;$(b).setAttribute('aria-expanded','false');closed=true
+ }
+ return closed
+}
+function togglePop(b){
+ const p=$(b).getAttribute('aria-controls'),open=$(p).hidden
+ closePops(b);$(p).hidden=!open;$(b).setAttribute('aria-expanded',String(open))
+}
+$('layersBtn').onclick=e=>{e.stopPropagation();togglePop('layersBtn')}
+$('helpBtn').onclick=e=>{e.stopPropagation();togglePop('helpBtn')}
+for(const p of ['layersMenu','helpPop'])$(p).addEventListener('click',e=>e.stopPropagation())
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('.pop-wrap'))closePops()})
+let gfxToastTimer=null
+function autoLowered(){
+ $('quality').value=gfxQuality
+ const el=$('gfxToast')
+ el.textContent='Máy đang chậm: đã tự hạ đồ hoạ xuống '+($('quality').selectedOptions[0]?.textContent.replace('Đồ họa: ','').toLowerCase()||gfxQuality)+'.'
+ el.hidden=false;clearTimeout(gfxToastTimer);gfxToastTimer=setTimeout(()=>el.hidden=true,4500)
+}

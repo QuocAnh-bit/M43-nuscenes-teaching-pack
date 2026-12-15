@@ -15,7 +15,8 @@
   let auto = {...AUTO_DEFAULT};
   try { Object.assign(auto, JSON.parse(localStorage.getItem('m43_auto_review') || '{}')); } catch(_) {}
   let data = null, reviewId = '', cur = 0, showAll = false, showAuto = false, busy = false, seq = 0, colors = {};
-  let editing = null, curKey = null;   // curKey: giữ đúng vật đang xem khi danh sách đổi thứ tự   // {key, L, W, H, du, dv, dz, dyaw, label}
+  let editing = null, curKey = null, drawQueued = false;
+  const fitCache = new Map();   // key -> {pts, frames}: điểm LiDAR gom nhiều khung, giữ lại sau khi lưu   // curKey: giữ đúng vật đang xem khi danh sách đổi thứ tự   // {key, L, W, H, du, dv, dz, dyaw, label}
   const images = new Map();
 
   const name = c => (LABEL[c.label] || c.label) + (c.kind === 'consensus' ? ' #' + c.track : '');
@@ -108,7 +109,7 @@
     if(id === reviewId && data) return paint();
     reviewId = id; data = null; cur = 0; showAuto = false; editing = null; curKey = null;
     const my = ++seq;
-    host.innerHTML = `<div class="panel-body muted">Đang dựng thẻ từng vật…</div>`;
+    host.innerHTML = `<div class="skel" role="status" aria-live="polite"><i></i><i></i><div class="skel-row"><i></i><i></i></div><small>Đang dựng thẻ từng vật…</small></div>`;
     try {
       const d = await (await fetch('/api/consensus/cards?review=' + encodeURIComponent(id))).json();
       if(my !== seq) return;
@@ -133,6 +134,8 @@
     const c = list[cur];
     curKey = c?.key || null;
     const seen = need.filter(reviewed).length;
+    // Một con số duy nhất cho "cần xem" ở mọi khung của trang
+    document.querySelectorAll('[data-need-count]').forEach(n => { n.textContent = `${need.length} vật`; });
     const fixes = data.cards.filter(x => decisionOf(x)?.status === 'fix' && !editOf(x));
     const samples = need.filter(x => !broken && autoReason(x) && isSample(x));
     host.innerHTML = `
@@ -210,28 +213,26 @@
     const gaps = c.gap_frames?.length ? ` Ở ${c.gap_frames.length} khung chỉ ít người vẽ vật này (${esc(c.gap_frames.slice(0, 3).join(', '))}${c.gap_frames.length > 3 ? '…' : ''}).` : '';
     return `<header class="vc-dhead">
         <div><h3>${esc(name(c))} <span class="pill ${tone}">${lvl}</span>${isAuto ? ' <span class="pill ok">Tự duyệt</span>' : why && isSample(c) ? ' <span class="pill info">Mẫu kiểm ngẫu nhiên</span>' : ''}</h3>
-          <small>${esc(c.frame)} · ${minority ? 'Chưa có trong đáp án. Hãy quyết định đây có phải vật thật không.' : esc(c.reason || 'Mọi người vẽ gần như trùng nhau')}</small>
-          ${why ? `<small class="vc-why">Điều kiện tự duyệt: ${esc(why)}.</small>` : ''}
-          ${span || gaps ? `<small class="vc-why">${span}${gaps}</small>` : ''}</div>
+          <small class="vc-line" title="${esc(c.frame)} · ${minority ? 'Chưa có trong đáp án. Hãy quyết định đây có phải vật thật không.' : esc(c.reason || 'Mọi người vẽ gần như trùng nhau')}">${esc(c.frame)} · ${minority ? 'Chưa có trong đáp án. Hãy quyết định đây có phải vật thật không.' : esc(c.reason || 'Mọi người vẽ gần như trùng nhau')}</small>
+          ${why ? `<small class="vc-why vc-line" title="Điều kiện tự duyệt: ${esc(why)}.">Điều kiện tự duyệt: ${esc(why)}.</small>` : ''}
+          ${span || gaps ? `<small class="vc-why vc-line" title="${esc(String(span + gaps).replace(/<[^>]*>/g, ''))}">${span}${gaps}</small>` : ''}</div>
         <div class="vc-nav"><button type="button" class="btn sm" id="vcPrev" title="Vật trước (K)"${cur ? '' : ' disabled'}>‹ Trước</button>
           <span>${cur + 1}/${total}</span>
           <button type="button" class="btn sm" id="vcNext" title="Vật sau (J)"${cur < total - 1 ? '' : ' disabled'}>Sau ›</button></div>
       </header>
       <div class="vc-views${editing ? ' editing' : ''}">
         <figure class="vc-cam"><canvas width="640" height="400"></canvas><figcaption>Ảnh ${esc(c.camera?.cam || '(không camera nào thấy rõ vật)')}${camNote(c, ed)}</figcaption></figure>
-        <div class="vc-three">
-          <figure><canvas data-view="top" width="300" height="300"></canvas><figcaption>Từ trên <small>· vạch giữa = đầu xe</small></figcaption></figure>
-          <figure><canvas data-view="side" width="300" height="300"></canvas><figcaption>Từ hông <small>· dài, cao</small></figcaption></figure>
-          <figure><canvas data-view="front" width="300" height="300"></canvas><figcaption>Từ trước <small>· rộng, đáy</small></figcaption></figure>
-          ${editing?.key === c.key && editing.fitPts ? `<p class="vc-fit-src">Đang hiện điểm LiDAR gom từ ${editing.fitFrames} khung đã dùng để ôm sát.</p>` : ''}
-        </div>
-      </div>
-      ${editing ? editorHtml() : canEdit && r && ed?.op !== 'delete' ? '<p class="vc-ed-hint vc-ed-tip">Sửa nhanh: kéo trực tiếp hộp trắng trên 3 hình LiDAR (thân = dời, cạnh = đổi kích thước, đầu xe = xoay).</p>' : ''}
+        <div class="vc-side">
+        ${r && canEdit && !editing && ed?.op !== 'delete' ? `<div class="vc-tools"><span class="vc-tools-k">Hộp đáp án</span>
+          <button type="button" class="btn sm" id="vcEdit">Sửa hộp</button>
+          <button type="button" class="btn sm" id="vcFit" title="Co hộp cho vừa khít điểm LiDAR (giữ hướng xe, đáy chạm mặt đất). Chỉ điền sẵn vào bộ sửa.">Ôm sát LiDAR</button>
+          <button type="button" class="btn sm ghost danger-text" id="vcDelete" title="Bỏ vật này khỏi đáp án ở mọi khung">Xoá vật</button></div>` : ''}
+      ${editing ? editorHtml() : ''}
       ${ed ? `<div class="vc-edited">✎ <b>Đã sửa tay:</b> ${esc(describeEdit(c, ed))}
         <span class="spacer"></span><button type="button" class="btn sm ghost" id="vcEditUndo">Hoàn tác</button></div>` : ''}
       <table class="vc-table"><thead><tr><th>Người vẽ</th><th>Dài × Rộng × Cao (m)</th><th>So với đáp án</th><th></th></tr></thead><tbody>
         ${r ? `<tr class="cons"><th><i class="vc-cons-i"${ed ? ` style="border-color:${EDIT_COLOR}"` : ''}></i>Đáp án ${ed ? 'sau khi sửa' : 'đồng thuận'}</th><td>${r.L.toFixed(2)} × ${r.W.toFixed(2)} × ${r.H.toFixed(2)}</td><td class="muted">Mốc so sánh</td>
-          <td class="vc-take">${canEdit && !editing && ed?.op !== 'delete' ? `<button type="button" class="btn sm" id="vcEdit">Sửa hộp</button> <button type="button" class="btn sm ghost" id="vcFit" title="Co hộp cho vừa khít điểm LiDAR (giữ hướng xe, đáy chạm mặt đất). Chỉ điền sẵn vào bộ sửa.">Ôm sát LiDAR</button> <button type="button" class="btn sm ghost" id="vcDelete" title="Bỏ vật này khỏi đáp án ở mọi khung">Xoá</button>` : ''}</td></tr>` : ''}
+          <td class="vc-take"></td></tr>` : ''}
         ${rows}</tbody></table>
       ${r ? `<label class="vc-showall"><input type="checkbox" id="vcAll"${showAll ? ' checked' : ''}/> Vẽ cả người khớp lên hình${hidden > 0 ? ` (đang ẩn ${hidden} người khớp cho đỡ rối)` : ''}</label>` : ''}
       ${editing || ed ? '' : `<div class="vc-act">
@@ -239,7 +240,15 @@
         <button type="button" class="btn primary" id="vcOk" title="Phím A">${minority ? 'Không phải vật' : 'Đạt'} <kbd>A</kbd></button>
         <input type="text" id="vcNote" maxlength="300" placeholder="${minority ? 'Hoặc ghi chú để người vẽ xem lại' : 'Hoặc ghi lỗi để trả lại người vẽ sửa'}" />
         <button type="button" class="btn" id="vcFix" title="Phím S">Trả lại người vẽ <kbd>S</kbd></button>`}
-      </div>`}`;
+      </div>`}
+        </div>
+        <div class="vc-three">
+          <figure><canvas data-view="top" width="300" height="300"></canvas><figcaption>Từ trên <small>· vạch giữa = đầu xe</small></figcaption></figure>
+          <figure><canvas data-view="side" width="300" height="300"></canvas><figcaption>Từ hông <small>· dài, cao</small></figcaption></figure>
+          <figure><canvas data-view="front" width="300" height="300"></canvas><figcaption>Từ trước <small>· rộng, đáy</small></figcaption></figure>
+          ${fitCache.get(`${reviewId}|${c.key}`) ? `<p class="vc-fit-src">Đang hiện điểm LiDAR gom từ ${fitCache.get(`${reviewId}|${c.key}`).frames} khung (đã dùng để ôm sát).</p>` : ''}
+        </div>
+      </div>`;
   }
   function describeEdit(c, e){
     if(e.op === 'delete') return 'xoá vật này khỏi đáp án ở mọi khung';
@@ -249,22 +258,24 @@
     const [du, dv, dz, dyaw] = e.off || [0,0,0,0];
     if(Math.hypot(du, dv) > 0.005) parts.push(`dời tâm ${Math.round(Math.hypot(du, dv) * 100)} cm`);
     if(Math.abs(dz) > 0.005) parts.push(`${dz > 0 ? 'nâng' : 'hạ'} ${Math.round(Math.abs(dz) * 100)} cm`);
-    if(Math.abs(dyaw) > 0.001) parts.push(`xoay ${Math.round(dyaw * 180 / Math.PI)}°`);
+    if(Math.abs(dyaw) > 0.001) parts.push(`xoay ${(dyaw * 180 / Math.PI).toFixed(1).replace(".0", "")}°`);
     if(e.label) parts.push(`loại ${LABEL[e.label] || e.label}`);
     return parts.join(', ') + (c.frames_n > 1 ? ` (áp cho ${c.frames_n} khung)` : '');
   }
   function editorHtml(){
     const e = editing, labels = [...new Set([...(data.labels || []), ...Object.keys(LABEL)])];
-    const f = (id, label, v, step, unit) => `<label>${label}<input type="number" data-ed="${id}" step="${step}" value="${v}"/>${unit}</label>`;
+    const f = (id, label, v, step) => `<label><span>${label}</span><input type="number" data-ed="${id}" step="${step}" value="${v}"/></label>`;
     return `<div class="vc-editor">
-      <p class="vc-ed-hint">Trên 3 hình: kéo <b>thân hộp</b> để dời, kéo <b>ô vuông ở cạnh</b> để đổi dài/rộng/cao, kéo <b>núm tròn</b> (hình từ trên) để xoay. Hoặc gõ số.</p>
-      <div class="vc-ed-grid">
-        ${f('L','Dài',e.L.toFixed(2),0.05,'m')}${f('W','Rộng',e.W.toFixed(2),0.05,'m')}${f('H','Cao',e.H.toFixed(2),0.05,'m')}
-        ${f('dyaw','Xoay',(e.dyaw * 180 / Math.PI).toFixed(1),1,'°')}${f('du','Dời dọc',Math.round(e.du * 100),5,'cm')}${f('dv','Dời ngang',Math.round(e.dv * 100),5,'cm')}${f('dz','Nâng đáy',Math.round(e.dz * 100),5,'cm')}
-        <label>Loại<select data-ed="label">${labels.map(l => `<option value="${esc(l)}"${l === e.label ? ' selected' : ''}>${esc(LABEL[l] || l)}</option>`).join('')}</select></label>
+      <div class="vc-ed-top"><b>Đang sửa hộp</b><span>Kéo trên 3 hình LiDAR: thân = dời, ô vuông = kích thước, núm tròn = xoay. Giữ Shift để chỉnh tinh.</span></div>
+      <div class="vc-ed-groups">
+        <fieldset><legend>Kích thước · m</legend>${f('L','Dài',e.L.toFixed(2),0.05,'')}${f('W','Rộng',e.W.toFixed(2),0.05,'')}${f('H','Cao',e.H.toFixed(2),0.05,'')}</fieldset>
+        <fieldset><legend>Dời tâm · cm</legend>${f('du','Dọc',Math.round(e.du * 100),5,'')}${f('dv','Ngang',Math.round(e.dv * 100),5,'')}${f('dz','Nâng',Math.round(e.dz * 100),5,'')}</fieldset>
+        <fieldset><legend>Hướng &amp; loại</legend>${f('dyaw','Xoay °',(e.dyaw * 180 / Math.PI).toFixed(1),1,'')}
+          <label><span>Loại</span><select data-ed="label">${labels.map(l => `<option value="${esc(l)}"${l === e.label ? ' selected' : ''}>${esc(LABEL[l] || l)}</option>`).join('')}</select></label></fieldset>
       </div>
       ${e.fit ? `<p class="vc-fit-note">${esc(e.fit)}</p>` : ''}
-      <div class="vc-ed-act"><button type="button" class="btn primary" id="vcEdSave">Lưu chỗ sửa</button><button type="button" class="btn" id="vcEdFit" title="Co hộp cho vừa khít điểm LiDAR gom từ nhiều khung, giữ hướng xe, đáy chạm mặt đất">Ôm sát điểm LiDAR</button><button type="button" class="btn ghost" id="vcEdCancel">Huỷ</button></div>
+      <div class="vc-ed-act"><button type="button" class="btn primary" id="vcEdSave">Lưu chỗ sửa <kbd>Enter</kbd></button><button type="button" class="btn" id="vcEdFit" title="Co hộp cho vừa khít điểm LiDAR gom từ nhiều khung, giữ hướng xe, đáy chạm mặt đất">Ôm sát LiDAR</button><button type="button" class="btn ghost" id="vcEdCancel">Huỷ <kbd>Esc</kbd></button>
+        <details class="vc-keys"><summary>Phím tắt</summary><span>Mũi tên: dời 2 cm (Shift 10 cm) · Q/E: xoay 0,5° (Shift 2°) · PageUp/PageDown: nâng hạ 2 cm</span></details></div>
     </div>`;
   }
 
@@ -313,6 +324,29 @@
     if(CURRENT_ROLE === 'teacher' && c.cons && editOf(c)?.op !== 'delete')
       host.querySelectorAll('canvas[data-view]').forEach(cv => bindDrag(cv, c));
     redraw(c);
+    loadFitPoints(c);
+  }
+  // Vật đã sửa: tải điểm LiDAR gom nhiều khung để hình sau khi lưu/tải lại vẫn hiện đúng đám điểm đã dùng để chỉnh
+  const fitLoading = new Set();   // đã thử tải (thành công hay không) thì không gọi lại
+  async function loadFitPoints(c){
+    const id = `${reviewId}|${c.key}`, ed = editOf(c);
+    if(ed?.op !== 'set' || fitCache.has(id) || fitLoading.has(id)) return;
+    fitLoading.add(id);
+    try {
+      const b = effBox(c);
+      const res = await fetch('/api/consensus/card_fit', {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({review: reviewId, key: c.key, box: {du: b.du, dv: b.dv, dz: b.dz, dyaw: b.dyaw, L: b.L, W: b.W, H: b.H}})});
+      const d = await res.json();
+      if(d.ok && d.pts?.length){
+        fitCache.set(id, {pts: d.pts, frames: d.frames});
+        if(order()[cur]?.key === c.key && !editing) paint();
+      }
+    } catch(_){ /* không có thì giữ điểm của một khung; không thử lại */ }
+  }
+  function redrawSoon(c){
+    if(drawQueued) return;
+    drawQueued = true;
+    requestAnimationFrame(() => { drawQueued = false; if(el('consensusCards').querySelector('.vc-detail')) redraw(c); });
   }
   function redraw(c){
     const detail = el('consensusCards').querySelector('.vc-detail');
@@ -328,7 +362,7 @@
   /* Kéo trực tiếp trên 3 hình: thân hộp = dời, cạnh = đổi kích thước, núm tròn (hình từ trên) = xoay */
   function toView(cv, e){
     const r = cv.getBoundingClientRect(), k = cv.width / r.width, s = cv._scale;
-    return [((e.clientX - r.left) * k - cv.width / 2) / s, (cv.height / 2 - (e.clientY - r.top) * k) / s, 9 / s];
+    return [((e.clientX - r.left) * k - cv.width / 2) / s, (cv.height / 2 - (e.clientY - r.top) * k) / s, 14 / s];
   }
   function hit(view, box, a, b, tol){
     if(view === 'top'){
@@ -393,20 +427,22 @@
       const mode = hit(view, box, a, b, tol);
       if(!mode) return;
       e.preventDefault();
-      if(!editing || editing.key !== c.key){ editing = {key: c.key, ...effBox(c)}; paint(); }
+      const opened = !editing || editing.key !== c.key;
+      if(opened) editing = {key: c.key, ...effBox(c)};
       const canvas = () => el('consensusCards').querySelector(`canvas[data-view="${view}"]`);
       const move = m => {
         const cvs = canvas(); if(!cvs) return;
         cvs._dragging = true;
-        const [a2, b2] = toView(cvs, m);
-        dragStep(view, mode, editing, a2 - a, b2 - b, a2, b2);
+        const [a2, b2] = toView(cvs, m), f = m.shiftKey ? 0.2 : 1;   // giữ Shift: kéo chậm 5 lần để chỉnh tinh
+        dragStep(view, mode, editing, (a2 - a) * f, (b2 - b) * f, a2, b2);
         if(editing.fit){ editing.fit = ''; const n = el('consensusCards').querySelector('.vc-fit-note'); if(n) n.remove(); }
         a = a2; b = b2;
-        syncInputs(); redraw(c);
+        syncInputs(); redrawSoon(c);
       };
       const up = () => {
         window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
         const cvs = canvas(); if(cvs) cvs._dragging = false;
+        if(opened){ const y = window.scrollY; paint(); window.scrollTo(0, y); }
       };
       window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
     };
@@ -414,7 +450,7 @@
       if(!editing || editing.key !== c.key) return;
       e.preventDefault();
       editing.dyaw += (e.deltaY > 0 ? 1 : -1) * Math.PI / 180;
-      syncInputs(); redraw(c);
+      syncInputs(); redrawSoon(c);
     };
   }
   async function editCall(c, body){
@@ -447,6 +483,7 @@
       const fit = `Đã ôm sát theo ${d.points} điểm LiDAR ở ${d.frames} khung` +
         (d.ground ? ', đáy đặt lên mặt đất đo được' : '') + '. Kiểm lại trên 3 hình rồi bấm "Lưu chỗ sửa".' +
         (d.notes?.length ? ' ' + d.notes.join(' ') : '');
+      fitCache.set(`${reviewId}|${c.key}`, {pts: d.pts, frames: d.frames});
       editing = {key: c.key, label: cur.label, ...d.box, fit, fitPts: d.pts, fitFrames: d.frames};
     } catch(err){ toast(err.message, 'err'); }
     finally { busy = false; paint(); }
@@ -486,7 +523,7 @@
       text = `Có <b>${nEdits} chỗ sửa tay</b>. Lưu thành bản mới (bản gộp + chỗ sửa) rồi phê duyệt bản đó.`;
       btn = `<button type="button" class="btn primary" id="vcApply">Lưu bản đã sửa</button>`;
     } else if(data.demo) text = '<b>Bản DEMO</b> chỉ để thử quy trình, không phê duyệt thành đáp án được.' + (nEdits ? ` Bản này đã gồm ${nEdits} chỗ sửa tay.` : '');
-    else if(!can) text = 'Bản này đã được quyết định. Trạng thái xem ở khung "Kiểm tra &amp; phê duyệt" phía trên.';
+    else if(!can) text = 'Bản này đã được quyết định. Trạng thái xem ở khung "Kiểm từng vật &amp; phê duyệt" phía trên.';
     else if(fixes.length){
       text = `Có <b>${fixes.length} vật cần người vẽ sửa</b>. Trả lại để họ sửa, sau đó gộp lại và duyệt lần nữa.`;
       btn = `<button type="button" class="btn" id="vcReturn">Trả lại kèm ${fixes.length} lỗi</button>`;
@@ -525,6 +562,23 @@
     };
   }
 
+  // Khi đang sửa: mũi tên dời 2 cm (Shift: 10 cm) theo hình "Từ trên", Q/E xoay 0,5°, PageUp/PageDown nâng/hạ 2 cm,
+  // Enter lưu, Esc huỷ
+  document.addEventListener('keydown', e => {
+    const host = el('consensusCards');
+    if(!data || !editing || !host || host.offsetParent === null) return;
+    if(e.target.closest?.('input,textarea,select,[contenteditable]') || e.ctrlKey || e.metaKey || e.altKey) return;
+    const c = (data.cards || []).find(x => x.key === editing.key); if(!c) return;
+    const st = e.shiftKey ? 0.10 : 0.02, k = e.key.toLowerCase();
+    const mv = {arrowleft: [-st, 0, 0], arrowright: [st, 0, 0], arrowup: [0, st, 0], arrowdown: [0, -st, 0],
+      pageup: [0, 0, st], pagedown: [0, 0, -st]}[k];
+    if(mv){ editing.du += mv[0]; editing.dv += mv[1]; editing.dz += mv[2]; }
+    else if(k === 'q' || k === 'e') editing.dyaw += (k === 'q' ? 1 : -1) * (e.shiftKey ? 2 : 0.5) * Math.PI / 180;
+    else if(k === 'enter' && el('vcEdSave')){ el('vcEdSave').click(); e.preventDefault(); return; }
+    else if(k === 'escape' && el('vcEdCancel')){ el('vcEdCancel').click(); e.preventDefault(); return; }
+    else return;
+    e.preventDefault(); syncInputs(); redrawSoon(c);
+  });
   // Phím tắt: J/K hoặc ←/→ chuyển vật, A đạt, S ghi lỗi
   document.addEventListener('keydown', e => {
     const host = el('consensusCards');
@@ -546,7 +600,7 @@
     const s = Math.min((W - 20) / (2 * c.half[ax[0]]), (H - 20) / (2 * c.half[ax[1]]));
     cv._scale = s;
     const X = a => W / 2 + a * s, Y = b => H / 2 - b * s;
-    const fitPts = editing?.key === c.key ? editing.fitPts : null;
+    const fitPts = (editing?.key === c.key && editing.fitPts) || fitCache.get(`${reviewId}|${c.key}`)?.pts || null;
     for(const p of (fitPts || c.pts)){
       const t = Math.max(0, Math.min(1, (p[depthAx] / 100 + c.half[depthAx]) / (2 * c.half[depthAx])));
       ctx.fillStyle = `hsl(${190 - t * 150},90%,${55 + t * 12}%)`;
@@ -576,7 +630,6 @@
     } else if(b && ed?.op === 'delete'){
       rect(b, '#ef4444', 2.5, [6, 4]);
     } else if(b && ed){
-      rect(b, '#ffffff', 1.5, [5, 4]);
       rect(effBox(c), EDIT_COLOR, 3.2);
     } else if(b) rect(b, '#ffffff', 3.2);
     else if(ed?.op === 'add'){
@@ -589,14 +642,14 @@
   // Núm kéo: giữa mỗi cạnh (đổi kích thước) và núm tròn ở đầu xe (xoay)
   function handles(ctx, view, e, X, Y){
     ctx.save(); ctx.fillStyle = EDIT_COLOR; ctx.strokeStyle = '#0b1220'; ctx.lineWidth = 1.5;
-    const sq = (a, b) => { ctx.beginPath(); ctx.rect(X(a) - 5, Y(b) - 5, 10, 10); ctx.fill(); ctx.stroke(); };
+    const sq = (a, b) => { ctx.beginPath(); ctx.rect(X(a) - 6, Y(b) - 6, 12, 12); ctx.fill(); ctx.stroke(); };
     if(view === 'top'){
       const cs = Math.cos(e.dyaw), sn = Math.sin(e.dyaw);
       const P = (x, y) => [e.du + x * cs - y * sn, e.dv + x * sn + y * cs];
       [[e.L/2,0],[-e.L/2,0],[0,e.W/2],[0,-e.W/2]].forEach(([x, y]) => sq(...P(x, y)));
       const [hx, hy] = P(e.L / 2 + 0.6, 0), [ex, ey] = P(e.L / 2, 0);
       ctx.beginPath(); ctx.moveTo(X(ex), Y(ey)); ctx.lineTo(X(hx), Y(hy)); ctx.strokeStyle = EDIT_COLOR; ctx.stroke();
-      ctx.beginPath(); ctx.arc(X(hx), Y(hy), 7, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#0b1220'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(X(hx), Y(hy), 8, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#0b1220'; ctx.stroke();
     } else {
       const c0 = view === 'side' ? e.du : e.dv, half = view === 'side' ? e.L / 2 : e.W / 2;
       [[c0 + half, e.dz], [c0 - half, e.dz], [c0, e.dz + e.H / 2], [c0, e.dz - e.H / 2]].forEach(([a, b]) => sq(a, b));
@@ -638,7 +691,8 @@
     if(!c.camera) return '';
     if(ed?.op === 'delete' && !editing) return ' · nét đỏ = vật đã bỏ khỏi đáp án';
     if(!(ed || editing?.key === c.key)) return '';
-    return c.camera.P ? ' · vàng = hộp sau khi sửa, nét đứt = hộp cũ' : ' · ảnh hiện hộp trước khi sửa (cảnh chưa có hiệu chuẩn camera)';
+    if(!c.camera.P) return ' · ảnh hiện hộp trước khi sửa (cảnh chưa có hiệu chuẩn camera)';
+    return editing?.key === c.key ? ' · vàng = hộp đang sửa, nét đứt = hộp cũ' : ' · vàng = đáp án đã sửa';
   }
   async function drawCamera(cv, c){
     if(!cv) return;
@@ -649,7 +703,9 @@
     if(!im || !cv.isConnected) return;
     let [x0, y0, x1, y1] = c.camera.crop;
     const edPoly = camPoly(c, camEditBox(c));
-    if(edPoly){   // nới khung cắt cho đủ hộp mới (không thu nhỏ, để ảnh không nhảy khi kéo)
+    const frozen = editing?.key === c.key ? editing._crop : null;
+    if(frozen) [x0, y0, x1, y1] = frozen;
+    else if(edPoly){   // nới khung cắt cho đủ hộp mới (không thu nhỏ, để ảnh không nhảy khi kéo)
       const [iw, ih] = c.camera.size || [1600, 900], xs = edPoly.filter((_, i) => i % 2 === 0), ys = edPoly.filter((_, i) => i % 2 === 1);
       x0 = Math.max(0, Math.min(x0, Math.min(...xs) - 16)); y0 = Math.max(0, Math.min(y0, Math.min(...ys) - 16));
       x1 = Math.min(iw, Math.max(x1, Math.max(...xs) + 16)); y1 = Math.min(ih, Math.max(y1, Math.max(...ys) + 16));
@@ -657,6 +713,11 @@
     const want = cv.width / cv.height, have = (x1 - x0) / (y1 - y0);
     if(have > want){ const h = (x1 - x0) / want, cy = (y0 + y1) / 2; y0 = cy - h/2; y1 = cy + h/2; }
     else { const w = (y1 - y0) * want, cx = (x0 + x1) / 2; x0 = cx - w/2; x1 = cx + w/2; }
+    if(editing?.key === c.key && !editing._crop){   // nới sẵn quanh vật rồi giữ khung cắt cố định suốt lúc sửa
+      const mx = (x1 - x0) * 0.3, my = (y1 - y0) * 0.3;
+      editing._crop = [x0 - mx, y0 - my, x1 + mx, y1 + my];
+      [x0, y0, x1, y1] = editing._crop;
+    }
     const k = cv.width / (x1 - x0), sx = im.naturalWidth / 1600;
     ctx.drawImage(im, x0 * sx, y0 * sx, (x1 - x0) * sx, (y1 - y0) * sx, 0, 0, cv.width, cv.height);
     const EDGES = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
@@ -670,7 +731,8 @@
     (c.camera.people || []).filter(p => show.has(p.who)).forEach(p => poly(p.poly, colors[p.who], 2));
     const ed = editOf(c), isEditing = editing?.key === c.key;
     if(c.camera.poly){
-      if(edPoly) poly(c.camera.poly, '#ffffff', 1.5, [6, 4]);
+      if(edPoly && isEditing) poly(c.camera.poly, '#ffffff', 1.5, [6, 4]);
+      else if(edPoly){ /* đã lưu: chỉ vẽ hộp mới */ }
       else if(ed?.op === 'delete' && !isEditing) poly(c.camera.poly, '#ef4444', 2.5, [6, 4]);
       else poly(c.camera.poly, '#ffffff', 3);
     }

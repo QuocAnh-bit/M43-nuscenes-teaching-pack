@@ -3,7 +3,7 @@
   const el = id => document.getElementById(id);
   const names = {
     pending: 'Chờ duyệt', approved: 'Đã phê duyệt', returned: 'Đã trả lại',
-    superseded: 'Đã thay thế', demo: 'Minh họa', reference: 'Tham khảo'
+    superseded: 'Đã thay thế', demo: 'DEMO', reference: 'Tham khảo'
   };
   let packs = [], records = [], packId = '', scene = '', selected = '', busy = false;
   let active = null, pendingFocus = false, demoSamples = [], previousSource = '';
@@ -121,7 +121,7 @@
       <b>Độ tin cậy · ${esc(c.boxes ?? total)} hộp</b>
       <div class="rv-bar" aria-hidden="true">${counts.map(n => `<i style="flex:${n}"></i>`).join('')}</div>
       <div class="rv-counts">${counts.map((n,i) => `<span>${levels[i]} <b>${n}</b></span>`).join('')}</div>
-      <small>${esc(c.review_minority ?? 0)} vật ít người vẽ · ${esc(c.final_flags ?? 0)} cờ cần kiểm tra</small>
+      <small>Số vật cần xem: <b data-need-count>xem danh sách bên dưới</b></small>
     </div>`;
   }
   function decisionHtml(r){
@@ -158,21 +158,28 @@
           <small>Nạp bài vẽ mới ở trên để gộp lại, hoặc mở lần gộp đã lưu để kiểm từng vật và phê duyệt.</small></div>
         <button type="button" class="btn primary" id="reviewOpen">${ico('eye','ico-sm')}${canDecide(active) ? 'Mở để kiểm và phê duyệt' : 'Mở lần gộp gần nhất'}</button>
       </div></div>`;
-      el('reviewOpen').onclick = () => { opened = active.id; showQueue(); el('reviewQueue').scrollIntoView({block:'start'}); };
+      el('reviewOpen').onclick = () => {
+        opened = active.id; showQueue();
+        // thẻ từng vật dựng xong mới cuộn tới, để thẻ nằm gọn trong màn hình
+        let tries = 0;
+        const land = () => { const cards = el('consensusCards'); if(cards.querySelector('.vc-detail') || ++tries > 60) (cards.hidden ? el('consensusInspectPane') : cards).scrollIntoView({block:'start'}); else setTimeout(land, 100); };
+        land();
+      };
       return;
     }
     const state = active?.status;
     const tone = isDemo(active || {}) || state === 'pending' ? 'warn' : state === 'approved' ? 'ok' : state === 'returned' ? 'red' : '';
     host.innerHTML = `<section class="panel" aria-labelledby="reviewTitle">
       <header class="panel-head">
-        <h3 id="reviewTitle" tabindex="-1">${ico('shield','head-ico')}Kiểm tra &amp; phê duyệt</h3>
+        <h3 id="reviewTitle" tabindex="-1"><span class="pl-num">3</span>Kiểm từng vật &amp; phê duyệt</h3>
         ${active ? `<span class="pill ${tone}">${esc(label(active))}</span>` : ''}
         <span class="spacer"></span>
         ${others.length ? `<button class="btn sm soft" type="button" id="reviewNext">Bản chờ duyệt khác (${others.length}) ${ico('arrow','ico-sm')}</button>` : ''}
       </header>
       ${active ? `<div class="panel-body">
         <div class="rv-triage">
-          <div class="rv-history"><label class="field"><span>Lịch sử · ${esc(scene)}</span><select id="reviewHistory"></select></label>
+          <div class="rv-history"><label class="field"${list.length > 1 ? '' : ' hidden'}><span>Lịch sử · ${esc(scene)}</span><select id="reviewHistory"></select></label>
+            ${list.length > 1 ? '' : `<b class="rv-one">${esc(scene)} · gộp lúc ${esc(fmtWhen(active.created_at))}</b>`}
             <small>${esc(packName(pack()))} · ${esc(active.result?.selected?.length ?? 0)} bài được gộp</small></div>
           ${summary(active.result?.consensus || {})}
           <select id="reviewTarget" hidden aria-hidden="true"></select>
